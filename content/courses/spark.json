@@ -136,6 +136,28 @@
         "code": "# transforms.py: pure function, runs the same locally and on Databricks\nfrom pyspark.sql import DataFrame, functions as F\n\ndef paid_revenue_by_day(orders: DataFrame) -> DataFrame:\n    return (orders.filter(F.col(\"status\") == \"PAID\")\n                  .groupBy(F.to_date(\"order_ts\").alias(\"day\"))\n                  .agg(F.sum(\"amount\").alias(\"revenue\")))\n\n# test_transforms.py (pytest, local mode)\ndef test_paid_revenue_by_day(spark):\n    df = spark.createDataFrame(\n        [(\"PAID\", \"2026-10-01 10:00:00\", 10.0), (\"CANCELLED\", \"2026-10-01 11:00:00\", 99.0)],\n        \"status STRING, order_ts STRING, amount DOUBLE\")\n    rows = paid_revenue_by_day(df).collect()\n    assert rows[0][\"revenue\"] == 10.0",
         "note": "The spark fixture is defined once in conftest.py with SparkSession.builder.master(\"local[1]\")."
       }
+    },
+    {
+      "title": "Lakehouse tables: Delta Lake and Apache Iceberg",
+      "text": [
+        "A data lake made of plain Parquet folders is cheap and fast to read, but it is only a set of files. A job that overwrites a folder deletes the old files and writes new ones: if it fails halfway, readers see a half-written table, and two jobs writing at the same time can mix their files. Changing one row means rewriting every file that holds it, so updates, deletes (a GDPR erasure request) and late corrections become whole-partition rewrites. Nothing checks that a new file has the same columns and types as the others, and frequent small appends (streaming, hourly loads) leave thousands of small files that are slow to list and to read on object storage.",
+        "Open table formats fix this without leaving Parquet. Delta Lake (created by Databricks, open source since 2019, hosted by the Linux Foundation), Apache Iceberg (created at Netflix, now an Apache project) and Apache Hudi (created at Uber) all keep the data in Parquet files and add a metadata layer that says which files make up the table right now. Delta writes a _delta_log folder of numbered JSON commit files (each one lists the files added and removed), with Parquet checkpoints from time to time. Iceberg keeps a tree: a catalog points to the current metadata file (schema, partition spec, list of snapshots), each snapshot points to a manifest list, then to manifests that list the data files with column statistics. A write prepares its files first, then commits by adding one entry to the log (Delta) or by swapping the catalog pointer to a new metadata file (Iceberg). That commit is atomic: readers see the old table or the new one, never half of it, and a concurrent writer whose changes conflict has to retry (optimistic concurrency). This is what ACID means on a lake.",
+        "With transactions come row-level changes. MERGE INTO target USING source ON key, with WHEN MATCHED THEN UPDATE and WHEN NOT MATCHED THEN INSERT, is the upsert of every silver table, in the same Spark SQL for Delta and for Iceberg (Iceberg needs its Spark SQL extensions configured). The source must hold one row per key: Delta refuses a MERGE where several source rows match the same target row, so deduplicate first. A slowly changing dimension of type 2 (data-modeling course) is also a MERGE: it closes the current row and inserts the new version, often by staging each changed row twice. The format also enforces the schema: a write with an unknown column or a wrong type fails instead of corrupting the table. Evolution is explicit: ALTER TABLE … ADD COLUMNS, or Delta's mergeSchema option on a write. Iceberg tracks columns by id, so renaming or dropping a column is a metadata change; Delta needs column mapping enabled for that (check the current documentation).",
+        "Every commit is a version (Delta) or a snapshot (Iceberg), so you can read the past. On Delta, DESCRIBE HISTORY lists the versions, SELECT … VERSION AS OF 41 or TIMESTAMP AS OF '2026-11-29 06:00:00' reads one, and RESTORE TABLE … TO VERSION AS OF rolls back a bad load. Iceberg lists its snapshots in metadata tables (orders.snapshots, orders.history) and Spark reads one with VERSION AS OF <snapshot id> or TIMESTAMP AS OF. Old files stay on storage until maintenance removes them: VACUUM on Delta deletes the files no version within the retention period still needs (7 days by default), and Iceberg's expire_snapshots procedure drops old snapshots and the files only they used. Small files are compacted by OPTIMIZE (Delta) or the rewrite_data_files procedure (Iceberg). To skip more files, rows with close values are stored together: Z-ordering (OPTIMIZE … ZORDER BY) rewrites files sorted on a few filter columns, while liquid clustering (CLUSTER BY on a Delta table) clusters incrementally and lets you change the keys later; Iceberg can sort data during rewrites. Recommendations change with each runtime: check the current documentation.",
+        "Partitioning works differently too. Hive-style partitioning, the folder per value from write.partitionBy, makes you store a derived column (order_date next to order_ts), and queries only skip folders when they filter on that exact column. Iceberg's hidden partitioning declares a transform instead, PARTITIONED BY (days(order_ts)): Iceberg computes the partition itself, a filter on order_ts prunes files, and the partition spec can evolve later without rewriting old data. Table formats are also what makes the medallion layers reliable: bronze appends raw data as received, silver MERGEs it into one clean row per business key, gold rebuilds the aggregates and star schemas, each step a transaction you can rerun. The azure-data course shows these layers on ADLS Gen2 and Databricks. Who uses what: Delta is the default on Databricks and in Microsoft Fabric's OneLake; Iceberg is the format Snowflake (Iceberg tables), AWS (Athena, Glue Data Catalog, EMR, S3 Tables), Trino and Dremio build on. The two are converging (Delta UniForm exposes Delta tables to Iceberg readers, and Databricks bought Tabular, the company of Iceberg's creators, in 2024), so check which engines read and write which format before you choose."
+      ],
+      "points": [
+        "Table format = Parquet data files + metadata (Delta _delta_log, Iceberg snapshots and manifests): atomic commits, ACID on a lake.",
+        "MERGE INTO t USING s ON t.key = s.key: one source row per key, deduplicate first.",
+        "Schema enforcement rejects mismatched writes; evolve on purpose (ADD COLUMNS, mergeSchema).",
+        "Time travel: VERSION AS OF / TIMESTAMP AS OF, until VACUUM or expire_snapshots removes the old files.",
+        "Maintenance: compaction (OPTIMIZE, rewrite_data_files) and clustering. Delta on Databricks and Fabric; Iceberg on Snowflake, AWS and Trino."
+      ],
+      "example": {
+        "lang": "sql",
+        "code": "-- Delta Lake (Databricks): upsert last night's deduplicated batch into silver\nMERGE INTO silver.orders AS t\nUSING (SELECT * FROM bronze_orders_dedup WHERE ingest_date = '2026-11-29') AS s\nON t.order_id = s.order_id\nWHEN MATCHED AND s.updated_at > t.updated_at THEN UPDATE SET *\nWHEN NOT MATCHED THEN INSERT *;\n\nDESCRIBE HISTORY silver.orders;                        -- one row per version\nSELECT COUNT(*) FROM silver.orders VERSION AS OF 41;   -- the table before last night\nOPTIMIZE silver.orders;                                -- compact small files\nVACUUM silver.orders RETAIN 168 HOURS;                 -- keep 7 days of time travel\n\n-- Apache Iceberg (Spark with a catalog named lake): hidden partitioning by day\nCREATE TABLE lake.sales.orders (\n  order_id BIGINT, customer_id STRING, amount DECIMAL(10,2), order_ts TIMESTAMP)\nUSING iceberg\nPARTITIONED BY (days(order_ts));\n\nSELECT snapshot_id, committed_at, operation FROM lake.sales.orders.snapshots;\nCALL lake.system.rewrite_data_files(table => 'sales.orders');\nCALL lake.system.expire_snapshots(table => 'sales.orders', older_than => TIMESTAMP '2026-11-23 00:00:00');",
+        "note": "Spark SQL. The Iceberg statements need the Iceberg runtime and its SQL extensions on the session; on Databricks the Delta statements run as they are. Syntax and defaults change between versions: check the current documentation."
+      }
     }
   ],
   "cheatsheet": [
@@ -194,6 +216,35 @@
         ["spark.sql(query, args={...})", "Run SQL with named parameters, get a DataFrame"],
         ["write.partitionBy(\"day\")", "One folder per value, for partition pruning"],
         ["F.explode(\"items\")", "One row per element of an array column"]
+      ]
+    },
+    {
+      "group": "Lakehouse tables (Delta, Iceberg)",
+      "items": [
+        [
+          "MERGE INTO t USING s ON t.id = s.id",
+          "Upsert: update the matches, insert new keys, one commit"
+        ],
+        [
+          "DESCRIBE HISTORY t",
+          "List the versions of a Delta table"
+        ],
+        [
+          "SELECT … FROM t VERSION AS OF n",
+          "Time travel: read an older version or snapshot"
+        ],
+        [
+          "OPTIMIZE t / CALL cat.system.rewrite_data_files(…)",
+          "Compact small files (Delta / Iceberg)"
+        ],
+        [
+          "VACUUM t / CALL cat.system.expire_snapshots(…)",
+          "Remove old files; time travel before that point ends"
+        ],
+        [
+          "PARTITIONED BY (days(order_ts))",
+          "Iceberg hidden partitioning on a timestamp"
+        ]
       ]
     }
   ],
@@ -264,6 +315,158 @@
         "Line 4"
       ],
       "answer": "filter and select are lazy: they only build the plan. count() is an action, so line 4 starts the job, and Spark reads only the order_id and amount columns of the Parquet files (column pruning) with the filter pushed down."
+    },
+    {
+      "q": "Practice database dwh (SQLite). Your nightly job loads batch B-0703 of stg_orders into a silver table, and the scheduler retries it after a timeout, so the load must be idempotent. Create silver_orders (order_id INTEGER PRIMARY KEY, customer_id TEXT, sku TEXT, quantity INTEGER, unit_price REAL), load the batch with an upsert keyed on order_id (SQLite's INSERT … SELECT … ON CONFLICT (order_id) DO UPDATE stands in for MERGE INTO), run the very same load statement a second time, then return the number of orders in silver_orders and their total value (quantity × unit_price).",
+      "hint": "SELECT DISTINCT removes the exact copy of order 90023. After ON CONFLICT (order_id), write DO UPDATE SET quantity = excluded.quantity, … SQLite needs a WHERE clause in the SELECT before ON CONFLICT: WHERE batch_id = 'B-0703' does it.",
+      "code": "sql",
+      "answer": "CREATE TABLE silver_orders (order_id INTEGER PRIMARY KEY, customer_id TEXT, sku TEXT,\n  quantity INTEGER, unit_price REAL);\n\n-- the nightly load (run 1)\nINSERT INTO silver_orders (order_id, customer_id, sku, quantity, unit_price)\nSELECT DISTINCT order_id, customer_id, sku, quantity, unit_price\nFROM stg_orders\nWHERE batch_id = 'B-0703'\nON CONFLICT (order_id) DO UPDATE SET\n  customer_id = excluded.customer_id,\n  sku = excluded.sku,\n  quantity = excluded.quantity,\n  unit_price = excluded.unit_price;\n\n-- the retry (run 2): the very same statement\nINSERT INTO silver_orders (order_id, customer_id, sku, quantity, unit_price)\nSELECT DISTINCT order_id, customer_id, sku, quantity, unit_price\nFROM stg_orders\nWHERE batch_id = 'B-0703'\nON CONFLICT (order_id) DO UPDATE SET\n  customer_id = excluded.customer_id,\n  sku = excluded.sku,\n  quantity = excluded.quantity,\n  unit_price = excluded.unit_price;\n\nSELECT COUNT(*) AS orders, ROUND(SUM(quantity * unit_price), 2) AS order_value\nFROM silver_orders;",
+      "run": {
+        "db": "dwh"
+      },
+      "explain": "10 orders worth 4,608.40, after one run or ten: the second run updates the same rows instead of adding them. A plain INSERT would fail on the retry here (primary key) or, on a table without a key such as a plain Parquet folder, silently double the batch. MERGE INTO silver.orders AS t USING … AS s ON t.order_id = s.order_id does the same on Delta or Iceberg, in one atomic commit. Deduplicate the source first: Delta refuses a MERGE where several source rows match the same target row."
+    },
+    {
+      "q": "Spot the bug: this MERGE should apply today's status changes (one row per changed order) to silver.orders. When one order of a customer ships, all that customer's orders become SHIPPED, and on busy days the job fails with an error about several source rows matching the same target row. Which line?",
+      "type": "bug",
+      "lang": "sql",
+      "snippet": "MERGE INTO silver.orders AS t\nUSING order_status_updates AS s\nON t.customer_id = s.customer_id\nWHEN MATCHED THEN UPDATE SET t.status = s.status, t.updated_at = s.updated_at\nWHEN NOT MATCHED THEN INSERT *;",
+      "line": 3,
+      "fix": "ON t.order_id = s.order_id",
+      "hint": "What must be unique, on both sides, in the ON condition?",
+      "answer": "customer_id is not unique in either table. One source row matches every order of its customer and updates them all; two changes for the same customer match the same target rows twice, which Delta rejects. Match on the key of the target table, order_id, and keep one source row per order_id (the latest updated_at) before the MERGE."
+    },
+    {
+      "q": "Match each table operation with what it is for.",
+      "type": "match",
+      "pairs": [
+        [
+          "OPTIMIZE silver.orders",
+          "Compacts many small files into fewer large ones"
+        ],
+        [
+          "VACUUM silver.orders",
+          "Deletes the data files no version within the retention still needs"
+        ],
+        [
+          "SELECT … FROM silver.orders VERSION AS OF 41",
+          "Reads the table as it was at an earlier version"
+        ],
+        [
+          "ALTER TABLE silver.orders ADD COLUMNS (channel STRING)",
+          "Evolves the schema without rewriting the data files"
+        ],
+        [
+          "RESTORE TABLE silver.orders TO VERSION AS OF 41",
+          "Rolls the table back after a bad load"
+        ],
+        [
+          "CALL lake.system.expire_snapshots(…)",
+          "Removes old Iceberg snapshots and the files only they used"
+        ]
+      ],
+      "answer": "OPTIMIZE and rewrite_data_files fight small files; VACUUM and expire_snapshots free storage but end time travel before their cut-off; VERSION AS OF reads the past and RESTORE goes back to it (as a new commit, so history is kept); ADD COLUMNS changes only the metadata."
+    },
+    {
+      "q": "An online shop builds its lakehouse on Delta tables. Sort these tables into the medallion layer where they belong.",
+      "type": "groups",
+      "groups": [
+        {
+          "name": "Bronze",
+          "items": [
+            "Order events appended as received from Kafka, with their ingestion time",
+            "The payment provider's daily JSON export, untouched"
+          ]
+        },
+        {
+          "name": "Silver",
+          "items": [
+            "orders: one row per order_id, kept current with MERGE",
+            "customers: typed, e-mails normalised, one row per customer_id"
+          ]
+        },
+        {
+          "name": "Gold",
+          "items": [
+            "Daily revenue per country for the finance dashboard",
+            "Customer lifetime value table read by the CRM team"
+          ]
+        }
+      ],
+      "answer": "Bronze is append-only raw data, so any load can be replayed; silver applies types, rules and MERGE on business keys; gold is shaped for one use (aggregates, star schemas, features) and can be rebuilt from silver at any time."
+    },
+    {
+      "q": "A retailer keeps its data lake on Amazon S3. Analysts query it with Athena and Snowflake, a data science team runs Spark on EMR, and the company does not use Databricks. Which table format fits the new tables best?",
+      "type": "choice",
+      "options": [
+        "Apache Iceberg, with one shared catalog such as the Glue Data Catalog",
+        "Delta Lake, because it is the only format with MERGE",
+        "Plain Parquet folders partitioned by date",
+        "CSV files with a list of files kept in a spreadsheet"
+      ],
+      "correct": 0,
+      "answer": "Iceberg is supported by Athena, Snowflake (Iceberg tables), Spark on EMR and Trino, around a shared catalog. Delta also has MERGE and time travel and is the natural choice on Databricks or Fabric; Iceberg has MERGE too. Engine support for each format moves quickly (read only or read and write, which catalog), so check the current documentation of every engine before deciding."
+    },
+    {
+      "q": "Scenario: a nightly Spark job loads yesterday's orders into silver.orders (Delta), then rebuilds the gold tables. Make each decision.",
+      "type": "scenario",
+      "steps": [
+        {
+          "text": "07:30, finance says yesterday's revenue in the dashboard is twice what it should be. The job log shows a timeout at 02:10, just after the write to silver.orders, and a successful automatic retry at 02:25.",
+          "choices": [
+            {
+              "label": "Run DESCRIBE HISTORY silver.orders and count rows per order_id for yesterday",
+              "best": true,
+              "feedback": "Right: the history shows what each run committed, and the count proves the duplicates before you touch anything."
+            },
+            {
+              "label": "Delete yesterday's rows from the gold table by hand",
+              "feedback": "It hides the symptom in one table: silver still holds every order twice, and tonight's gold rebuild brings the error back."
+            },
+            {
+              "label": "Run the job once more to be sure",
+              "feedback": "The load appends: a third run triples yesterday's orders."
+            }
+          ]
+        },
+        {
+          "text": "The history shows two WRITE commits in Append mode, versions 57 and 58, with the same number of rows; nothing was written after them. The 02:10 run had fully committed version 57 before its timeout.",
+          "choices": [
+            {
+              "label": "RESTORE TABLE silver.orders TO VERSION AS OF 57, then rerun only the gold step",
+              "best": true,
+              "feedback": "Version 57 is the correct state. RESTORE is itself a new commit, so the mistake stays visible in the history, and gold is rebuilt from clean data."
+            },
+            {
+              "label": "Run VACUUM to remove the duplicate files",
+              "feedback": "VACUUM only deletes files that no recent version uses; the duplicates are part of the current version, so nothing changes, and a short retention would destroy version 57."
+            },
+            {
+              "label": "Rewrite the whole table with ROW_NUMBER() to drop duplicates",
+              "feedback": "It works, but it rewrites years of data to undo one commit, and it needs a rule to pick which copy to keep. Time travel already holds the right answer."
+            }
+          ]
+        },
+        {
+          "text": "Your lead asks how to make sure a retry can never duplicate data again.",
+          "choices": [
+            {
+              "label": "Replace the append by a MERGE on order_id from a deduplicated source, or overwrite only the run date's data (replaceWhere or dynamic partition overwrite)",
+              "best": true,
+              "feedback": "The load becomes idempotent: one run or three, the table ends up the same, so retries and backfills are safe."
+            },
+            {
+              "label": "Turn off retries in the scheduler",
+              "feedback": "Someone then reruns failed jobs by hand at night, and a manual rerun of an append duplicates the same way."
+            },
+            {
+              "label": "Add DISTINCT to the dashboard query",
+              "feedback": "One report looks right, but silver stays wrong for every other user of the table."
+            }
+          ]
+        }
+      ],
+      "answer": "Diagnose with the table history before changing anything, repair with time travel (RESTORE to the last good version) and rebuild what depends on it, then remove the cause: an append is not idempotent, a MERGE on the business key or a replace of the run date's data is."
     }
   ],
   "pitfalls": [
@@ -272,7 +475,8 @@
     "Using inferSchema in production: types change silently when a file looks different, and files are read twice.",
     "Partitioning output by a high-cardinality column (user_id) or never compacting: millions of tiny files make every read slow.",
     "Joining on keys that are not unique on the 'one' side, so rows multiply without any error: always compare counts.",
-    "Caching every DataFrame 'to be faster': it fills executor memory and can make the job slower."
+    "Caching every DataFrame 'to be faster': it fills executor memory and can make the job slower.",
+    "Running VACUUM … RETAIN 0 HOURS (after turning off the retention safety check) to save storage: time travel and RESTORE stop working, and a job still reading an older version can fail."
   ],
   "interview": [
     {
@@ -306,6 +510,14 @@
     {
       "q": "What does Databricks add on top of Apache Spark?",
       "a": "Managed clusters and serverless compute, collaborative notebooks, job scheduling, Delta Lake as the default table format (ACID transactions, MERGE, time travel), Unity Catalog for governance and permissions, and performance features of its runtime. The PySpark code itself stays standard Spark."
+    },
+    {
+      "q": "Why store lake tables in Delta Lake or Apache Iceberg rather than plain Parquet folders?",
+      "a": "The data stays in Parquet, but the format adds a metadata layer (Delta's transaction log, Iceberg's snapshots and manifests) that lists the files of each version. That gives atomic commits, so readers never see a half-written table and concurrent writers do not corrupt it; MERGE, UPDATE and DELETE on rows (upserts, GDPR erasure); schema enforcement and explicit evolution; time travel to audit or restore a bad load; and file statistics and compaction for faster reads. The price is maintenance: compaction, and VACUUM or expire_snapshots to control storage."
+    },
+    {
+      "q": "Delta Lake or Apache Iceberg: how would you choose for a new platform?",
+      "a": "I start from the engines. On Databricks or Microsoft Fabric, Delta is the default and the best integrated (OPTIMIZE, liquid clustering, Unity Catalog). When several engines must read and write the same tables, such as Snowflake, Athena, Trino and Spark on EMR, or the company wants to avoid depending on one vendor, Iceberg with a shared catalog is the usual choice; its hidden partitioning and partition evolution are a plus. Both are open, Parquet-based, ACID, with MERGE and time travel, and they are converging (Delta UniForm, Databricks' purchase of Tabular in 2024), so I would check each engine's current support and test our real queries before deciding."
     }
   ]
 }

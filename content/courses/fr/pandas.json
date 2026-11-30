@@ -153,6 +153,28 @@
         "code": "import numpy as np\nimport pandas as pd\n\ndf = pd.read_csv(\n    \"offers.csv\",\n    usecols=[\"id\", \"city\", \"contract\", \"salary\", \"posted_at\"],\n    dtype={\"city\": \"category\", \"contract\": \"category\"},\n    parse_dates=[\"posted_at\"],\n)\nprint(round(df.memory_usage(deep=True).sum() / 1e6, 1), \"MB\")\n\n# Slow: a Python function called once per row\n# df[\"band\"] = df.apply(lambda r: \"high\" if r[\"salary\"] > 50000 else \"low\", axis=1)\ndf[\"band\"] = np.where(df[\"salary\"] > 50000, \"high\", \"low\")\n\n# Quality checks before any analysis\nassert df[\"id\"].is_unique, \"duplicate ids\"\nassert df[\"salary\"].dropna().between(15000, 300000).all(), \"salary out of range\"\nassert df[\"posted_at\"].min() >= pd.Timestamp(\"2025-01-01\"), \"unexpected old dates\"\nprint(df.isna().mean().round(3))   # share of missing values per column",
         "note": "np.where renvoie un tableau NumPy ; np.select gère plusieurs conditions avec une valeur par défaut."
       }
+    },
+    {
+      "title": "Des graphiques qui expliquent : matplotlib et seaborn",
+      "text": [
+        "Les offres de Data Analyst citent souvent « Python (pandas, matplotlib, seaborn) » à côté de SQL et Power BI, et dans un notebook de test technique, les graphiques sont ce que le correcteur lit en premier. Partez de la question, pas de la bibliothèque. Comparer des catégories (offres par ville) appelle un graphique en barres, triées, horizontales quand les libellés sont longs. Une tendance dans le temps appelle une courbe, avec le temps sur l’axe x. La distribution d’une variable (les salaires) appelle un histogramme ou une boîte à moustaches. Une relation entre deux nombres (expérience et salaire) appelle un nuage de points. Une partie d’un tout appelle une barre empilée, ou un camembert seulement s’il y a deux ou trois parts.",
+        "Le démarrage le plus rapide, c’est pandas lui-même : df.plot(kind=\"bar\"), s.plot() (une courbe par défaut), df.plot.hist() ou df.plot.scatter(x=\"years\", y=\"salary\") dessinent avec matplotlib en coulisses. L’index devient l’axe x, donc préparez d’abord les données : groupby, value_counts, resample ou pivot_table donnent une ligne par barre ou par point, et le graphique tient en une ligne. df.plot renvoie un Axes matplotlib : tout ce qui suit s’applique encore pour l’affiner.",
+        "matplotlib travaille avec deux objets. La Figure est l’image entière (taille, enregistrement) ; un Axes est une zone de tracé avec ses axes x et y. fig, ax = plt.subplots(figsize=(8, 4)) crée les deux, puis vous dessinez sur ax : ax.bar ou ax.barh pour des barres, ax.plot pour des courbes, ax.scatter pour des points, ax.hist pour un histogramme. Écrivez un titre qui énonce le constat (« Paris publie le plus d’offres ») plutôt que le sujet (« Offres par ville »), nommez les deux axes avec leurs unités (EUR par an, nombre d’offres, %), puis fig.savefig(\"chart.png\", dpi=150, bbox_inches=\"tight\") pour que les libellés ne soient pas coupés. Utiliser les méthodes de ax plutôt que plt.title et compagnie garde chaque graphique indépendant quand un notebook en contient beaucoup, et plt.subplots(1, 3, sharey=True) donne trois panneaux côte à côte avec la même échelle.",
+        "seaborn s’appuie sur matplotlib pour les graphiques statistiques et lit des DataFrames au format long par nom de colonne. sns.histplot(data=df, x=\"salary\", bins=20) montre une distribution, sns.boxplot(data=df, x=\"contract\", y=\"salary\") compare médianes et dispersions entre groupes, sns.scatterplot(..., hue=\"contract\") colore les points par groupe, et sns.lineplot(data=monthly, x=\"month\", y=\"offers\", hue=\"city\") trace une courbe par ville ; quand une valeur de x apparaît plusieurs fois, lineplot trace la moyenne avec une bande de confiance (errorbar=None la retire). Ces fonctions renvoient un Axes, donc ax.set_title fonctionne toujours. Les versions « figure » relplot, displot et catplot prennent col=\"level\" (et col_wrap) pour dessiner des petits multiples : un petit panneau par catégorie avec des axes partagés, bien plus lisible que six courbes emmêlées sur un seul graphique. sns.set_theme(style=\"whitegrid\") règle une fois pour tout le notebook un style sobre.",
+        "Quelques erreurs font mentir ou embrouillent un graphique. Un graphique en barres dont l’axe des valeurs ne part pas de zéro exagère les écarts, car le lecteur compare les longueurs des barres (une courbe, elle, peut zoomer). Un camembert à nombreuses parts est illisible, car les angles se comparent mal : utilisez des barres triées. Les couleurs arc-en-ciel suggèrent des catégories qui ne veulent rien dire ; prenez une couleur et mettez en valeur la barre qui compte, une palette séquentielle pour des valeurs ordonnées, et des palettes que les daltoniens distinguent. Deux axes y sur un même graphique laissent les échelles inventer une corrélation : faites plutôt deux panneaux. Gardez le notebook propre : un graphique par question, une courte ligne markdown au-dessus avec la question et la réponse, et Restart and run all avant de partager pour que chaque graphique corresponde au code. Enfin, sachez vous arrêter : quand des personnes doivent filtrer, voir les chiffres actualisés chaque semaine ou explorer seules, un rapport Power BI ou Tableau sur une table propre les sert mieux ; les graphiques Python servent à l’analyse, aux études ponctuelles, aux figures reproductibles et aux statistiques qu’un outil de BI fait mal."
+      ],
+      "points": [
+        "La question d’abord : comparaison = barres, tendance = courbe, distribution = histogramme ou boîte à moustaches, relation = nuage de points, partie d’un tout = barre empilée.",
+        "Agrégez avec pandas avant de tracer ; df.plot est le démarrage rapide et renvoie un Axes.",
+        "fig, ax = plt.subplots() ; dessinez sur ax ; un titre qui énonce le constat, des axes nommés avec leurs unités, fig.savefig(..., bbox_inches=\"tight\").",
+        "seaborn : histplot, boxplot, scatterplot avec hue, lineplot ; relplot / displot / catplot avec col= pour les petits multiples.",
+        "Des barres qui partent de zéro, pas de camembert à nombreuses parts, pas d’arc-en-ciel, pas de double axe ; Restart and run all avant de partager."
+      ],
+      "example": {
+        "lang": "python",
+        "code": "import matplotlib.pyplot as plt\nimport pandas as pd\nimport seaborn as sns\n\ndf = pd.read_csv(\"offers.csv\", parse_dates=[\"posted_at\"])\n\n# Question: which cities post the most offers? -> comparison -> sorted bars\nby_city = df[\"city\"].value_counts().head(8).sort_values()\n\nfig, ax = plt.subplots(figsize=(8, 4))\nax.barh(by_city.index, by_city.values, color=\"#4C72B0\")\nax.set_title(f\"{by_city.index[-1]} posts the most offers ({by_city.iloc[-1]})\")\nax.set_xlabel(\"Offers\")\nax.set_xlim(left=0)                      # bars start at zero\nax.spines[[\"top\", \"right\"]].set_visible(False)\nfig.tight_layout()\nfig.savefig(\"offers_by_city.png\", dpi=150, bbox_inches=\"tight\")\n\n# Question: how does salary grow with experience, by contract? -> relationship\nsns.set_theme(style=\"whitegrid\")\nax = sns.scatterplot(data=df, x=\"years\", y=\"salary\", hue=\"contract\")\nax.set(xlabel=\"Experience (years)\", ylabel=\"Salary (EUR per year)\")\n\n# Small multiples: one salary histogram per level, same axes\ng = sns.displot(data=df, x=\"salary\", col=\"level\", col_wrap=3, bins=20, height=3)\ng.set_axis_labels(\"Salary (EUR per year)\", \"Offers\")",
+        "note": "barh dessine de bas en haut, d’où sort_values() croissant : la plus grande ville finit en haut. displot est une fonction « figure » : elle renvoie une FacetGrid, pas un Axes."
+      }
     }
   ],
   "cheatsheet": [
@@ -305,6 +327,39 @@
           "Mémoire réelle par colonne"
         ]
       ]
+    },
+    {
+      "group": "Graphiques",
+      "items": [
+        [
+          "df.plot(kind=\"bar\") / s.plot()",
+          "Graphique rapide depuis pandas (index = axe x)"
+        ],
+        [
+          "fig, ax = plt.subplots(figsize=(8, 4))",
+          "Une figure, une zone de tracé"
+        ],
+        [
+          "ax.set_title(...) / ax.set_xlabel(...)",
+          "Le titre énonce le constat ; les axes portent les unités"
+        ],
+        [
+          "fig.savefig(\"c.png\", dpi=150, bbox_inches=\"tight\")",
+          "Enregistrer sans libellés coupés"
+        ],
+        [
+          "sns.histplot(data=df, x=\"v\") / sns.boxplot(data=df, x=\"g\", y=\"v\")",
+          "Distribution / distributions par groupe"
+        ],
+        [
+          "sns.scatterplot(data=df, x=\"a\", y=\"b\", hue=\"g\")",
+          "Relation, une couleur par groupe"
+        ],
+        [
+          "sns.relplot(data=df, x=\"a\", y=\"b\", col=\"g\", col_wrap=3)",
+          "Petits multiples, axes partagés"
+        ]
+      ]
     }
   ],
   "pitfalls": [
@@ -314,7 +369,8 @@
     "Perdre des lignes sans s’en rendre compte avec un merge inner.",
     "Faire un merge sur une clé non unique côté table de référence : les lignes sont dupliquées et les totaux gonflent sans erreur. Utilisez validate=.",
     "Utiliser groupby().apply ou apply(axis=1) pour une logique qu’une expression vectorisée ou un transform fait en une passe.",
-    "Oublier que groupby supprime par défaut les clés NaN : tout un bloc de lignes sans catégorie disparaît de la synthèse."
+    "Oublier que groupby supprime par défaut les clés NaN : tout un bloc de lignes sans catégorie disparaît de la synthèse.",
+    "Faire partir l’axe des valeurs d’un graphique en barres au-dessus de zéro (set_ylim, ou le zoom automatique d’un outil) : la longueur des barres ne compare plus les valeurs et de petits écarts paraissent énormes."
   ],
   "exercises": [
     {
@@ -395,7 +451,111 @@
     {"q": "Exécutable (pandas) : écrivez top_companies(df, n=3) qui renvoie les noms des n entreprises ayant le plus d’offres dans le DataFrame df (colonne company), la plus fréquente en premier, sous forme de liste.", "hint": "value_counts() compte et trie ; .head(n) garde les n premiers ; .index.tolist() donne les noms.", "code": "python", "answer": "import pandas as pd\n\ndef top_companies(df, n=3):\n    return df[\"company\"].value_counts().head(n).index.tolist()", "run": {"python": "import pandas as pd\n_df = pd.DataFrame({\"company\": [\"Acme\", \"Bolt\", \"Acme\", \"Cora\", \"Bolt\", \"Acme\", \"Dune\", \"Cora\", \"Bolt\", \"Bolt\"]})\n_got = top_companies(_df)\nassert list(_got) == [\"Bolt\", \"Acme\", \"Cora\"], f\"expected ['Bolt', 'Acme', 'Cora'] (4, 3 and 2 offers), got {list(_got)!r}\"\nassert list(top_companies(_df, n=1)) == [\"Bolt\"], \"n=1 should return only the company with the most offers\""}, "explain": "value_counts() fait groupby + count + tri en un appel. Renvoyer une simple liste (pas la Series) rend la fonction facile à tester et à utiliser dans un rapport ; gardez la Series si vous avez aussi besoin des nombres."},
     {"q": "Exécutable (pandas) : écrivez monthly_revenue(df) pour un DataFrame aux colonnes date (texte comme « 2026-01-15 ») et revenue ; renvoyez un dict {\"YYYY-MM\": chiffre d’affaires total du mois}.", "hint": "pd.to_datetime transforme le texte en dates, .dt.strftime(\"%Y-%m\") donne le mois, puis groupby + sum + to_dict().", "code": "python", "answer": "import pandas as pd\n\ndef monthly_revenue(df):\n    month = pd.to_datetime(df[\"date\"]).dt.strftime(\"%Y-%m\")\n    return df.groupby(month)[\"revenue\"].sum().to_dict()", "run": {"python": "import pandas as pd\n_df = pd.DataFrame({\"date\": [\"2026-01-15\", \"2026-01-31\", \"2026-02-01\", \"2026-03-10\", \"2026-03-11\"], \"revenue\": [100, 50, 70, 20, 30]})\n_got = {k: float(v) for k, v in monthly_revenue(_df).items()}\nassert _got == {\"2026-01\": 150.0, \"2026-02\": 70.0, \"2026-03\": 50.0}, f\"expected January 150, February 70, March 50, got {_got!r}\""}, "explain": "Des dates stockées en texte se trient et se regroupent mal dès que les formats se mélangent : convertissez-les une fois avec pd.to_datetime (ajoutez errors=\"coerce\" sur des exports désordonnés, puis comptez les NaT). Regrouper par une Series dérivée (month) évite d’ajouter une colonne au DataFrame de l’appelant."},
     {"q": "Exécutable (pandas) : écrivez add_share(df) qui renvoie une copie de df (colonnes customer_id, amount) avec une nouvelle colonne share : le montant de chaque commande divisé par le total du client.", "hint": "groupby(\"customer_id\")[\"amount\"].transform(\"sum\") donne à chaque ligne le total de son client, aligné sur les lignes.", "code": "python", "answer": "import pandas as pd\n\ndef add_share(df):\n    out = df.copy()\n    out[\"share\"] = out[\"amount\"] / out.groupby(\"customer_id\")[\"amount\"].transform(\"sum\")\n    return out", "run": {"python": "import pandas as pd\n_df = pd.DataFrame({\"customer_id\": [1, 1, 2, 1, 2], \"amount\": [50.0, 30.0, 40.0, 20.0, 60.0]})\n_got = add_share(_df)\nassert \"share\" not in _df.columns, \"return a copy: the DataFrame passed in should not get the new column\"\nassert [round(x, 4) for x in _got[\"share\"]] == [0.5, 0.3, 0.4, 0.2, 0.6], f\"expected shares 0.5, 0.3, 0.4, 0.2, 0.6, got {list(_got['share'])!r}\"\nassert len(_got) == 5, \"keep one row per order (transform, not agg)\""}, "explain": "transform renvoie une valeur par ligne (contrairement à agg, une par groupe) : la division s’aligne sans merge. Travailler sur une copie évite de surprendre l’appelant, et le SettingWithCopyWarning."},
-    {"q": "Exécutable (pandas) : écrivez clean_emails(df) pour un export clients avec une colonne email : retirez les espaces et mettez les e-mails en minuscules, supprimez les lignes sans e-mail, gardez la première ligne de chaque e-mail, et renvoyez le résultat avec un index neuf (0, 1, 2…).", "hint": "str.strip().str.lower(), puis dropna / filtre des chaînes vides, drop_duplicates(subset=\"email\"), reset_index(drop=True).", "code": "python", "answer": "import pandas as pd\n\ndef clean_emails(df):\n    out = df.copy()\n    out[\"email\"] = out[\"email\"].str.strip().str.lower()\n    out = out[out[\"email\"].notna() & (out[\"email\"] != \"\")]\n    return out.drop_duplicates(subset=\"email\").reset_index(drop=True)", "run": {"python": "import pandas as pd\n_df = pd.DataFrame({\"name\": [\"Lea\", \"Sami\", \"Lea B\", \"Nour\", \"Max\"], \"email\": [\" Lea@Mail.com\", \"sami@mail.com\", \"lea@mail.com \", None, \"  \"]})\n_got = clean_emails(_df)\nassert list(_got[\"email\"]) == [\"lea@mail.com\", \"sami@mail.com\"], f\"expected ['lea@mail.com', 'sami@mail.com'], got {list(_got['email'])!r}\"\nassert list(_got[\"name\"]) == [\"Lea\", \"Sami\"], \"keep the first row of each email (Lea, not Lea B)\"\nassert list(_got.index) == [0, 1], \"reset the index (reset_index(drop=True))\""}, "explain": "Normalisez avant de dédoublonner : « Lea@Mail.com » avec espaces et « lea@mail.com » ne sont le même client qu’après strip + lower. Une chaîne vide survit à dropna : filtrez-la aussi. Dans un vrai pipeline, notez combien de lignes chaque étape a retirées : c’est ce chiffre que le métier demandera."}
+    {"q": "Exécutable (pandas) : écrivez clean_emails(df) pour un export clients avec une colonne email : retirez les espaces et mettez les e-mails en minuscules, supprimez les lignes sans e-mail, gardez la première ligne de chaque e-mail, et renvoyez le résultat avec un index neuf (0, 1, 2…).", "hint": "str.strip().str.lower(), puis dropna / filtre des chaînes vides, drop_duplicates(subset=\"email\"), reset_index(drop=True).", "code": "python", "answer": "import pandas as pd\n\ndef clean_emails(df):\n    out = df.copy()\n    out[\"email\"] = out[\"email\"].str.strip().str.lower()\n    out = out[out[\"email\"].notna() & (out[\"email\"] != \"\")]\n    return out.drop_duplicates(subset=\"email\").reset_index(drop=True)", "run": {"python": "import pandas as pd\n_df = pd.DataFrame({\"name\": [\"Lea\", \"Sami\", \"Lea B\", \"Nour\", \"Max\"], \"email\": [\" Lea@Mail.com\", \"sami@mail.com\", \"lea@mail.com \", None, \"  \"]})\n_got = clean_emails(_df)\nassert list(_got[\"email\"]) == [\"lea@mail.com\", \"sami@mail.com\"], f\"expected ['lea@mail.com', 'sami@mail.com'], got {list(_got['email'])!r}\"\nassert list(_got[\"name\"]) == [\"Lea\", \"Sami\"], \"keep the first row of each email (Lea, not Lea B)\"\nassert list(_got.index) == [0, 1], \"reset the index (reset_index(drop=True))\""}, "explain": "Normalisez avant de dédoublonner : « Lea@Mail.com » avec espaces et « lea@mail.com » ne sont le même client qu’après strip + lower. Une chaîne vide survit à dropna : filtrez-la aussi. Dans un vrai pipeline, notez combien de lignes chaque étape a retirées : c’est ce chiffre que le métier demandera."},
+    {
+      "q": "Associez chaque question au graphique qui y répond le mieux.",
+      "type": "match",
+      "pairs": [
+        [
+          "Quelles villes publient le plus d’offres de Data Analyst ?",
+          "Barres triées"
+        ],
+        [
+          "Comment le nombre d’offres a-t-il évolué mois par mois en 2026 ?",
+          "Courbe"
+        ],
+        [
+          "Comment les salaires annoncés sont-ils répartis ?",
+          "Histogramme"
+        ],
+        [
+          "Les salaires augmentent-ils avec les années d’expérience ?",
+          "Nuage de points"
+        ],
+        [
+          "Comment les salaires se comparent-ils selon le contrat (médiane et dispersion) ?",
+          "Boîte à moustaches par groupe"
+        ],
+        [
+          "Quelle part des offres est en CDI, CDD ou freelance ?",
+          "Barre empilée ou camembert à 3 parts"
+        ]
+      ],
+      "answer": "Partez du type de question : comparaison entre catégories, tendance dans le temps, distribution d’une variable, relation entre deux nombres, comparaison de distributions entre groupes, partie d’un tout. Un camembert n’est acceptable qu’avec deux ou trois parts ; au-delà, des barres triées se lisent mieux."
+    },
+    {
+      "q": "Classez ces choix de graphiques : clairs, ou trompeurs / difficiles à lire.",
+      "type": "groups",
+      "groups": [
+        {
+          "name": "Clair",
+          "items": [
+            "Des barres horizontales triées par valeur pour 12 villes",
+            "Une courbe des offres mensuelles avec le temps sur l’axe x",
+            "Une barre mise en couleur, les autres en gris",
+            "Trois petits panneaux avec la même échelle y, un par niveau",
+            "Un graphique en barres dont l’axe part de zéro"
+          ]
+        },
+        {
+          "name": "Trompeur ou difficile à lire",
+          "items": [
+            "Un graphique en barres dont l’axe y commence à 90",
+            "Un camembert à 11 parts",
+            "Une couleur par barre sur tout l’arc-en-ciel, sans signification",
+            "Deux axes y aux échelles choisies pour que les courbes se croisent",
+            "Un camembert en 3D"
+          ]
+        }
+      ],
+      "answer": "Les barres représentent les valeurs par leur longueur : leur axe doit partir de zéro. Les camemberts et les effets 3D demandent de comparer des angles et des surfaces, ce que l’on fait mal. La couleur doit porter un sens (mise en valeur, ordre, groupe), et deux axes y laissent les échelles choisies créer une relation absente des données : faites plutôt deux panneaux."
+    },
+    {
+      "q": "Trouvez le bug : sur ce graphique, la barre de Lyon paraît trois fois plus haute que celle de Marseille, alors que les nombres sont 120 et 100. Quelle ligne ?",
+      "type": "bug",
+      "lang": "python",
+      "snippet": "import matplotlib.pyplot as plt\n\ncities = [\"Paris\", \"Lyon\", \"Marseille\", \"Lille\"]\noffers = [340, 120, 100, 95]\n\nfig, ax = plt.subplots(figsize=(6, 4))\nax.bar(cities, offers, color=\"#4C72B0\")\nax.set_ylim(90, 350)\nax.set_title(\"Paris has more offers than the next three cities together\")\nax.set_ylabel(\"Offers\")\nfig.savefig(\"offers.png\", dpi=150)",
+      "line": 8,
+      "fix": "ax.set_ylim(0, 350)",
+      "answer": "set_ylim(90, 350) coupe les barres à 90 : Lyon montre 30 unités de barre et Marseille 10, donc un écart de 20 % ressemble à un facteur trois. Les barres doivent partir de zéro (supprimez la ligne ou utilisez set_ylim(0, 350)). Si de petits écarts comptent, montrez-les directement : un graphique à points ou une courbe peut zoomer, ou tracez l’écart lui-même."
+    },
+    {
+      "q": "Quel appel trace le salaire en fonction des années d’expérience, avec une couleur par type de contrat ?",
+      "type": "choice",
+      "lang": "python",
+      "mono": true,
+      "correct": 0,
+      "options": [
+        "sns.scatterplot(data=df, x=\"years\", y=\"salary\", hue=\"contract\")",
+        "sns.histplot(data=df, x=\"salary\", hue=\"contract\")",
+        "sns.boxplot(data=df, x=\"contract\", y=\"salary\")",
+        "sns.lineplot(data=df, x=\"years\", y=\"salary\", hue=\"contract\")"
+      ],
+      "answer": "Une relation entre deux nombres, c’est un nuage de points, et hue colore les points par groupe. histplot montre la distribution d’une seule variable ; boxplot compare les distributions de salaire par contrat mais laisse tomber l’expérience ; lineplot fait la moyenne des salaires pour chaque valeur de years et relie les moyennes, ce qui cache les offres individuelles."
+    },
+    {
+      "q": "Remettez dans l’ordre les étapes de construction d’un graphique pour un rapport.",
+      "type": "order",
+      "steps": [
+        "Écrire la question à laquelle le graphique doit répondre",
+        "Choisir le type de graphique pour cette question (barres, courbe, histogramme, nuage de points…)",
+        "Préparer avec pandas les données dont ce graphique a besoin : une ligne par barre ou par point",
+        "Créer la figure et les axes : fig, ax = plt.subplots()",
+        "Tracer, puis ajouter un titre qui énonce le constat et des axes nommés avec leurs unités",
+        "Enregistrer avec fig.savefig et regarder l’image à la taille où elle sera lue"
+      ],
+      "answer": "La question décide du graphique, et le graphique décide de la façon d’agréger les données. Les libellés et un titre qui énonce le constat viennent après le tracé, et la dernière vérification est l’image enregistrée telle que le lecteur la verra (une diapositive, un e-mail, un PDF), pas l’aperçu du notebook."
+    },
+    {
+      "q": "Exécutable (pandas) : avant de tracer une courbe des offres par mois, écrivez monthly_offers(df) pour un DataFrame avec une colonne posted_at (texte comme \"2026-01-05\") : renvoyez une Series indexée par \"YYYY-MM\" avec le nombre d’offres de chaque mois, couvrant tous les mois du premier au dernier, dans l’ordre, avec 0 pour un mois sans offre.",
+      "hint": "pd.to_datetime(...).dt.to_period(\"M\"), value_counts().sort_index(), puis reindex sur pd.period_range(premier, dernier, freq=\"M\") avec fill_value=0 ; index.strftime(\"%Y-%m\") donne les libellés.",
+      "code": "python",
+      "answer": "import pandas as pd\n\ndef monthly_offers(df):\n    months = pd.to_datetime(df[\"posted_at\"]).dt.to_period(\"M\")\n    counts = months.value_counts().sort_index()\n    every = pd.period_range(counts.index.min(), counts.index.max(), freq=\"M\")\n    counts = counts.reindex(every, fill_value=0)\n    counts.index = counts.index.strftime(\"%Y-%m\")\n    return counts",
+      "run": {
+        "python": "import pandas as pd\n_df = pd.DataFrame({\"posted_at\": [\"2026-01-05\", \"2026-01-20\", \"2026-03-02\", \"2026-04-10\", \"2026-04-11\", \"2026-04-30\"]})\n_got = monthly_offers(_df)\n_d = {str(k): int(v) for k, v in _got.items()}\nassert list(_d) == [\"2026-01\", \"2026-02\", \"2026-03\", \"2026-04\"], f\"expected one entry per month from 2026-01 to 2026-04, in order (February included), got {list(_d)!r}\"\nassert _d == {\"2026-01\": 2, \"2026-02\": 0, \"2026-03\": 1, \"2026-04\": 3}, f\"expected January 2, February 0, March 1, April 3, got {_d!r}\"\nassert len(_df.columns) == 1, \"do not add columns to the DataFrame passed in\""
+      },
+      "explain": "Un mois sans offre est simplement absent de value_counts, et une courbe relie alors janvier à mars comme si février avait suivi la tendance. Réindexer sur tous les mois rend le trou visible sous forme de zéro. Il en va de même pour les jours et les semaines : resample(\"MS\").size() sur un index de dates remplit aussi les périodes manquantes."
+    }
   ],
   "interview": [
     {
@@ -429,6 +589,14 @@
     {
       "q": "Quels contrôles faites-vous sur un jeu de données avant de l’analyser ?",
       "a": "Le nombre de lignes par rapport à la source, l’unicité de la clé, la part de valeurs manquantes par colonne, les types, des plages plausibles pour les nombres, la période couverte par les dates et les valeurs distinctes des catégories pour repérer les fautes de frappe. Je les écris sous forme d’assert pour que le notebook s’arrête quand un nouveau fichier en casse un."
+    },
+    {
+      "q": "Comment choisissez-vous le graphique à montrer pour un résultat ?",
+      "a": "Je pars de la question. Comparer des catégories, ce sont des barres triées ; une tendance, une courbe dans le temps ; une distribution, un histogramme ou une boîte à moustaches ; une relation entre deux nombres, un nuage de points ; une partie d’un tout, une barre empilée. Ensuite, le titre énonce le constat, les axes sont nommés avec leurs unités, les barres partent de zéro et la couleur ne sert qu’à mettre en valeur ce qui compte. Si un graphique demande une longue explication, c’est en général le mauvais graphique."
+    },
+    {
+      "q": "Quand utilisez-vous matplotlib ou seaborn, et quand Power BI ou Tableau ?",
+      "a": "Les graphiques Python pour l’analyse : explorer un jeu de données, une étude ponctuelle, des statistiques comme des distributions ou une régression, et des figures qui doivent se reproduire à partir du code dans un notebook ou un rapport. Un outil de BI quand les métiers doivent filtrer, descendre dans le détail ou voir les chiffres actualisés chaque semaine par eux-mêmes : je prépare alors une table propre (souvent avec pandas ou SQL) et je construis le rapport là-bas, plutôt que d’envoyer de nouveaux PNG chaque lundi."
     }
   ]
 }

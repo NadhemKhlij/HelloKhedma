@@ -153,6 +153,28 @@
         "code": "import numpy as np\nimport pandas as pd\n\ndf = pd.read_csv(\n    \"offers.csv\",\n    usecols=[\"id\", \"city\", \"contract\", \"salary\", \"posted_at\"],\n    dtype={\"city\": \"category\", \"contract\": \"category\"},\n    parse_dates=[\"posted_at\"],\n)\nprint(round(df.memory_usage(deep=True).sum() / 1e6, 1), \"MB\")\n\n# Slow: a Python function called once per row\n# df[\"band\"] = df.apply(lambda r: \"high\" if r[\"salary\"] > 50000 else \"low\", axis=1)\ndf[\"band\"] = np.where(df[\"salary\"] > 50000, \"high\", \"low\")\n\n# Quality checks before any analysis\nassert df[\"id\"].is_unique, \"duplicate ids\"\nassert df[\"salary\"].dropna().between(15000, 300000).all(), \"salary out of range\"\nassert df[\"posted_at\"].min() >= pd.Timestamp(\"2025-01-01\"), \"unexpected old dates\"\nprint(df.isna().mean().round(3))   # share of missing values per column",
         "note": "np.where returns a NumPy array; np.select handles several conditions with a default."
       }
+    },
+    {
+      "title": "Charts that explain: matplotlib and seaborn",
+      "text": [
+        "Data Analyst offers often list \"Python (pandas, matplotlib, seaborn)\" next to SQL and Power BI, and in a take-home notebook the charts are what the reviewer reads first. Start from the question, not from the library. Comparing categories (offers per city) calls for a bar chart, sorted, horizontal when the labels are long. A trend over time calls for a line chart with time on the x axis. The distribution of one variable (salaries) calls for a histogram or a box plot. A relationship between two numbers (experience and salary) calls for a scatter plot. A part of a whole calls for a stacked bar, or a pie only when there are two or three parts.",
+        "The quickest start is pandas itself: df.plot(kind=\"bar\"), s.plot() (a line by default), df.plot.hist() or df.plot.scatter(x=\"years\", y=\"salary\") draw with matplotlib behind the scenes. The index becomes the x axis, so prepare the data first: groupby, value_counts, resample or pivot_table give one row per bar or point, and the chart is one line. df.plot returns a matplotlib Axes, so everything below still applies to refine it.",
+        "matplotlib works with two objects. The Figure is the whole image (size, saving); an Axes is one plot area with its x and y axes. fig, ax = plt.subplots(figsize=(8, 4)) creates both, then you draw on ax: ax.bar or ax.barh for bars, ax.plot for lines, ax.scatter for points, ax.hist for a histogram. Write a title that states the finding (\"Paris posts the most offers\") rather than the topic (\"Offers by city\"), label both axes with their units (EUR per year, number of offers, %), then fig.savefig(\"chart.png\", dpi=150, bbox_inches=\"tight\") so labels are not cut. Using ax methods rather than plt.title and friends keeps each chart independent when a notebook has many of them, and plt.subplots(1, 3, sharey=True) gives three panels side by side with the same scale.",
+        "seaborn is built on matplotlib for statistical charts and reads long-format DataFrames by column name. sns.histplot(data=df, x=\"salary\", bins=20) shows a distribution, sns.boxplot(data=df, x=\"contract\", y=\"salary\") compares medians and spreads across groups, sns.scatterplot(..., hue=\"contract\") colours the points by group, and sns.lineplot(data=monthly, x=\"month\", y=\"offers\", hue=\"city\") draws one line per city; when an x value appears several times, lineplot draws the mean with a confidence band (errorbar=None removes it). These functions return an Axes, so ax.set_title still works. The figure-level versions relplot, displot and catplot take col=\"level\" (and col_wrap) to draw small multiples: one small panel per category with shared axes, much easier to read than six tangled lines on one chart. sns.set_theme(style=\"whitegrid\") sets a clean look once for the notebook.",
+        "A few mistakes make a chart lie or confuse. A bar chart whose value axis does not start at zero exaggerates differences, because the reader compares bar lengths (a line chart may zoom in). A pie with many slices is unreadable, since angles are hard to compare: use sorted bars. Rainbow colours suggest categories that mean nothing; use one colour and highlight the bar that matters, a sequential palette for ordered values, and palettes that colour-blind readers can tell apart. Two y axes on one chart let the scales invent a correlation: draw two panels instead. Keep the notebook clean: one chart per question, a short markdown line above it with the question and the answer, and Restart and run all before sharing so every chart matches the code. Finally, know when to stop: when people need to filter, refresh the numbers every week or explore by themselves, a Power BI or Tableau report on a clean table serves them better; Python charts are for analysis, one-off studies, reproducible figures and statistics a BI tool does badly."
+      ],
+      "points": [
+        "Question first: comparison = bars, trend = line, distribution = histogram or box plot, relationship = scatter, part of a whole = stacked bar.",
+        "Aggregate with pandas before plotting; df.plot is the quick start and returns an Axes.",
+        "fig, ax = plt.subplots(); draw on ax; a title that states the finding, axis labels with units, fig.savefig(..., bbox_inches=\"tight\").",
+        "seaborn: histplot, boxplot, scatterplot with hue, lineplot; relplot / displot / catplot with col= for small multiples.",
+        "Bars start at zero, no pie with many slices, no rainbow, no dual axes; Restart and run all before sharing."
+      ],
+      "example": {
+        "lang": "python",
+        "code": "import matplotlib.pyplot as plt\nimport pandas as pd\nimport seaborn as sns\n\ndf = pd.read_csv(\"offers.csv\", parse_dates=[\"posted_at\"])\n\n# Question: which cities post the most offers? -> comparison -> sorted bars\nby_city = df[\"city\"].value_counts().head(8).sort_values()\n\nfig, ax = plt.subplots(figsize=(8, 4))\nax.barh(by_city.index, by_city.values, color=\"#4C72B0\")\nax.set_title(f\"{by_city.index[-1]} posts the most offers ({by_city.iloc[-1]})\")\nax.set_xlabel(\"Offers\")\nax.set_xlim(left=0)                      # bars start at zero\nax.spines[[\"top\", \"right\"]].set_visible(False)\nfig.tight_layout()\nfig.savefig(\"offers_by_city.png\", dpi=150, bbox_inches=\"tight\")\n\n# Question: how does salary grow with experience, by contract? -> relationship\nsns.set_theme(style=\"whitegrid\")\nax = sns.scatterplot(data=df, x=\"years\", y=\"salary\", hue=\"contract\")\nax.set(xlabel=\"Experience (years)\", ylabel=\"Salary (EUR per year)\")\n\n# Small multiples: one salary histogram per level, same axes\ng = sns.displot(data=df, x=\"salary\", col=\"level\", col_wrap=3, bins=20, height=3)\ng.set_axis_labels(\"Salary (EUR per year)\", \"Offers\")",
+        "note": "barh draws from the bottom up, hence sort_values() ascending: the largest city ends on top. displot is figure-level: it returns a FacetGrid, not an Axes."
+      }
     }
   ],
   "cheatsheet": [
@@ -305,6 +327,39 @@
           "Real memory per column"
         ]
       ]
+    },
+    {
+      "group": "Charts",
+      "items": [
+        [
+          "df.plot(kind=\"bar\") / s.plot()",
+          "Quick chart from pandas (index = x axis)"
+        ],
+        [
+          "fig, ax = plt.subplots(figsize=(8, 4))",
+          "One figure, one plot area"
+        ],
+        [
+          "ax.set_title(...) / ax.set_xlabel(...)",
+          "Title states the finding; labels carry units"
+        ],
+        [
+          "fig.savefig(\"c.png\", dpi=150, bbox_inches=\"tight\")",
+          "Save without cut labels"
+        ],
+        [
+          "sns.histplot(data=df, x=\"v\") / sns.boxplot(data=df, x=\"g\", y=\"v\")",
+          "Distribution / distributions per group"
+        ],
+        [
+          "sns.scatterplot(data=df, x=\"a\", y=\"b\", hue=\"g\")",
+          "Relationship, one colour per group"
+        ],
+        [
+          "sns.relplot(data=df, x=\"a\", y=\"b\", col=\"g\", col_wrap=3)",
+          "Small multiples, shared axes"
+        ]
+      ]
     }
   ],
   "pitfalls": [
@@ -314,7 +369,8 @@
     "Losing rows silently in an inner merge.",
     "Merging on a key that is not unique on the lookup side: rows are duplicated and totals inflate with no error. Use validate=.",
     "Using groupby().apply or apply(axis=1) for logic that a vectorised expression or transform can do in one pass.",
-    "Forgetting that groupby drops NaN keys by default, so a block of rows without a category disappears from the summary."
+    "Forgetting that groupby drops NaN keys by default, so a block of rows without a category disappears from the summary.",
+    "Starting a bar chart's value axis above zero (set_ylim, or a tool's automatic zoom): bar lengths no longer compare the values and small gaps look huge."
   ],
   "exercises": [
     {
@@ -395,7 +451,111 @@
     {"q": "Runnable (pandas): write top_companies(df, n=3) that returns the names of the n companies with the most offers in the DataFrame df (column company), most offers first, as a list.", "hint": "value_counts() counts and sorts; .head(n) keeps the first n; .index.tolist() gives the names.", "code": "python", "answer": "import pandas as pd\n\ndef top_companies(df, n=3):\n    return df[\"company\"].value_counts().head(n).index.tolist()", "run": {"python": "import pandas as pd\n_df = pd.DataFrame({\"company\": [\"Acme\", \"Bolt\", \"Acme\", \"Cora\", \"Bolt\", \"Acme\", \"Dune\", \"Cora\", \"Bolt\", \"Bolt\"]})\n_got = top_companies(_df)\nassert list(_got) == [\"Bolt\", \"Acme\", \"Cora\"], f\"expected ['Bolt', 'Acme', 'Cora'] (4, 3 and 2 offers), got {list(_got)!r}\"\nassert list(top_companies(_df, n=1)) == [\"Bolt\"], \"n=1 should return only the company with the most offers\""}, "explain": "value_counts() is groupby + count + sort in one call. Returning a plain list (not the Series) keeps the function easy to test and to use in a report; keep the Series when you also need the counts."},
     {"q": "Runnable (pandas): write monthly_revenue(df) for a DataFrame with columns date (text such as \"2026-01-15\") and revenue; return a dict {\"YYYY-MM\": total revenue of that month}.", "hint": "pd.to_datetime turns the text into dates, .dt.strftime(\"%Y-%m\") gives the month, then groupby + sum + to_dict().", "code": "python", "answer": "import pandas as pd\n\ndef monthly_revenue(df):\n    month = pd.to_datetime(df[\"date\"]).dt.strftime(\"%Y-%m\")\n    return df.groupby(month)[\"revenue\"].sum().to_dict()", "run": {"python": "import pandas as pd\n_df = pd.DataFrame({\"date\": [\"2026-01-15\", \"2026-01-31\", \"2026-02-01\", \"2026-03-10\", \"2026-03-11\"], \"revenue\": [100, 50, 70, 20, 30]})\n_got = {k: float(v) for k, v in monthly_revenue(_df).items()}\nassert _got == {\"2026-01\": 150.0, \"2026-02\": 70.0, \"2026-03\": 50.0}, f\"expected January 150, February 70, March 50, got {_got!r}\""}, "explain": "Dates stored as text sort and group wrongly as soon as formats mix: convert them once with pd.to_datetime (add errors=\"coerce\" on messy exports, then count the NaT). Grouping by a derived Series (month) avoids adding a helper column to the caller's DataFrame."},
     {"q": "Runnable (pandas): write add_share(df) that returns a copy of df (columns customer_id, amount) with a new column share: each order's amount divided by that customer's total amount.", "hint": "groupby(\"customer_id\")[\"amount\"].transform(\"sum\") gives each row its customer's total, aligned on the rows.", "code": "python", "answer": "import pandas as pd\n\ndef add_share(df):\n    out = df.copy()\n    out[\"share\"] = out[\"amount\"] / out.groupby(\"customer_id\")[\"amount\"].transform(\"sum\")\n    return out", "run": {"python": "import pandas as pd\n_df = pd.DataFrame({\"customer_id\": [1, 1, 2, 1, 2], \"amount\": [50.0, 30.0, 40.0, 20.0, 60.0]})\n_got = add_share(_df)\nassert \"share\" not in _df.columns, \"return a copy: the DataFrame passed in should not get the new column\"\nassert [round(x, 4) for x in _got[\"share\"]] == [0.5, 0.3, 0.4, 0.2, 0.6], f\"expected shares 0.5, 0.3, 0.4, 0.2, 0.6, got {list(_got['share'])!r}\"\nassert len(_got) == 5, \"keep one row per order (transform, not agg)\""}, "explain": "transform returns one value per row (unlike agg, which returns one per group), so the division lines up without a merge. Working on a copy avoids surprising the caller, and SettingWithCopyWarning."},
-    {"q": "Runnable (pandas): write clean_emails(df) for a customer export with a column email: trim spaces and lower-case the emails, drop rows without an email, keep the first row of each email, and return the result with a fresh index (0, 1, 2…).", "hint": "str.strip().str.lower(), then dropna / filter empty strings, drop_duplicates(subset=\"email\"), reset_index(drop=True).", "code": "python", "answer": "import pandas as pd\n\ndef clean_emails(df):\n    out = df.copy()\n    out[\"email\"] = out[\"email\"].str.strip().str.lower()\n    out = out[out[\"email\"].notna() & (out[\"email\"] != \"\")]\n    return out.drop_duplicates(subset=\"email\").reset_index(drop=True)", "run": {"python": "import pandas as pd\n_df = pd.DataFrame({\"name\": [\"Lea\", \"Sami\", \"Lea B\", \"Nour\", \"Max\"], \"email\": [\" Lea@Mail.com\", \"sami@mail.com\", \"lea@mail.com \", None, \"  \"]})\n_got = clean_emails(_df)\nassert list(_got[\"email\"]) == [\"lea@mail.com\", \"sami@mail.com\"], f\"expected ['lea@mail.com', 'sami@mail.com'], got {list(_got['email'])!r}\"\nassert list(_got[\"name\"]) == [\"Lea\", \"Sami\"], \"keep the first row of each email (Lea, not Lea B)\"\nassert list(_got.index) == [0, 1], \"reset the index (reset_index(drop=True))\""}, "explain": "Normalise before deduplicating: \" Lea@Mail.com\" and \"lea@mail.com \" are the same customer only after strip + lower. A blank string survives dropna, so filter it too. In a real pipeline, log how many rows each step removed: that number is what the business will ask about."}
+    {"q": "Runnable (pandas): write clean_emails(df) for a customer export with a column email: trim spaces and lower-case the emails, drop rows without an email, keep the first row of each email, and return the result with a fresh index (0, 1, 2…).", "hint": "str.strip().str.lower(), then dropna / filter empty strings, drop_duplicates(subset=\"email\"), reset_index(drop=True).", "code": "python", "answer": "import pandas as pd\n\ndef clean_emails(df):\n    out = df.copy()\n    out[\"email\"] = out[\"email\"].str.strip().str.lower()\n    out = out[out[\"email\"].notna() & (out[\"email\"] != \"\")]\n    return out.drop_duplicates(subset=\"email\").reset_index(drop=True)", "run": {"python": "import pandas as pd\n_df = pd.DataFrame({\"name\": [\"Lea\", \"Sami\", \"Lea B\", \"Nour\", \"Max\"], \"email\": [\" Lea@Mail.com\", \"sami@mail.com\", \"lea@mail.com \", None, \"  \"]})\n_got = clean_emails(_df)\nassert list(_got[\"email\"]) == [\"lea@mail.com\", \"sami@mail.com\"], f\"expected ['lea@mail.com', 'sami@mail.com'], got {list(_got['email'])!r}\"\nassert list(_got[\"name\"]) == [\"Lea\", \"Sami\"], \"keep the first row of each email (Lea, not Lea B)\"\nassert list(_got.index) == [0, 1], \"reset the index (reset_index(drop=True))\""}, "explain": "Normalise before deduplicating: \" Lea@Mail.com\" and \"lea@mail.com \" are the same customer only after strip + lower. A blank string survives dropna, so filter it too. In a real pipeline, log how many rows each step removed: that number is what the business will ask about."},
+    {
+      "q": "Match each question with the chart that answers it best.",
+      "type": "match",
+      "pairs": [
+        [
+          "Which cities post the most Data Analyst offers?",
+          "Sorted bar chart"
+        ],
+        [
+          "How did the number of offers change month by month in 2026?",
+          "Line chart"
+        ],
+        [
+          "How are the advertised salaries spread out?",
+          "Histogram"
+        ],
+        [
+          "Do salaries rise with years of experience?",
+          "Scatter plot"
+        ],
+        [
+          "How do salaries compare across contract types (median and spread)?",
+          "Box plot per group"
+        ],
+        [
+          "What share of offers is CDI, CDD or freelance?",
+          "Stacked bar or a 3-slice pie"
+        ]
+      ],
+      "answer": "Start from the kind of question: comparison between categories, trend over time, distribution of one variable, relationship between two numbers, comparison of distributions across groups, part of a whole. A pie is acceptable only with two or three parts; beyond that, sorted bars are easier to read."
+    },
+    {
+      "q": "Sort these chart choices: clear, or misleading / hard to read.",
+      "type": "groups",
+      "groups": [
+        {
+          "name": "Clear",
+          "items": [
+            "Horizontal bars sorted by value for 12 cities",
+            "A line chart of monthly offers with time on the x axis",
+            "One bar highlighted in colour, the others grey",
+            "Three small panels with the same y scale, one per level",
+            "A bar chart whose axis starts at zero"
+          ]
+        },
+        {
+          "name": "Misleading or hard to read",
+          "items": [
+            "A bar chart whose y axis starts at 90",
+            "A pie chart with 11 slices",
+            "One colour per bar across the rainbow, with no meaning",
+            "Two y axes with scales chosen so both lines cross",
+            "A 3D pie chart"
+          ]
+        }
+      ],
+      "answer": "Bars encode values with their length, so their axis must start at zero. Pies and 3D effects ask the reader to compare angles and areas, which people do badly. Colour should carry meaning (highlight, order, group), and two y axes let the chosen scales create a relationship that is not in the data: draw two panels instead."
+    },
+    {
+      "q": "Spot the bug: in this chart Lyon's bar looks three times as tall as Marseille's, although the counts are 120 and 100. Which line?",
+      "type": "bug",
+      "lang": "python",
+      "snippet": "import matplotlib.pyplot as plt\n\ncities = [\"Paris\", \"Lyon\", \"Marseille\", \"Lille\"]\noffers = [340, 120, 100, 95]\n\nfig, ax = plt.subplots(figsize=(6, 4))\nax.bar(cities, offers, color=\"#4C72B0\")\nax.set_ylim(90, 350)\nax.set_title(\"Paris has more offers than the next three cities together\")\nax.set_ylabel(\"Offers\")\nfig.savefig(\"offers.png\", dpi=150)",
+      "line": 8,
+      "fix": "ax.set_ylim(0, 350)",
+      "answer": "set_ylim(90, 350) cuts the bars at 90: Lyon shows 30 units of bar and Marseille 10, so a 20% gap looks like a factor of three. Bars must start at zero (remove the line or use set_ylim(0, 350)). If small differences matter, show them directly: a dot plot or a line chart may zoom, or plot the difference itself."
+    },
+    {
+      "q": "Which call draws salary against years of experience, with one colour per contract type?",
+      "type": "choice",
+      "lang": "python",
+      "mono": true,
+      "correct": 0,
+      "options": [
+        "sns.scatterplot(data=df, x=\"years\", y=\"salary\", hue=\"contract\")",
+        "sns.histplot(data=df, x=\"salary\", hue=\"contract\")",
+        "sns.boxplot(data=df, x=\"contract\", y=\"salary\")",
+        "sns.lineplot(data=df, x=\"years\", y=\"salary\", hue=\"contract\")"
+      ],
+      "answer": "A relationship between two numbers is a scatter plot, and hue colours the points by group. histplot shows one variable's distribution; boxplot compares salary distributions per contract but drops experience; lineplot averages the salaries for each value of years and joins the means, hiding the individual offers."
+    },
+    {
+      "q": "Put in order the steps of building a chart for a report.",
+      "type": "order",
+      "steps": [
+        "Write the question the chart must answer",
+        "Choose the chart type for that question (bars, line, histogram, scatter…)",
+        "Prepare the data that chart needs with pandas: one row per bar or point",
+        "Create the figure and axes: fig, ax = plt.subplots()",
+        "Draw, then add a title that states the finding and axis labels with units",
+        "Save with fig.savefig and look at the image at the size it will be read"
+      ],
+      "answer": "The question decides the chart, and the chart decides how to aggregate the data. Labels and a title that states the finding come after drawing, and the last check is the saved image as the reader will see it (a slide, an e-mail, a PDF), not the notebook preview."
+    },
+    {
+      "q": "Runnable (pandas): before drawing a line chart of offers per month, write monthly_offers(df) for a DataFrame with a column posted_at (text such as \"2026-01-05\"): return a Series indexed by \"YYYY-MM\" with the number of offers of each month, covering every month from the first to the last one, in order, with 0 for a month without offers.",
+      "hint": "pd.to_datetime(...).dt.to_period(\"M\"), value_counts().sort_index(), then reindex on pd.period_range(first, last, freq=\"M\") with fill_value=0; index.strftime(\"%Y-%m\") gives the labels.",
+      "code": "python",
+      "answer": "import pandas as pd\n\ndef monthly_offers(df):\n    months = pd.to_datetime(df[\"posted_at\"]).dt.to_period(\"M\")\n    counts = months.value_counts().sort_index()\n    every = pd.period_range(counts.index.min(), counts.index.max(), freq=\"M\")\n    counts = counts.reindex(every, fill_value=0)\n    counts.index = counts.index.strftime(\"%Y-%m\")\n    return counts",
+      "run": {
+        "python": "import pandas as pd\n_df = pd.DataFrame({\"posted_at\": [\"2026-01-05\", \"2026-01-20\", \"2026-03-02\", \"2026-04-10\", \"2026-04-11\", \"2026-04-30\"]})\n_got = monthly_offers(_df)\n_d = {str(k): int(v) for k, v in _got.items()}\nassert list(_d) == [\"2026-01\", \"2026-02\", \"2026-03\", \"2026-04\"], f\"expected one entry per month from 2026-01 to 2026-04, in order (February included), got {list(_d)!r}\"\nassert _d == {\"2026-01\": 2, \"2026-02\": 0, \"2026-03\": 1, \"2026-04\": 3}, f\"expected January 2, February 0, March 1, April 3, got {_d!r}\"\nassert len(_df.columns) == 1, \"do not add columns to the DataFrame passed in\""
+      },
+      "explain": "A month without offers is simply absent from value_counts, and a line chart then joins January to March as if February had followed the trend. Reindexing on the full range of months makes the gap visible as a zero. The same applies to days and weeks: resample(\"MS\").size() on a date index also fills the missing periods."
+    }
   ],
   "interview": [
     {
@@ -429,6 +589,14 @@
     {
       "q": "What checks do you run on a dataset before analysing it?",
       "a": "Row count against the source, uniqueness of the key, share of missing values per column, types, plausible ranges for numbers, the date range covered and the distinct values of categories to spot typos. I write them as asserts so the notebook stops when a new file breaks one of them."
+    },
+    {
+      "q": "How do you choose which chart to show for a result?",
+      "a": "I start from the question. Comparing categories is a sorted bar chart, a trend is a line over time, a distribution is a histogram or a box plot, a relationship between two numbers is a scatter plot, a part of a whole is a stacked bar. Then I make the title state the finding, label the axes with units, start bars at zero and use colour only to highlight what matters. If a chart needs a long explanation, it is usually the wrong chart."
+    },
+    {
+      "q": "When do you use matplotlib or seaborn, and when Power BI or Tableau?",
+      "a": "Python charts for analysis: exploring a dataset, a one-off study, statistics such as distributions or a regression, and figures that must be reproducible from the code in a notebook or a report. A BI tool when business users need to filter, drill down or see the numbers refreshed every week by themselves: then I prepare a clean table (often with pandas or SQL) and build the report there rather than sending new PNGs every Monday."
     }
   ]
 }

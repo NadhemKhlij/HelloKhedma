@@ -1,9 +1,9 @@
-// "Fix this file" checks (training step 2d, 2026-11-06): Kubernetes manifests, GitHub Actions workflows and
-// Dockerfiles, checked with rules in plain JS. No DOM here: the same code runs in the browser (drills.js loads it on
+// "Fix this file" checks (training step 2d, 2026-11-06): Kubernetes manifests, GitHub Actions workflows,
+// Dockerfiles and Terraform files (2026-11-30, a small HCL reader below), checked with rules in plain JS. No DOM here: the same code runs in the browser (drills.js loads it on
 // demand, with the self-hosted YAML parser) and in CI (scripts/check-content.mjs), so a course answer that CI accepts
 // is accepted in the app too. Nothing is sent anywhere.
 //   checkFile(code, text, rules) -> { error: { line, reason } | null, results: [{ id, title, ok, problems }] }
-//     code: "yaml" (one or more documents separated by ---) or "dockerfile"; rules: ids, or { id, ...params };
+//     code: "yaml" (one or more documents separated by ---), "dockerfile" or "hcl" (Terraform); rules: ids, or { id, ...params };
 //     title and each problem are { m, p }: an English text (a key of js/i18n-fr.js) and its {placeholders}.
 //   RULES: the known rule ids, with the file kind each one reads.
 // Rules (params in brackets):
@@ -32,6 +32,13 @@
 //   docker-secrets  no password / token / key in ENV or ARG, no key files copied into the image
 //   docker-exec-form CMD and ENTRYPOINT in exec form (JSON array)
 //   docker-multistage the final image comes from a build stage (FROM … AS build, COPY --from=build)
+//   tf-versions     terraform { required_version } and every required_providers entry has source + version
+//   tf-backend      a remote backend (or cloud block), not local
+//   tf-secrets      no literal password / secret / token / key attribute, no secret variable default, no key pattern
+//   tf-sensitive    variables and outputs with a secret-looking name are sensitive = true
+//   tf-for-each     no count = length(…) on a resource (for_each instead)
+//   tf-ssh-open     no security group ingress opening 22 or 3389 to 0.0.0.0/0 or ::/0
+//   tf-s3-private   every aws_s3_bucket has a public access block with the four settings true, no public-read ACL
 import { loadAll } from "./vendor/js-yaml.esm.min.js";
 
 // t() only marks the texts for scripts/check-i18n.pl; drills.js translates them (keys of js/i18n-fr.js).
@@ -281,10 +288,141 @@ const DOCKER = {
   }],
 };
 
+/* ---------- Terraform (HCL) ---------- */
+// A small reader for the HCL that Terraform courses use: blocks (type "label" … { … }), attributes (name = value, the
+// value may span lines while (), [] or {} are open, heredocs <<EOF / <<-EOF), comments # // /* */. It keeps each value
+// as raw text with its line; rules read those texts. Not a full HCL parser: a block body opens on its line and closes on
+// its own line ("{}" for an empty body is fine).
+// -> [{ type, labels: [..], attrs: { name: { raw, line } }, blocks: [..], line }]
+function stripComments(text) {
+  let out = "", i = 0, q = false;
+  while (i < text.length) {
+    const c = text[i], n = text[i + 1];
+    if (q) { out += c; if (c === "\\") { out += n ?? ""; i += 2; continue; } if (c === '"') q = false; i++; continue; }
+    if (c === '"') { q = true; out += c; i++; continue; }
+    if (c === "#" || (c === "/" && n === "/")) { while (i < text.length && text[i] !== "\n") i++; continue; }
+    if (c === "/" && n === "*") { i += 2; while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) { if (text[i] === "\n") out += "\n"; i++; } i += 2; continue; }
+    out += c; i++;
+  }
+  return out;
+}
+// Open brackets on a line, outside strings (a string's ${…} is skipped with it).
+function depthOf(line) {
+  let d = 0, q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) { if (c === "\\") i++; else if (c === '"') q = false; continue; }
+    if (c === '"') q = true; else if ("([{".includes(c)) d++; else if (")]}".includes(c)) d--;
+  }
+  if (q) throw { reason: "a string is not closed" };
+  return d;
+}
+function parseHcl(text) {
+  const lines = stripComments(String(text)).split("\n");
+  const root = { type: "", labels: [], attrs: {}, blocks: [], line: 0 }, stack = [root];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].trim();
+    if (!l) continue;
+    const top = stack.at(-1);
+    if (l === "}") { if (stack.length < 2) throw { line: i + 1, reason: "a } closes nothing" }; stack.pop(); continue; }
+    const b = /^([A-Za-z_][\w-]*)((?:\s+(?:"[^"]*"|[A-Za-z_][\w-]*))*)\s*\{\s*(\})?$/.exec(l);
+    if (b && !/=/.test(l.split("{")[0])) {
+      const labels = [...b[2].matchAll(/"([^"]*)"|([A-Za-z_][\w-]*)/g)].map((m) => m[1] ?? m[2]);
+      const blk = { type: b[1], labels, attrs: {}, blocks: [], line: i + 1 };
+      top.blocks.push(blk);
+      if (!b[3]) stack.push(blk);
+      continue;
+    }
+    const a = /^([A-Za-z_][\w-]*)\s*=\s*(.*)$/.exec(l);
+    if (!a) throw { line: i + 1, reason: `cannot read "${l.slice(0, 40)}"` };
+    let raw = a[2], start = i;
+    const here = /^<<-?([A-Za-z_]\w*)\s*$/.exec(raw);
+    if (here) {
+      const body = [];
+      while (++i < lines.length && lines[i].trim() !== here[1]) body.push(lines[i]);
+      if (i >= lines.length) throw { line: start + 1, reason: `heredoc ${here[1]} is not closed` };
+      raw = body.join("\n");
+    } else {
+      const depth = (x) => { try { return depthOf(x); } catch (err) { throw { line: i + 1, reason: err.reason }; } };
+      let d = depth(raw);
+      while (d > 0) {
+        if (++i >= lines.length) throw { line: start + 1, reason: "a bracket is not closed" };
+        raw += "\n" + lines[i]; d += depth(lines[i]);
+      }
+      if (d < 0) throw { line: i + 1, reason: "too many closing brackets" };
+    }
+    top.attrs[a[1]] = { raw: raw.trim(), line: start + 1 };
+  }
+  if (stack.length > 1) throw { line: stack.at(-1).line, reason: `the block "${stack.at(-1).type}" is not closed` };
+  if (!root.blocks.length) throw { line: 1, reason: "no block (resource, variable, terraform…) in the file" };
+  return root.blocks;
+}
+const walk = (blocks, out = []) => { for (const b of blocks) { out.push(b); walk(b.blocks, out); } return out; };
+const ofType = (blocks, type) => blocks.filter((b) => b.type === type);
+const literal = (raw) => /^"([^"$]*)"$/.exec(raw || "")?.[1];   // a plain string (no ${…}), else undefined
+const isTrue = (a) => a?.raw === "true";
+const SECRET_ATTR = /^(password|master_password|admin_password|secret|client_secret|token|api_key|access_key|secret_key|private_key|connection_string)$/i;
+
+const TF = {
+  "tf-versions": [t("Terraform and every provider have a version constraint"), (bl) => {
+    const tf = ofType(bl, "terraform"), out = [];
+    if (!tf.some((b) => b.attrs.required_version)) out.push(t("No required_version in a terraform block: any Terraform version could apply this code."));
+    const req = tf.flatMap((b) => ofType(b.blocks, "required_providers"));
+    if (!req.length) out.push(t("No required_providers block: provider versions are not pinned."));
+    for (const r of req) for (const [name, a] of Object.entries(r.attrs)) {
+      if (!/version\s*=/.test(a.raw)) out.push(t("Line {line}: provider {name} has no version constraint.", { line: a.line, name }));
+      else if (!/source\s*=/.test(a.raw)) out.push(t("Line {line}: provider {name} has no source.", { line: a.line, name }));
+    }
+    return out;
+  }],
+  "tf-backend": [t("The state is kept in a remote backend"), (bl) => {
+    const be = ofType(bl, "terraform").flatMap((b) => ofType(b.blocks, "backend").concat(ofType(b.blocks, "cloud")));
+    if (!be.length) return [t("No backend: the state stays in a local terraform.tfstate file that nobody else can see or lock.")];
+    return be.filter((b) => b.labels[0] === "local").map((b) => t("Line {line}: the local backend keeps the state on one machine.", { line: b.line }));
+  }],
+  "tf-secrets": [t("No password, key or token written in the code"), (bl) => walk(bl).flatMap((b) => Object.entries(b.attrs).flatMap(([k, a]) => {
+    if (b.type === "variable" && k === "default" && SECRET_NAME.test(b.labels[0] || "") && literal(a.raw) != null) return [t("Line {line}: variable {name} has a secret as its default value.", { line: a.line, name: b.labels[0] })];
+    if (SECRET_ATTR.test(k) && literal(a.raw)) return [t("Line {line}: {name} is written in clear in the code (and in Git). Use a variable marked sensitive or a secret manager.", { line: a.line, name: k })];
+    return SECRET_VALUE.test(a.raw) ? [t("Line {line}: contains a key or token.", { line: a.line })] : [];
+  }))],
+  "tf-sensitive": [t("Secret variables and outputs are marked sensitive"), (bl) => [...ofType(bl, "variable"), ...ofType(bl, "output")]
+    .filter((b) => SECRET_NAME.test(b.labels[0] || "") && !isTrue(b.attrs.sensitive))
+    .map((b) => t("Line {line}: {kind} {name} looks secret but is not marked sensitive = true.", { line: b.line, kind: b.type, name: b.labels[0] }))],
+  "tf-for-each": [t("Resources made from a list use for_each, not count = length(…)"), (bl) => ofType(bl, "resource").filter((b) => /^length\(/.test(b.attrs.count?.raw || ""))
+    .map((b) => t("Line {line}: count = length(…) on {name}: removing one item renumbers and recreates the ones after it. Use for_each with a set or a map.", { line: b.attrs.count.line, name: b.labels.join(".") }))],
+  "tf-ssh-open": [t("SSH and RDP are not open to the whole internet"), (bl) => {
+    const rules = [];
+    for (const b of ofType(bl, "resource")) {
+      if (b.labels[0] === "aws_security_group") for (const ing of ofType(b.blocks, "ingress")) rules.push({ a: ing.attrs, line: ing.line });
+      if (b.labels[0] === "aws_security_group_rule" && literal(b.attrs.type?.raw) === "ingress") rules.push({ a: b.attrs, line: b.line });
+      if (b.labels[0] === "aws_vpc_security_group_ingress_rule") rules.push({ a: { ...b.attrs, cidr_blocks: b.attrs.cidr_ipv4 }, line: b.line });
+    }
+    return rules.filter(({ a }) => /0\.0\.0\.0\/0|::\/0/.test(a.cidr_blocks?.raw || "") && [22, 3389].some((p) => {
+      const from = Number(a.from_port?.raw), to = Number(a.to_port?.raw ?? a.from_port?.raw);
+      return Number.isFinite(from) && from <= p && p <= to;
+    })).map(({ line }) => t("Line {line}: port 22 or 3389 is open to 0.0.0.0/0. Allow only your network (or use a bastion / SSM).", { line }));
+  }],
+  "tf-s3-private": [t("Every S3 bucket blocks public access"), (bl) => {
+    const res = ofType(bl, "resource"), out = [];
+    const blocks = res.filter((b) => b.labels[0] === "aws_s3_bucket_public_access_block");
+    for (const b of res.filter((r) => r.labels[0] === "aws_s3_bucket")) {
+      const ref = `aws_s3_bucket.${b.labels[1]}`;
+      const pab = blocks.find((p) => (p.attrs.bucket?.raw || "").includes(ref));
+      if (!pab) { out.push(t("Line {line}: bucket {name} has no aws_s3_bucket_public_access_block.", { line: b.line, name: b.labels[1] })); continue; }
+      for (const k of ["block_public_acls", "block_public_policy", "ignore_public_acls", "restrict_public_buckets"])
+        if (!isTrue(pab.attrs[k])) out.push(t("Line {line}: {key} must be true.", { line: pab.attrs[k]?.line || pab.line, key: k }));
+    }
+    for (const b of res.filter((r) => r.labels[0] === "aws_s3_bucket_acl"))
+      if (/public-read/.test(b.attrs.acl?.raw || "")) out.push(t("Line {line}: a public-read ACL makes the bucket readable by anyone.", { line: b.attrs.acl.line }));
+    return out;
+  }],
+};
+
 export const RULES = Object.fromEntries([
   ...Object.entries(K8S).map(([id, r]) => [id, { kind: "yaml", title: r[0], run: r[1] }]),
   ...Object.entries(GHA).map(([id, r]) => [id, { kind: "yaml", title: r[0], run: r[1] }]),
   ...Object.entries(DOCKER).map(([id, r]) => [id, { kind: "dockerfile", title: r[0], run: r[1] }]),
+  ...Object.entries(TF).map(([id, r]) => [id, { kind: "hcl", title: r[0], run: r[1] }]),
 ]);
 
 const ruleOf = (r) => (typeof r === "string" ? { id: r } : obj(r));
@@ -295,6 +433,7 @@ export function checkFile(code, text, rules) {
   let parsed;
   try {
     if (code === "dockerfile") parsed = parseDockerfile(text);
+    else if (code === "hcl") parsed = parseHcl(text);
     else {
       parsed = loadAll(String(text)).filter((d) => d != null);
       if (!parsed.length) throw { line: 1, reason: "empty file" };

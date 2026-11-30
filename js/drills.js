@@ -15,7 +15,7 @@
 //   regex    { q, code: "regex", text? | file?, mode: "lines" | "extract", flags?, answer: pattern, explain }  result = the answer's
 //   cron     { q, code: "cron", answer: expression, explain }                      same run times as the answer
 //   json     { q, code: "jq", file: "data/<name>.json", answer: jq filter, explain } same output as the answer's filter
-//   fixfile  { q, code: "yaml" | "dockerfile", start: the file to fix, rules: [id | { id, ...params }], answer: a fixed
+//   fixfile  { q, code: "yaml" | "dockerfile" | "hcl", start: the file to fix, rules: [id | { id, ...params }], answer: a fixed
 //            file, explain }   edit the file until every check passes (Kubernetes, GitHub Actions, Dockerfile; step 2d,
 //            rules in filecheck.js, loaded on demand with the self-hosted YAML parser); edits kept until the page reloads
 //   sheet    { q, code: "excel", rows: [[A1, B1…], [A2…]…] (text or numbers), cell: "F2" (where the formula goes),
@@ -384,7 +384,7 @@ function fixfile(e, done, miss) {
     }
   }
   const reset = () => { area.value = e.start; drafts.delete(key); paint(); fb.replaceChildren(); };
-  return [h("p", { class: "mute text-xs" }, e.code === "dockerfile" ? t("Edit the Dockerfile below, then check it.") : t("Edit the YAML below (indent with spaces), then check it.")),
+  return [h("p", { class: "mute text-xs" }, e.code === "dockerfile" ? t("Edit the Dockerfile below, then check it.") : e.code === "hcl" ? t("Edit the Terraform file below, then check it.") : t("Edit the YAML below (indent with spaces), then check it.")),
     h("div", { class: "rounded-xl p-3 grid gap-1 text-sm", style: "background:var(--soft)" }, h("b", { class: "text-xs" }, t("The checks")), h("ul", { class: "grid gap-1.5" }, items)),
     area, h("div", { class: "flex flex-wrap gap-2" }, btn(t("✓ Check my file"), check), btn(t("↺ Start again"), reset, "btn-ghost")), fb];
 }

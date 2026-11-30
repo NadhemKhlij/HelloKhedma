@@ -194,7 +194,7 @@ function checkDrill(where, e) {
     } catch (err) { bad(where, `the answer fails on the file (${err.message})`); }
   }
   if (t === "fixfile") {
-    if (!["yaml", "dockerfile"].includes(e.code)) { bad(where, 'code must be "yaml" or "dockerfile"'); return; }
+    if (!["yaml", "dockerfile", "hcl"].includes(e.code)) { bad(where, 'code must be "yaml", "dockerfile" or "hcl"'); return; }
     if (!str(e.start) || !str(e.answer)) { bad(where, "needs start (the file to fix) and answer (a fixed file)"); return; }
     if (!arr(e.rules).length) { bad(where, "needs rules"); return; }
     const ids = e.rules.map((r) => (typeof r === "string" ? r : r?.id));

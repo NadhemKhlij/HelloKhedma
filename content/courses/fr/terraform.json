@@ -285,6 +285,57 @@
       ],
       "hint": "Une référence s’écrit <type de ressource>.<nom>.<attribut>.",
       "answer": "resource déclare un objet géré par Terraform ; aws_s3_bucket.logs.id désigne un attribut de cette ressource. La référence donne aussi l’ordre à Terraform : la sortie attend le bucket."
+    },
+    {
+      "q": "Corrigez ce fichier : un collègue a lancé terraform apply depuis son portable. Rien ne fixe les versions de Terraform ni du provider, et le state reste sur ce portable. Faites passer toutes les vérifications.",
+      "type": "fixfile",
+      "code": "hcl",
+      "rules": [
+        "tf-versions",
+        "tf-backend"
+      ],
+      "start": "terraform {\n  required_providers {\n    aws = {\n      source = \"hashicorp/aws\"\n    }\n  }\n}\n\nprovider \"aws\" {\n  region = \"eu-west-3\"\n}\n\nresource \"aws_s3_bucket\" \"invoices\" {\n  bucket = \"acme-invoices-prod\"\n}",
+      "answer": "terraform {\n  required_version = \">= 1.6, < 2.0\"\n  required_providers {\n    aws = {\n      source  = \"hashicorp/aws\"\n      version = \"~> 5.0\"\n    }\n  }\n  backend \"s3\" {\n    bucket       = \"acme-terraform-state\"\n    key          = \"invoices/prod.tfstate\"\n    region       = \"eu-west-3\"\n    use_lockfile = true\n  }\n}\n\nprovider \"aws\" {\n  region = \"eu-west-3\"\n}\n\nresource \"aws_s3_bucket\" \"invoices\" {\n  bucket = \"acme-invoices-prod\"\n}",
+      "hint": "Ajoutez required_version et une contrainte de version comme \"~> 5.0\" pour aws, puis un bloc backend \"s3\" dans terraform { } avec bucket, key et region.",
+      "explain": "required_version et \"~> 5.0\" font tourner la prochaine exécution sur les mêmes versions majeures de Terraform et du provider : une nouvelle version majeure peut changer un comportement ou forcer le remplacement d’une ressource. Un backend distant (ici S3, avec un fichier de verrou ; sur Azure un compte de stockage, ou Terraform Cloud) met le state là où toute l’équipe et la CI lisent le même, et le verrou empêche deux apply en même temps. Un terraform.tfstate local sur un portable se perd avec le portable et contient des secrets en clair. Après l’ajout du backend, terraform init -migrate-state déplace le state existant."
+    },
+    {
+      "q": "Corrigez ce fichier : un mot de passe de base de données et une clé d’API sont écrits dans le code qui part dans Git, et le mot de passe s’affiche après chaque apply. Faites passer toutes les vérifications.",
+      "type": "fixfile",
+      "code": "hcl",
+      "rules": [
+        "tf-secrets",
+        "tf-sensitive"
+      ],
+      "start": "variable \"db_password\" {\n  type    = string\n  default = \"Winter2026!\"\n}\n\nresource \"aws_db_instance\" \"app\" {\n  identifier        = \"app-db\"\n  engine            = \"postgres\"\n  instance_class    = \"db.t4g.micro\"\n  allocated_storage = 20\n  username          = \"app\"\n  password          = var.db_password\n}\n\nresource \"aws_ssm_parameter\" \"api\" {\n  name  = \"/app/api_key\"\n  type  = \"SecureString\"\n  value = \"sk_live_51Hc2Z9kExample\"\n}\n\noutput \"db_password\" {\n  value = aws_db_instance.app.password\n}",
+      "answer": "variable \"db_password\" {\n  type      = string\n  sensitive = true\n}\n\nvariable \"api_key\" {\n  type      = string\n  sensitive = true\n}\n\nresource \"aws_db_instance\" \"app\" {\n  identifier        = \"app-db\"\n  engine            = \"postgres\"\n  instance_class    = \"db.t4g.micro\"\n  allocated_storage = 20\n  username          = \"app\"\n  password          = var.db_password\n}\n\nresource \"aws_ssm_parameter\" \"api\" {\n  name  = \"/app/api_key\"\n  type  = \"SecureString\"\n  value = var.api_key\n}\n\noutput \"db_password\" {\n  value     = aws_db_instance.app.password\n  sensitive = true\n}",
+      "hint": "Supprimez le default de db_password, ajoutez-lui sensitive = true, passez la clé d’API dans une nouvelle variable sensitive, et marquez l’output sensitive.",
+      "explain": "Une valeur écrite dans un fichier .tf reste dans Git pour toujours, même après l’avoir effacée. Les secrets arrivent à l’exécution : TF_VAR_db_password dans les secrets de la CI, un -var-file gardé hors de Git, ou une data source qui lit un gestionnaire de secrets (AWS Secrets Manager, Azure Key Vault). sensitive = true masque la valeur dans la sortie de plan et d’apply et dans les logs, et Terraform refuse d’afficher une valeur sensible dans un output qui n’est pas marqué sensitive. Le state garde toutefois ces valeurs en clair : raison de plus pour un backend distant chiffré et à accès restreint. Sur AWS RDS, manage_master_user_password = true laisse RDS garder le mot de passe dans Secrets Manager."
+    },
+    {
+      "q": "Corrigez ce fichier : retirer \"data\" de la liste renommerait les ressources de finance et marketing et les détruirait. Réécrivez-le pour que chaque équipe garde ses ressources. Faites passer toutes les vérifications.",
+      "type": "fixfile",
+      "code": "hcl",
+      "rules": [
+        "tf-for-each"
+      ],
+      "start": "variable \"teams\" {\n  type    = list(string)\n  default = [\"data\", \"finance\", \"marketing\"]\n}\n\nresource \"aws_s3_bucket\" \"team\" {\n  count  = length(var.teams)\n  bucket = \"acme-${var.teams[count.index]}-reports\"\n}\n\nresource \"aws_iam_user\" \"lead\" {\n  count = length(var.teams)\n  name  = \"${var.teams[count.index]}-lead\"\n}",
+      "answer": "variable \"teams\" {\n  type    = set(string)\n  default = [\"data\", \"finance\", \"marketing\"]\n}\n\nresource \"aws_s3_bucket\" \"team\" {\n  for_each = var.teams\n  bucket   = \"acme-${each.key}-reports\"\n}\n\nresource \"aws_iam_user\" \"lead\" {\n  for_each = var.teams\n  name     = \"${each.key}-lead\"\n}",
+      "hint": "Faites de teams un set(string), remplacez count = length(var.teams) par for_each = var.teams, et var.teams[count.index] par each.key.",
+      "explain": "Avec count, les ressources sont adressées par position : aws_s3_bucket.team[0], [1], [2]. Retirez \"data\" et finance passe de [1] à [0] : Terraform prévoit de modifier ou remplacer toutes les ressources après celle retirée, ce qui, pour un bucket, veut dire supprimer ses données. Avec for_each, l’adresse est la clé, aws_s3_bucket.team[\"finance\"], donc retirer une équipe ne détruit que ses ressources. Gardez count pour des copies identiques (count = 3) ou un interrupteur (count = var.enabled ? 1 : 0). Pour passer des ressources existantes de count à for_each sans les recréer, ajoutez des blocs moved (ou terraform state mv) avant l’apply."
+    },
+    {
+      "q": "Corrigez ce fichier : une revue de sécurité a relevé SSH ouvert à tout Internet et un bucket d’exports clients lisible par tout le monde. Faites passer toutes les vérifications.",
+      "type": "fixfile",
+      "code": "hcl",
+      "rules": [
+        "tf-ssh-open",
+        "tf-s3-private"
+      ],
+      "start": "resource \"aws_security_group\" \"bastion\" {\n  name = \"bastion\"\n  ingress {\n    from_port   = 22\n    to_port     = 22\n    protocol    = \"tcp\"\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n  egress {\n    from_port   = 0\n    to_port     = 0\n    protocol    = \"-1\"\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}\n\nresource \"aws_s3_bucket\" \"exports\" {\n  bucket = \"acme-customer-exports\"\n}\n\nresource \"aws_s3_bucket_acl\" \"exports\" {\n  bucket = aws_s3_bucket.exports.id\n  acl    = \"public-read\"\n}",
+      "answer": "variable \"office_cidr\" {\n  type    = string\n  default = \"203.0.113.0/24\"\n}\n\nresource \"aws_security_group\" \"bastion\" {\n  name = \"bastion\"\n  ingress {\n    from_port   = 22\n    to_port     = 22\n    protocol    = \"tcp\"\n    cidr_blocks = [var.office_cidr]\n  }\n  egress {\n    from_port   = 0\n    to_port     = 0\n    protocol    = \"-1\"\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}\n\nresource \"aws_s3_bucket\" \"exports\" {\n  bucket = \"acme-customer-exports\"\n}\n\nresource \"aws_s3_bucket_public_access_block\" \"exports\" {\n  bucket                  = aws_s3_bucket.exports.id\n  block_public_acls       = true\n  block_public_policy     = true\n  ignore_public_acls      = true\n  restrict_public_buckets = true\n}",
+      "hint": "Limitez l’entrée SSH à la plage de votre bureau (une variable convient), supprimez l’ACL public-read et ajoutez un aws_s3_bucket_public_access_block avec les quatre réglages à true.",
+      "explain": "Le port 22 ouvert à 0.0.0.0/0 est scanné et attaqué par force brute quelques minutes après sa création ; n’autorisez que des plages connues, ou mieux, pas de SSH du tout avec AWS Systems Manager Session Manager. Une sortie ouverte est normale. Pour S3, le blocage de l’accès public est le filet de sécurité qui annule toute ACL ou politique publique ajoutée plus tard par erreur ; les nouveaux buckets bloquent l’accès public par défaut, mais un blocage explicite dans le code reste visible en revue et empêche la dérive. Les exports clients sont des données personnelles : un bucket public est une violation de données au sens du RGPD. Des outils comme tflint, Checkov ou Trivy font ces mêmes vérifications en CI."
     }
   ],
   "interview": [

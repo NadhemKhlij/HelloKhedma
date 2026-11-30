@@ -1,0 +1,58 @@
+30-Nov-2026 08:55:02.114 INFO [main] org.apache.catalina.startup.VersionLoggerListener.log Server version name:   Apache Tomcat/9.0.98
+30-Nov-2026 08:55:02.119 INFO [main] org.apache.catalina.startup.VersionLoggerListener.log Command line argument:  -Xms2g
+30-Nov-2026 08:55:02.119 INFO [main] org.apache.catalina.startup.VersionLoggerListener.log Command line argument:  -Xmx2g
+30-Nov-2026 08:55:02.120 INFO [main] org.apache.catalina.startup.VersionLoggerListener.log Command line argument:  -XX:+HeapDumpOnOutOfMemoryError
+30-Nov-2026 08:55:02.120 INFO [main] org.apache.catalina.startup.VersionLoggerListener.log Command line argument:  -XX:HeapDumpPath=/var/log/tomcat/dumps
+30-Nov-2026 08:55:03.480 INFO [main] org.apache.coyote.AbstractProtocol.init Initializing ProtocolHandler ["http-nio-8080"]
+30-Nov-2026 08:55:09.902 INFO [main] org.apache.catalina.startup.HostConfig.deployWAR Deploying web application archive [/opt/tomcat/webapps/orders.war]
+2026-11-30 08:55:14.201 INFO  [main] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Starting...
+2026-11-30 08:55:14.655 INFO  [main] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Start completed.
+2026-11-30 08:55:14.700 INFO  [main] fr.example.orders.Config - database pool maximumPoolSize=10 connectionTimeout=30000ms
+2026-11-30 08:55:14.702 INFO  [main] fr.example.orders.Config - scheduled job WeeklyExportJob cron="0 0 10 * * MON" workers=8
+30-Nov-2026 08:55:16.311 INFO [main] org.apache.catalina.startup.HostConfig.deployWAR Deployment of web application archive [/opt/tomcat/webapps/orders.war] has finished in [6,409] ms
+30-Nov-2026 08:55:16.320 INFO [main] org.apache.coyote.AbstractProtocol.start Starting ProtocolHandler ["http-nio-8080"]
+30-Nov-2026 08:55:16.340 INFO [main] org.apache.catalina.startup.Catalina.start Server startup in [14,226] milliseconds
+2026-11-30 09:12:40.518 INFO  [http-nio-8080-exec-3] fr.example.orders.web.LoginController - login ok user=u10482
+2026-11-30 09:31:07.033 WARN  [http-nio-8080-exec-9] fr.example.orders.web.OrderController - slow request GET /orders/search duration_ms=2310
+2026-11-30 09:47:55.871 INFO  [http-nio-8080-exec-12] fr.example.orders.web.OrderController - order created id=884120
+2026-11-30 10:00:00.012 INFO  [scheduling-1] fr.example.orders.report.WeeklyExportJob - weekly export started: all orders since 2026-01-01, 8 parallel workers
+2026-11-30 10:00:41.390 WARN  [http-nio-8080-exec-17] fr.example.orders.web.OrderController - slow request GET /orders/search duration_ms=8120
+2026-11-30 10:01:02.415 ERROR [http-nio-8080-exec-22] fr.example.orders.web.OrderController - GET /orders/search failed
+java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30001ms.
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java)
+	at com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java)
+	at fr.example.orders.dao.OrderDao.search(OrderDao.java)
+2026-11-30 10:01:19.208 ERROR [http-nio-8080-exec-31] fr.example.orders.web.CartController - POST /cart failed
+java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms.
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java)
+	at com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java)
+	at fr.example.orders.dao.CartDao.save(CartDao.java)
+2026-11-30 10:02:45.660 ERROR [http-nio-8080-exec-8] fr.example.orders.web.OrderController - GET /orders/884120 failed
+java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30002ms.
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java)
+	at com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java)
+	at fr.example.orders.dao.OrderDao.findById(OrderDao.java)
+2026-11-30 10:03:58.004 ERROR [http-nio-8080-exec-44] fr.example.orders.web.LoginController - POST /login failed
+java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms.
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java)
+	at com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java)
+	at fr.example.orders.dao.UserDao.findByLogin(UserDao.java)
+2026-11-30 10:05:12.771 ERROR [http-nio-8080-exec-61] fr.example.orders.web.OrderController - GET /orders/search failed
+java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30001ms.
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java)
+	at com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java)
+	at fr.example.orders.dao.OrderDao.search(OrderDao.java)
+2026-11-30 10:06:30.149 INFO  [scheduling-1] fr.example.orders.report.WeeklyExportJob - weekly export: 412000 of 1236000 orders written
+2026-11-30 10:07:03.336 ERROR [http-nio-8080-exec-19] fr.example.orders.web.CartController - POST /cart failed
+java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms.
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java)
+	at com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java)
+	at fr.example.orders.dao.CartDao.save(CartDao.java)
+2026-11-30 10:09:41.587 ERROR [http-nio-8080-exec-73] fr.example.orders.web.OrderController - GET /orders/search failed
+java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30001ms.
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java)
+	at com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java)
+	at fr.example.orders.dao.OrderDao.search(OrderDao.java)
+2026-11-30 10:12:16.402 INFO  [scheduling-1] fr.example.orders.report.WeeklyExportJob - weekly export finished: 1236000 orders, duration 12m16s
+2026-11-30 10:12:30.955 INFO  [http-nio-8080-exec-5] fr.example.orders.web.OrderController - order created id=884131
+2026-11-30 10:13:02.118 INFO  [http-nio-8080-exec-27] fr.example.orders.web.LoginController - login ok user=u20977

@@ -172,6 +172,28 @@
         "code": "Supervision console, 03:12\nHOST     SERVICE          STATE     DURATION  INFO\napp-02   Disk /var        WARNING   2h 05m    DISK WARNING - free space: /var 14% (thresholds w=20% c=10%)\ndb-01    Oracle listener  CRITICAL  0h 04m    CRITICAL - connection refused on port 1521\napp-01   HTTP /login      CRITICAL  0h 03m    HTTP CRITICAL - 503 Service Unavailable\napp-03   (host)           DOWN      0h 00m    in scheduled downtime (patching 03:00-04:00)\n\nTicket: P2 - Customer portal login unavailable since 03:09\nWhat: /login returns 503 on app-01; db-01 Oracle listener refuses connections since 03:08.\nImpact: customers cannot log in (portal); back office not affected.\nDone: alerts acknowledged 03:13, listener status checked, DBA on-call called 03:15.\nGroup: DBA (level 2), application support informed. Next update 03:45.",
         "note": "Two red lines, one cause: the listener on db-01 explains the 503 on app-01. app-03 is in planned downtime and sends nothing."
       }
+    },
+    {
+      "title": "Java apps in production: Tomcat and the JVM",
+      "text": [
+        "Many business applications in French companies (banks, insurers, retail, public services) are Java web applications, and application support or “ingénieur de production” roles spend a lot of time on them. A request goes through layers: a reverse proxy (Apache httpd with mod_proxy, or Nginx) receives it and passes it to Tomcat, the servlet container that runs the application (a .war file in webapps/, or a Spring Boot application with Tomcat embedded, started with java -jar). Tomcat gives each request a thread from its pool (maxThreads, 200 by default), the application code runs in the JVM, and when it needs the database it borrows a connection from a connection pool (HikariCP is the default in Spring Boot; 10 connections by default). Each layer has its own limit, its own log and its own way of failing, and a symptom seen in one layer often comes from the next one down.",
+        "Know where Tomcat writes. catalina.out receives the JVM's standard output and errors when Tomcat is started with catalina.sh: startup and shutdown, stack traces, often the application's own log lines, and the thread dumps produced by kill -3. Next to it, in logs/: catalina.<date>.log (Tomcat's own messages; “Server startup in [...] milliseconds” means the start finished), localhost.<date>.log (errors when a webapp fails to start) and localhost_access_log.<date>.txt, one line per request with the status and size (add %D or %T to the pattern to get the time taken). conf/server.xml holds the Connector (port, protocol, connectionTimeout, maxThreads, acceptCount); JVM options are set in bin/setenv.sh with CATALINA_OPTS. A Spring Boot application has no catalina.out: its logs go where its logging configuration says (a file, or the journal for a systemd service), and its settings are properties such as server.tomcat.threads.max and spring.datasource.hikari.maximum-pool-size.",
+        "The JVM's memory: objects live in the heap, sized with -Xms (initial) and -Xmx (maximum), often set to the same value in production. Class metadata lives outside the heap in the metaspace, and each thread has its own stack, so the Java process uses more memory than -Xmx. The garbage collector (G1 by default since Java 9) frees objects nobody uses; while it works, application threads can pause. Short pauses are normal; long or constant pauses, with the heap still almost full after each full collection, mean the heap is too small or something keeps objects alive (a memory leak). Turn on GC logs (-Xlog:gc* on Java 11 and later) so you can see it afterwards. If -Xmx plus the rest is more than the server or container memory, the operating system's OOM killer can kill the process with no Java error at all: look in dmesg or the journal.",
+        "The classic incidents and their signs. OutOfMemoryError: “Java heap space” (heap full), “Metaspace” (often after many redeployments without a restart), “unable to create native thread” (too many threads for the system limits); with -XX:+HeapDumpOnOutOfMemoryError and -XX:HeapDumpPath the JVM writes a .hprof heap dump that developers open in a tool such as Eclipse MAT. Threads stuck: the app answers nothing, CPU may be low, and a thread dump (jstack <pid>, jcmd <pid> Thread.print, or kill -3 <pid>) shows almost all request threads BLOCKED on the same lock (“waiting to lock <0x…>”, held by one thread shown with “locked <0x…>”) or waiting in the same place. Connection pool exhausted: HikariCP logs “Connection is not available, request timed out after 30000ms”, and the dump shows the request threads TIMED_WAITING in HikariPool.getConnection; the cause is usually slow queries, locks in the database, a connection leak, or a job that takes many connections at once. Seen from the proxy: 502 Bad Gateway when it cannot talk to Tomcat (process down, port closed), 504 Gateway Timeout when Tomcat accepted the request but did not answer in time (Nginx waits 60 seconds by default), typically because all its threads are busy or waiting.",
+        "Before restarting a hung application, collect what the restart will destroy, unless the impact forces you to restore service at once: three thread dumps about ten seconds apart (one dump is a photo; three show which threads do not move), the heap state (jcmd <pid> GC.heap_info), the logs around the start of the problem, and a heap dump if memory is the suspect (jcmd <pid> GC.heap_dump <file>: it pauses the JVM and the file can hold personal data, so store it like production data). Then restart safely: take the node out of the load balancer if there are several, stop Tomcat, check the process is really gone (kill it if it does not stop), start it, wait for “Server startup in”, test a real page and put the node back. Give the development team the timeline, the dumps with their times, the log extracts, the version and recent changes, the pool and thread settings, and what you did: a restart fixes today, the evidence lets them fix the cause."
+      ],
+      "points": [
+        "Layers: reverse proxy (Apache / Nginx) → Tomcat threads (maxThreads 200) → application in the JVM → connection pool (HikariCP, 10 by default) → database.",
+        "Tomcat files: catalina.out, catalina / localhost logs, localhost_access_log, conf/server.xml (Connector), bin/setenv.sh (CATALINA_OPTS).",
+        "Heap = -Xms / -Xmx; metaspace and thread stacks come on top; long GC pauses with a full heap = heap too small or leak.",
+        "Signs: OutOfMemoryError → heap dump; all threads BLOCKED on one lock → contention; TIMED_WAITING in HikariPool.getConnection → pool exhausted; proxy 502 = Tomcat unreachable, 504 = too slow.",
+        "Before a restart: 3 thread dumps 10 s apart, heap info, logs (heap dump if memory); after: “Server startup in”, test, hand the evidence to the developers."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "$ jcmd 21458 Thread.print > /tmp/td-1-1003.txt   # same as jstack 21458; kill -3 21458 writes it to catalina.out\n\n\"http-nio-8080-exec-37\" #92 daemon prio=5 os_prio=0 tid=0x00007f3c2c0a1800 nid=0x5e1c waiting on condition\n   java.lang.Thread.State: TIMED_WAITING (parking)\n\tat jdk.internal.misc.Unsafe.park(java.base@17.0.13/Native Method)\n\t...\n\tat com.zaxxer.hikari.util.ConcurrentBag.borrow(ConcurrentBag.java)\n\tat com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java)\n\tat com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java)\n\tat fr.example.orders.dao.OrderDao.search(OrderDao.java)\n\n\"scheduling-1\" #31 prio=5 os_prio=0 tid=0x00007f3c4d1e2000 nid=0x5d02 runnable\n   java.lang.Thread.State: RUNNABLE\n\t...\n\tat fr.example.orders.report.WeeklyExportJob.run(WeeklyExportJob.java)\n\nThree dumps, 10 s apart (10:03:00, 10:03:10, 10:03:20):\n  http-nio-8080-exec threads: 200 of maxThreads=200\n  TIMED_WAITING in HikariPool.getConnection: 188 / 191 / 192\n  pool HikariPool-1: 10 connections, 8 held by WeeklyExportJob workers\n  catalina.out: \"Connection is not available, request timed out after 30000ms\" since 10:01:02",
+        "note": "One dump shows threads waiting; three show they stay there. 190 request threads wait for a connection while the export holds 8 of the 10: the pool is the bottleneck, not Tomcat or the heap. Raising maxThreads would only add more waiting threads."
+      }
     }
   ],
   "cheatsheet": [
@@ -383,6 +405,35 @@
           "Every call one request made, with its duration"
         ]
       ]
+    },
+    {
+      "group": "Tomcat and the JVM",
+      "items": [
+        [
+          "catalina.out",
+          "Tomcat's console output: startup, stack traces, kill -3 thread dumps"
+        ],
+        [
+          "localhost_access_log",
+          "One line per request (add %D or %T for the time taken)"
+        ],
+        [
+          "-Xms / -Xmx",
+          "Initial / maximum heap size"
+        ],
+        [
+          "-XX:+HeapDumpOnOutOfMemoryError",
+          "Write a .hprof heap dump at the first OutOfMemoryError"
+        ],
+        [
+          "jcmd <pid> Thread.print (jstack, kill -3)",
+          "Thread dump: take 3, about 10 s apart"
+        ],
+        [
+          "Connection is not available, request timed out",
+          "HikariCP: every pool connection in use"
+        ]
+      ]
     }
   ],
   "pitfalls": [
@@ -394,7 +445,8 @@
     "Using rate() on a gauge, or summing counters before applying rate().",
     "Averaging percentiles across instances instead of aggregating histogram buckets.",
     "Forcing a failed batch job OK to meet a deadline without checking what the next jobs will read.",
-    "Leaving an alert acknowledged or a downtime running after the work is done, so the next failure stays silent."
+    "Leaving an alert acknowledged or a downtime running after the work is done, so the next failure stays silent.",
+    "Restarting a hung Java application before taking thread dumps: service comes back, the evidence is gone, and the same incident returns."
   ],
   "exercises": [
     {
@@ -719,6 +771,176 @@
       "cell": "D2",
       "answer": "=COUNTIF(C2:C9,\"Not OK\")/COUNTA(C2:C9)",
       "explain": "2 of 8 jobs failed: 0.25, that is 25%. Teams follow this rate over weeks, together with the reruns and the jobs forced OK, to find the chains that fail most often and fix their cause."
+    },
+    {
+      "q": "Log analysis: on Monday 30 November, users of the orders application got errors and very slow pages for about ten minutes. Here is Tomcat's catalina.out. Filter it (try “ERROR”, “Connection is not available”, “WeeklyExportJob”) and answer.",
+      "type": "logs",
+      "file": "logs/tomcat-catalina.log",
+      "hint": "Count the exceptions, not the ERROR lines' stack frames. The application's configuration lines at startup give the pool size.",
+      "fields": [
+        {
+          "label": "At what time did the first “Connection is not available” error appear? (HH:MM:SS)",
+          "accept": [
+            "10:01:02",
+            "/^(2026-11-30 )?10:01:02(\\.415)?$/"
+          ]
+        },
+        {
+          "label": "How many requests failed with “Connection is not available”?",
+          "accept": [
+            "7"
+          ]
+        },
+        {
+          "label": "How many connections does the database pool have?",
+          "accept": [
+            "10"
+          ]
+        },
+        {
+          "label": "Which job started just before the errors?",
+          "accept": [
+            "WeeklyExportJob",
+            "/weekly ?export/i"
+          ]
+        }
+      ],
+      "answer": "The first SQLTransientConnectionException is at 10:01:02, about a minute after WeeklyExportJob started at 10:00:00 with 8 parallel workers on a pool of 10 connections (maximumPoolSize=10). 7 requests failed after waiting 30 s for a connection (grep -c 'Connection is not available'), and the errors stop when the export finishes at 10:12:16. The job leaves almost no connections for the users: run it outside business hours, give it its own smaller pool or a read replica, and tell the developers."
+    },
+    {
+      "q": "The orders application hangs: Tomcat's process is running but no page answers. The service manager agrees to a restart in 5 minutes. Put the steps in order.",
+      "type": "order",
+      "steps": [
+        "Note the time, the symptoms and the process id (ps / jcmd -l)",
+        "Take three thread dumps about ten seconds apart (jcmd <pid> Thread.print)",
+        "Save the heap state (jcmd <pid> GC.heap_info) and copy the logs of the last hour",
+        "Take the node out of the load balancer, stop Tomcat and check the process is gone",
+        "Start Tomcat, wait for “Server startup in”, test a real page, put the node back",
+        "Update the ticket and give the dumps and logs to the development team"
+      ],
+      "answer": "Evidence first: a restart erases every thread and the heap. Three dumps show which threads stay stuck; one dump cannot tell a stuck thread from a busy one. Removing the node first stops users from hitting a stopping server, and the test after the start proves the service is back, not only the process."
+    },
+    {
+      "q": "Match each symptom with its most likely cause.",
+      "type": "match",
+      "pairs": [
+        [
+          "java.lang.OutOfMemoryError: Java heap space, then a .hprof file in the dump folder",
+          "The heap is full: too small, or objects kept alive by a leak"
+        ],
+        [
+          "“Connection is not available, request timed out after 30000ms”",
+          "Every connection of the database pool is in use"
+        ],
+        [
+          "Nginx returns 502 Bad Gateway, connection refused on port 8080",
+          "Tomcat is down or not listening"
+        ],
+        [
+          "Nginx returns 504 Gateway Timeout, Tomcat's process is up",
+          "Tomcat accepted the requests but answered too slowly"
+        ],
+        [
+          "Almost every request thread BLOCKED, “waiting to lock” the same object",
+          "Lock contention: one thread holds a lock the others need"
+        ],
+        [
+          "The process disappears, no Java error, “Killed process” in dmesg",
+          "The operating system's OOM killer: the JVM used more memory than the server has"
+        ]
+      ],
+      "answer": "The message or the proxy status tells you which layer to look at: the heap (OutOfMemoryError), the pool (HikariCP), Tomcat's threads (thread dump), the process itself (502, OOM killer). An OOM-killed JVM writes no heap dump: the operating system stopped it from outside."
+    },
+    {
+      "q": "Sort these signs: does it point to a heap (memory) problem, or to a thread / connection pool problem?",
+      "type": "groups",
+      "groups": [
+        {
+          "name": "Heap (memory)",
+          "items": [
+            "OutOfMemoryError: Java heap space",
+            "GC log: full collections every few seconds, heap still 98% used after each",
+            "A .hprof file appears in the HeapDumpPath folder",
+            "Memory used grows after each day and never comes back down"
+          ]
+        },
+        {
+          "name": "Threads / connection pool",
+          "items": [
+            "Thread dump: 190 threads TIMED_WAITING in HikariPool.getConnection",
+            "“Connection is not available, request timed out”",
+            "Thread dump: most threads BLOCKED, waiting to lock the same object",
+            "CPU low, heap normal, but no request answers"
+          ]
+        }
+      ],
+      "answer": "Heap problems show in the GC log, OutOfMemoryError and heap dumps; thread and pool problems show in thread dumps and pool timeouts, often with low CPU and a normal heap. Both make the application slow and give 504s at the proxy, so look at the evidence before choosing a fix: more heap cures nothing when threads wait for connections."
+    },
+    {
+      "q": "For three weeks, the orders application has returned 504 Gateway Timeout from about 10:00 to 10:15 every Monday. You are in application support. Walk through it.",
+      "type": "scenario",
+      "steps": [
+        {
+          "text": "Monday 10:04, the alert fires again: Nginx returns 504 on /orders. Tomcat's process is up. What do you do first?",
+          "choices": [
+            {
+              "label": "Take three thread dumps 10 s apart and save catalina.out, then look at what they show",
+              "best": true,
+              "feedback": "Right: the problem is happening now, and this is the moment to capture it. It has come back for three weeks; a restart without evidence guarantees a fourth."
+            },
+            {
+              "label": "Restart Tomcat at once",
+              "feedback": "Service might come back, but you destroy the evidence, and the problem returns next Monday."
+            },
+            {
+              "label": "Raise Nginx's proxy_read_timeout to 300 seconds",
+              "feedback": "The 504 disappears but users wait five minutes instead of one: you hide the symptom, the cause stays."
+            }
+          ]
+        },
+        {
+          "text": "The dumps: 190 of 200 request threads TIMED_WAITING in HikariPool.getConnection; thread scheduling-1 runs WeeklyExportJob (started 10:00, 8 workers, pool of 10). The heap is at 45%. What does it point to?",
+          "choices": [
+            {
+              "label": "The export takes most of the pool's connections and user requests wait for one",
+              "best": true,
+              "feedback": "Yes: the threads wait for the pool, and the export started at 10:00 every Monday, exactly when the 504s start."
+            },
+            {
+              "label": "The heap is too small: raise -Xmx",
+              "feedback": "The heap is at 45% and nothing points to memory: more heap changes nothing."
+            },
+            {
+              "label": "Tomcat lacks threads: raise maxThreads to 1,000",
+              "feedback": "More threads would only wait for the same 10 connections and put more load on the server."
+            }
+          ]
+        },
+        {
+          "text": "The export ends at 10:12 and the application recovers by itself. What now?",
+          "choices": [
+            {
+              "label": "Open a problem record with the timeline, the dumps and the logs; ask the developers to move or limit the export (night run, its own small pool, a read replica); agree with the business owner on a workaround for next Monday",
+              "best": true,
+              "feedback": "Right: a recurring incident becomes a problem with evidence and an owner, and next Monday is protected while the fix is built."
+            },
+            {
+              "label": "Close the incident: it resolved itself",
+              "feedback": "It will happen again next Monday at 10:00: an incident that recurs needs a problem record and a fix."
+            }
+          ]
+        }
+      ],
+      "answer": "A symptom that comes back at the same time points to something scheduled. Capture evidence while it happens (thread dumps, logs), read which layer waits (here the connection pool), find who holds the resource (the export), then fix the cause through problem management instead of restarting or raising timeouts."
+    },
+    {
+      "q": "The team wants the JVM to write a heap dump automatically at the next OutOfMemoryError. This setenv.sh is supposed to do it, but no dump appeared after the last crash. Which line is wrong?",
+      "type": "bug",
+      "lang": "text",
+      "snippet": "# /opt/tomcat/bin/setenv.sh  (server with 8 GB of RAM, only Tomcat runs on it)\nCATALINA_OPTS=\"$CATALINA_OPTS -Xms4g\"\nCATALINA_OPTS=\"$CATALINA_OPTS -Xmx4g\"\nCATALINA_OPTS=\"$CATALINA_OPTS -XX:MaxMetaspaceSize=512m\"\nCATALINA_OPTS=\"$CATALINA_OPTS -XX:-HeapDumpOnOutOfMemoryError\"\nCATALINA_OPTS=\"$CATALINA_OPTS -XX:HeapDumpPath=/var/log/tomcat/dumps\"\nCATALINA_OPTS=\"$CATALINA_OPTS -Xlog:gc*:file=/var/log/tomcat/gc.log:time,uptime:filecount=5,filesize=20M\"\nexport CATALINA_OPTS",
+      "line": 5,
+      "fix": "CATALINA_OPTS=\"$CATALINA_OPTS -XX:+HeapDumpOnOutOfMemoryError\"",
+      "answer": "In -XX boolean options, + turns the option on and - turns it off: -XX:-HeapDumpOnOutOfMemoryError disables the dump. With + the JVM writes a .hprof file into HeapDumpPath at the first OutOfMemoryError. Leave enough free disk there: the file is about the size of the heap in use, up to 4 GB here."
     }
   ],
   "interview": [
@@ -761,6 +983,14 @@
     {
       "q": "What is the difference between acknowledging an alert and putting a host in downtime?",
       "a": "Acknowledging is done after the problem appears: it says someone is working on it, stops the notifications for that problem and keeps it visible on the console until it is fixed. A downtime is planned before a maintenance: during that window no notification is sent for the host or service. Both must be removed or end on time, otherwise the next real failure stays silent."
+    },
+    {
+      "q": "A Java application on Tomcat stops answering but its process is still running. What do you collect before restarting it, and why?",
+      "a": "If the impact allows a few minutes: three thread dumps about ten seconds apart (jcmd Thread.print or jstack, or kill -3 into catalina.out), to see which threads stay stuck and where; the heap state (jcmd GC.heap_info) and a heap dump if memory is the suspect, stored as sensitive data; the catalina.out, application and access logs around the start. Then I take the node out of the load balancer, restart, check “Server startup in” and a real page. The restart only fixes today; the dumps and logs let the developers find the cause, so it does not come back."
+    },
+    {
+      "q": "Users get 504 errors. How do you tell a heap problem from a thread or connection pool problem in a Java application?",
+      "a": "504 at the proxy only says Tomcat answered too slowly. A heap problem shows in the GC log (long or frequent full collections, heap still almost full after each), OutOfMemoryError in catalina.out and high CPU from the collector. A thread or pool problem shows in thread dumps: most request threads BLOCKED on the same lock, or TIMED_WAITING in the pool's getConnection with HikariCP's “Connection is not available” in the logs, often with low CPU and a normal heap. The fix differs: memory or a leak on one side, slow queries, locks or a job holding connections on the other."
     }
   ]
 }

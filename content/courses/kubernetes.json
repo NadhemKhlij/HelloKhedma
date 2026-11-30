@@ -151,6 +151,28 @@
         "code": "# templates/deployment.yaml (excerpt)\nspec:\n  replicas: {{ .Values.replicaCount }}\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: 1\n      maxUnavailable: 0\n  template:\n    spec:\n      containers:\n        - name: api\n          image: \"{{ .Values.image.repository }}:{{ .Values.image.tag }}\"\n\n# values-prod.yaml\nreplicaCount: 3\nimage:\n  repository: ghcr.io/acme/api\n  tag: \"2.2.0\"\n\n# shell\n# helm upgrade --install api ./chart -f values-prod.yaml -n shop\n# helm rollback api 4 -n shop",
         "note": "The chart stays the same for every environment; only the values file changes."
       }
+    },
+    {
+      "title": "GitOps with Argo CD",
+      "text": [
+        "In lesson 8 you deployed with kubectl apply and helm upgrade, run by a person or by a CI pipeline that holds the cluster credentials. GitOps turns this around: a Git repository holds the desired state of the cluster (manifests, Helm values, Kustomize overlays), and an agent running inside the cluster pulls that repository and applies it. Nobody pushes to the cluster any more: to deploy, you change Git. The OpenGitOps project sums the idea up in four principles: the desired state is declarative, it is versioned and immutable (Git history), it is pulled automatically by software agents, and it is continuously reconciled, so the live state is brought back to what Git says. You get an audit trail (who changed what, when, approved by whom) and a cluster whose content you can rebuild from Git.",
+        "Argo CD is the most widely used GitOps tool on Kubernetes. Its unit is the Application, itself a Kubernetes object: a source (repoURL, a path in the repo and a targetRevision: a branch, a tag or a commit) and a destination (a cluster and a namespace). Argo CD compares what the source renders with what runs and shows two separate statuses. The sync status says whether the cluster matches Git: Synced or OutOfSync. The health status says whether the resources work: Healthy, Progressing, Degraded (for example a Deployment whose pods never become ready) or Missing. An application can be Synced and Degraded at the same time: the cluster runs exactly what Git asks for, and what Git asks for is broken. A sync applies the manifests; you can trigger it by hand or let automated sync do it when Git changes. Two options complete automated sync: prune deletes the resources that were removed from Git (off by default, so deleted files keep running), and selfHeal reapplies Git when someone changes a live object, for example with kubectl edit. Any difference between Git and the cluster is called drift.",
+        "The source can be plain YAML, a Helm chart (Argo CD renders it with the value files you list, then applies the result: helm list does not show it as a release) or a Kustomize folder: a base with the shared manifests and one overlay per environment that changes the replicas, the image tag or the resources. Environments are usually folders or overlays on one branch (overlays/staging, overlays/prod), each with its own Application, rather than one long-lived branch per environment. Promotion becomes a pull request: copy the tested image tag from the staging overlay to the prod overlay, get it reviewed, merge, and Argo CD deploys. With many services, an app-of-apps (one Application whose folder contains the other Application manifests) or an ApplicationSet (a template that generates one Application per folder, per cluster or per item of a list) avoids writing dozens of Applications by hand.",
+        "Two questions come up in every GitOps project. Secrets: a plain Secret in Git is only base64, so teams use Sealed Secrets (encrypted with a key held by a controller in the cluster, safe to commit), the External Secrets Operator (Git holds a reference, the value is read from a vault such as AWS Secrets Manager, Azure Key Vault or HashiCorp Vault) or SOPS (values encrypted in the file with a cloud KMS or age key). Rollbacks: revert the commit that brought the bad version (git revert), merge, and Argo CD syncs the previous state. A kubectl rollout undo or a helm rollback on the live cluster is drift: selfHeal undoes it within minutes. Argo CD also has a rollback button, but it refuses to work while automated sync is on, and Git would still describe the bad version.",
+        "Flux is the other major GitOps tool; both are graduated CNCF projects. Flux is a set of controllers driven by custom resources (GitRepository, Kustomization, HelmRelease) with no built-in web interface, while Argo CD comes with a web UI that shows each application, its resources, the diff and the sync history, which many teams like for onboarding and support. Both follow the same principles, so the skills carry over. Whatever the tool, CI and CD split cleanly: CI lives with the code (tests, build the image, tag it with the version or commit, push it to the registry, then update the tag in the config repo, often with a pull request), and CD is Argo CD noticing the new commit and syncing the cluster. CI no longer needs credentials for the production cluster, which security teams appreciate."
+      ],
+      "points": [
+        "GitOps: Git holds the desired state, an agent in the cluster pulls and reconciles it continuously.",
+        "Application = source (repoURL, path, targetRevision) + destination (cluster, namespace).",
+        "Sync status (Synced / OutOfSync) compares with Git; health status (Healthy / Progressing / Degraded) says whether it works.",
+        "automated + prune deletes what left Git, selfHeal undoes manual changes (drift); both are off by default.",
+        "Roll back with git revert in the config repo; CI builds the image and updates the tag, Argo CD deploys."
+      ],
+      "example": {
+        "lang": "yaml",
+        "code": "# shop-config repo: apps/api/argocd/prod.yaml\napiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: api-prod\n  namespace: argocd\nspec:\n  project: default\n  source:\n    repoURL: https://github.com/acme/shop-config.git\n    targetRevision: main\n    path: apps/api/overlays/prod\n  destination:\n    server: https://kubernetes.default.svc\n    namespace: shop\n  syncPolicy:\n    automated:\n      prune: true\n      selfHeal: true\n    syncOptions:\n      - CreateNamespace=true\n\n# apps/api/overlays/prod/kustomization.yaml\nresources:\n  - ../../base\nimages:\n  - name: ghcr.io/acme/api\n    newTag: \"2.3.0\"   # the line CI changes in a pull request",
+        "note": "The Application lives in the argocd namespace and deploys into shop. Promoting 2.3.0 to production means changing newTag in this overlay through a pull request."
+      }
     }
   ],
   "cheatsheet": [
@@ -206,6 +228,14 @@
       ["helm upgrade --install rel ./chart -f values.yaml", "Install or upgrade a release"],
       ["helm template rel ./chart", "Render manifests without applying"],
       ["helm rollback rel N", "Back to release revision N"]
+    ]},
+    { "group": "GitOps and Argo CD", "items": [
+      ["argoproj.io/v1alpha1 Application", "Source (repoURL, path, targetRevision) + destination"],
+      ["Synced / OutOfSync", "Cluster matches Git / differs from Git"],
+      ["Healthy / Degraded", "Resources work / a resource is failing"],
+      ["syncPolicy.automated: prune", "Delete what was removed from Git"],
+      ["syncPolicy.automated: selfHeal", "Undo manual changes (drift)"],
+      ["git revert in the config repo", "The GitOps rollback"]
     ]}
   ],
   "pitfalls": [
@@ -216,7 +246,8 @@
     "Editing live objects with kubectl edit and forgetting to update the YAML in Git.",
     "Changing a ConfigMap and expecting running pods to see new environment variables without a restart.",
     "A liveness probe that checks the database: one database incident restarts every pod.",
-    "Creating an Ingress in a cluster with no ingress controller and wondering why nothing answers."
+    "Creating an Ingress in a cluster with no ingress controller and wondering why nothing answers.",
+    "Committing plain Secret manifests to the GitOps repo: base64 is readable by anyone with the repo; use Sealed Secrets, SOPS or the External Secrets Operator."
   ],
   "exercises": [
     { "q": "Write the kubectl commands to scale the deployment api to 5 replicas in namespace shop, then watch the rollout.", "hint": "kubectl scale and kubectl rollout status.", "code": "bash",
@@ -289,6 +320,159 @@
       "answer": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 2\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers:\n        - name: web\n          image: shop/web:2.7.0\n          ports:\n            - name: http\n              containerPort: 3000\n          env:\n            - name: DATABASE_HOST\n              value: postgres.data.svc\n            - name: DATABASE_PASSWORD\n              valueFrom:\n                secretKeyRef:\n                  name: web-db\n                  key: password\n          securityContext:\n            runAsNonRoot: true\n            allowPrivilegeEscalation: false\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: web\nspec:\n  selector:\n    app: web\n  ports:\n    - port: 80\n      targetPort: http",
       "hint": "The Service selector must be app: web and its targetPort the container port (3000, or its name http). For the password: valueFrom.secretKeyRef.",
       "explain": "A Service sends traffic to the pods whose labels match its selector, on targetPort: app: website matched nothing and nothing listened on 8080, hence the 503 (kubectl get endpoints web shows it empty). Naming the port (http) lets the Service follow the container if the number changes. A value in the manifest ends up in Git and in kubectl describe; secretKeyRef reads it from the Secret, whose access is controlled by RBAC (and which you can fill from a vault with External Secrets). runAsNonRoot makes the kubelet refuse to start the container as root; allowPrivilegeEscalation: false blocks setuid tricks."
+    },
+    {
+      "q": "Put in order: in a GitOps setup with Argo CD, from a code change to new pods running in production.",
+      "type": "order",
+      "steps": [
+        "A developer merges a change in the application repo",
+        "CI runs the tests, builds the image tagged with the version and pushes it to the registry",
+        "CI opens a pull request in the config repo that changes the image tag of the prod overlay",
+        "The pull request is reviewed and merged",
+        "Argo CD sees the new commit: the Application is OutOfSync",
+        "Argo CD syncs and the Deployment starts a rolling update",
+        "The new pods pass their readiness probe: Synced and Healthy"
+      ],
+      "answer": "CI ends at the registry and the config repo; it never touches the cluster. The merge in the config repo is the deployment decision, and Argo CD applies it. Synced comes as soon as the manifests are applied; Healthy only when the rollout is finished."
+    },
+    {
+      "q": "Match each Argo CD term with its meaning.",
+      "type": "match",
+      "pairs": [
+        [
+          "Synced",
+          "The live resources match what Git describes"
+        ],
+        [
+          "OutOfSync",
+          "Git and the cluster differ (new commit or manual change)"
+        ],
+        [
+          "Healthy",
+          "The resources work: pods ready, Deployment rolled out"
+        ],
+        [
+          "Degraded",
+          "A resource is failing, e.g. pods that never become ready"
+        ],
+        [
+          "prune",
+          "Delete from the cluster what was removed from Git"
+        ],
+        [
+          "selfHeal",
+          "Reapply Git when someone changes a live object"
+        ]
+      ],
+      "answer": "Sync status and health status are independent: Synced + Degraded means Git itself describes something broken, so the fix is a new commit (or a revert), not a resync."
+    },
+    {
+      "q": "In a GitOps setup with two repos, where does each item belong?",
+      "type": "groups",
+      "groups": [
+        {
+          "name": "Application repo (code)",
+          "items": [
+            "The API source code",
+            "Unit tests",
+            "The Dockerfile",
+            "The CI workflow that builds and pushes the image"
+          ]
+        },
+        {
+          "name": "Config repo (watched by Argo CD)",
+          "items": [
+            "Kustomize base and overlays per environment",
+            "The image tag deployed in production",
+            "The Argo CD Application manifests",
+            "SealedSecret files"
+          ]
+        }
+      ],
+      "answer": "The app repo produces a versioned image; the config repo says which version runs where. Keeping them apart means a deployment is a small reviewed commit, and a code commit that only fixes a typo in the README does not trigger a deployment."
+    },
+    {
+      "q": "Spot the bug: the team removed cronjob.yaml from the prod overlay last week, but the CronJob still runs in production. Argo CD shows the application with automated sync. Which line explains it?",
+      "type": "bug",
+      "lang": "yaml",
+      "line": 17,
+      "snippet": "apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: api-prod\n  namespace: argocd\nspec:\n  project: default\n  source:\n    repoURL: https://github.com/acme/shop-config.git\n    targetRevision: main\n    path: apps/api/overlays/prod\n  destination:\n    server: https://kubernetes.default.svc\n    namespace: shop\n  syncPolicy:\n    automated:\n      prune: false\n      selfHeal: true",
+      "fix": "  syncPolicy:\n    automated:\n      prune: true\n      selfHeal: true",
+      "hint": "Which option deletes what is no longer in Git?",
+      "answer": "With prune: false (the default), automated sync creates and updates resources but never deletes them: the CronJob stays, flagged as needing pruning in Argo CD. Set prune: true, or prune it once by hand from the UI or the CLI."
+    },
+    {
+      "q": "Scenario: Friday evening, the shop's API in production is managed by Argo CD with automated sync, prune and selfHeal.",
+      "type": "scenario",
+      "steps": [
+        {
+          "text": "Traffic peaks. An engineer runs kubectl edit deployment api -n shop and raises replicas from 3 to 6. Two minutes later there are 3 pods again. What happened?",
+          "choices": [
+            {
+              "label": "The cluster ran out of capacity and killed the extra pods",
+              "feedback": "The pods were not evicted: the Deployment itself went back to 3 replicas. Look at the Argo CD sync history."
+            },
+            {
+              "best": true,
+              "label": "Argo CD saw drift from Git and selfHeal reapplied replicas: 3",
+              "feedback": "Right. Git says 3; the manual change made the Application OutOfSync and selfHeal restored the desired state. That is GitOps working as designed."
+            },
+            {
+              "label": "kubectl edit only lasts until the next pod restart",
+              "feedback": "No: kubectl edit changes the stored object permanently, unless something reconciles it, which is what Argo CD did."
+            }
+          ]
+        },
+        {
+          "text": "The peak goes on. How do you get 6 replicas that stay?",
+          "choices": [
+            {
+              "label": "Run kubectl scale in a loop every minute",
+              "feedback": "A fight with the reconciler: replicas jump up and down, and nothing is recorded anywhere."
+            },
+            {
+              "label": "Turn off automated sync in production for the weekend and scale by hand",
+              "feedback": "It works short term, but the cluster now drifts silently and someone must remember to switch it back. Keep it as a last resort, written in the incident."
+            },
+            {
+              "best": true,
+              "label": "Change replicas to 6 in the prod overlay through a quick pull request",
+              "feedback": "Reviewed, recorded, and applied by Argo CD within minutes. Git stays the source of truth."
+            }
+          ]
+        },
+        {
+          "text": "Monday, at the incident review. What do you propose?",
+          "choices": [
+            {
+              "best": true,
+              "label": "A HorizontalPodAutoscaler defined in Git, and no write access to production for people",
+              "feedback": "The HPA reacts to load on its own, and Argo CD does not fight it as long as replicas is left out of the Deployment (or ignored). Read-only access in prod keeps every change going through Git."
+            },
+            {
+              "label": "Turn off selfHeal so engineers can react faster",
+              "feedback": "Manual changes would then stay invisible until the next sync overwrites them at a random moment."
+            },
+            {
+              "label": "Give everyone cluster-admin to save time during incidents",
+              "feedback": "More people changing production by hand means more drift and no audit trail."
+            }
+          ]
+        }
+      ],
+      "answer": "With selfHeal, the cluster always comes back to Git: change Git, not the cluster. For load, an HPA in Git scales automatically; leave spec.replicas out of the Deployment (or tell Argo CD to ignore it) so the two do not fight."
+    },
+    {
+      "q": "Version 2.3.0 is live in production and errors jump. The Application uses automated sync with selfHeal. What is the GitOps way to go back to 2.2.0?",
+      "type": "choice",
+      "options": [
+        "kubectl rollout undo deployment/api -n shop",
+        "git revert the commit that set 2.3.0 in the prod overlay, then merge",
+        "Click Rollback in the Argo CD interface",
+        "Delete the pods so they restart on the old image"
+      ],
+      "correct": 1,
+      "answer": "Reverting the commit puts 2.2.0 back in Git and Argo CD syncs it; history shows what happened. kubectl rollout undo is drift that selfHeal reverts within minutes, Argo CD's rollback refuses to run while automated sync is on, and deleted pods come back from the same Deployment with 2.3.0."
     }
   ],
   "interview": [
@@ -298,6 +482,8 @@
     { "q": "How do you give configuration and secrets to a pod, and what happens when they change?", "a": "With ConfigMaps for settings and Secrets for sensitive values, injected as environment variables or mounted files. Environment variables are read at start, so pods need a restart (kubectl rollout restart) to see changes; mounted files are updated after a delay but the app must reread them. Secrets are only base64-encoded, so I restrict them with RBAC and sync real values from a vault." },
     { "q": "What is the difference between liveness, readiness and startup probes?", "a": "Readiness controls whether the pod receives traffic. Liveness restarts a container that is stuck. The startup probe runs first and disables the other two until the app has started, which protects slow-starting applications from being killed in a loop." },
     { "q": "What is an Ingress and what do you need for it to work?", "a": "An Ingress is a set of HTTP routing rules (host and path to Service), with optional TLS from a kubernetes.io/tls Secret. It needs an ingress controller running in the cluster to implement the rules, and DNS pointing to the controller. cert-manager is commonly used to obtain and renew the certificates." },
-    { "q": "What is Helm and why use it?", "a": "Helm is a package manager for Kubernetes: a chart bundles templated manifests with default values. Installing a chart creates a versioned release that you can upgrade with different values per environment and roll back as a whole. It avoids copying nearly identical YAML for every environment." }
+    { "q": "What is Helm and why use it?", "a": "Helm is a package manager for Kubernetes: a chart bundles templated manifests with default values. Installing a chart creates a versioned release that you can upgrade with different values per environment and roll back as a whole. It avoids copying nearly identical YAML for every environment." },
+    {"q": "What is GitOps, and how does it change the role of CI?", "a": "GitOps means a Git repository holds the declarative desired state of the cluster, and an agent in the cluster (Argo CD or Flux) pulls it and keeps reconciling the live state with it. Deploying becomes a commit, reviewed in a pull request, with Git history as the audit trail and git revert as the rollback. CI still tests and builds the image, pushes it and updates the tag in the config repo, but it no longer applies anything to the cluster, so it needs no production credentials."},
+    {"q": "In Argo CD, what is the difference between the sync status and the health status, and what do prune and selfHeal do?", "a": "The sync status compares the cluster with Git: Synced or OutOfSync. The health status says whether the resources work: Healthy, Progressing, Degraded, Missing. They are independent: an app can be Synced and Degraded when Git describes a broken version. With automated sync, prune deletes resources removed from Git and selfHeal reapplies Git when a live object is changed by hand; both are off by default."}
   ]
 }

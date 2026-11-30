@@ -172,6 +172,28 @@
         "code": "             PMP                    PRINCE2                   CAPM\nOwner        PMI                    PeopleCert (AXELOS)       PMI\nWhat         Certifies a person     Method; Foundation and    Entry-level\n             (experience + exam)    Practitioner exams        certification\nExperience   36-60 months leading   None for Foundation       None\n             projects\nTraining     35 hours               Course usually taken      23 hours\nCore ideas   Principles, domains,   Principles, practices,    PMI vocabulary\n             predictive + agile     processes, stages         and basics",
         "note": "PMP certifies the person’s experience and knowledge; PRINCE2 is a method you learn and apply."
       }
+    },
+    {
+      "title": "The PMO analyst: portfolio, governance and reporting",
+      "text": [
+        "A PMO (project, programme or portfolio management office) is the team that makes many projects visible and governable. A project office supports one large project; a programme office supports a set of related projects that share one goal; a portfolio office (often called an EPMO at company level) looks after all the projects of a department or company and helps leaders choose, balance and follow them. In France, “PMO” names both the office and the person: offers for a PMO, a Chargé de PMO, a PMO Analyst or a Consultant PMO are frequent, many of them from consulting and IT services firms that place PMOs at a client (banks, insurers, industry, the public sector).",
+        "PMOs also differ in how much control they have. A supportive PMO offers templates, training, coaching and lessons learned; project managers are free to use them. A controlling PMO requires its standards: the status report every week, the methodology, reviews at stage gates. A directive PMO runs the projects itself: the project managers belong to it and report to it. This supportive / controlling / directive scale comes from PMI. In an interview, ask which kind of PMO you would join: the job of an analyst who coaches is very different from the job of one who audits.",
+        "The governance calendar sets the PMO analyst’s rhythm: project status reports by a weekly cut-off (for example Thursday noon), a monthly portfolio committee, quarterly reviews where budgets and priorities are decided. In a typical week you send the reminder and the template, collect the status reports, check them, chase the missing or inconsistent ones, consolidate the portfolio dashboard and prepare the steering committee pack, decisions needed first. After the committee you write the minutes and follow the actions and decisions log. You also keep the standards: the project charter, the status report, the RAID log (risks, assumptions, issues, dependencies), the change request form, and the reference data (project list, budgets from finance, timesheets).",
+        "A portfolio dashboard usually shows four views: the RAG of each project with its reason; budget consumed against plan, and the forecast at completion; the milestones at risk in the next one or two months; and the resource load (people booked above 100 %, teams spread over too many projects). Prioritising a portfolio, in short: mandatory work (regulatory, security) first, then a score on value, strategic fit, cost and risk, within the capacity of the teams; the committee decides, the PMO prepares the data and shows what each choice delays. PPM tools exist (Microsoft Project and Planner, Jira Align, Planview, Sciforma, monday.com), but in many companies the PMO still runs on Excel or SharePoint lists, PowerPoint packs and Power BI dashboards: COUNTIFS, SUMIFS, XLOOKUP, pivot tables and a clean data model are what you use every week.",
+        "A dashboard is only as good as the reports behind it. Check every cycle: missing or stale reports, a RAG that contradicts the milestones or the budget (green with two slipped milestones is a watermelon), budget figures that differ from finance actuals, the same person booked on three projects at 60 %. Objective RAG thresholds agreed by the governance (for example amber beyond 10 days of slip on a key milestone) remove most arguments. The soft side matters as much: project managers report honestly when reporting helps them (a decision, help, an escalation that works), when amber with a plan is not punished, and when the PMO calls them before it changes a colour or raises a problem in committee. The PMO is not the police: its credibility comes from accurate data, discretion and useful packs."
+      ],
+      "points": [
+        "Project, programme and portfolio offices; in France “PMO” is also a job title.",
+        "Supportive (templates, coaching), controlling (required standards, reviews), directive (runs the projects).",
+        "The week: reminder, collect, check, chase, consolidate, committee pack, minutes and action log.",
+        "Portfolio views: RAG with reason, budget consumed vs plan, milestones at risk, resource load.",
+        "Objective RAG thresholds and a call before escalating keep the reports honest."
+      ],
+      "example": {
+        "lang": "excel",
+        "code": "Sheet: A project, B programme, C RAG, D budget plan (k€), E consumed (k€),\n       F milestones due, G milestones on time (six projects, rows 2-7)\nJ2  =COUNTIF(C2:C7,\"Red\")                red projects: 2\nJ3  =SUM(E2:E7)/SUM(D2:D7)               portfolio consumed vs plan: 2,070 / 3,000 = 69%\nJ4  =SUMIFS(E2:E7,B2:B7,\"Customer\")/SUMIFS(D2:D7,B2:B7,\"Customer\")\n                                         Customer programme: 360 / 700 = 51%\nJ5  =SUM(G2:G7)/SUM(F2:F7)               milestones on time: 15 / 23 = 65%\nH2  =F2-G2                               milestones late (copy down to H7)\nJ6  =COUNTIFS(C2:C7,\"Green\",H2:H7,\">0\")  green projects with late milestones: 1",
+        "note": "Consumed against plan says little on its own: compare it with progress. A project at 90 % of its budget with half of its milestones done is in trouble, whatever its colour."
+      }
     }
   ],
   "cheatsheet": [
@@ -231,6 +253,16 @@
         ["PRINCE2 7", "7 principles, 7 practices, 7 processes"],
         ["PMBOK Guide 8th edition", "6 principles, 7 performance domains and focus areas (2025)"]
       ]
+    },
+    {
+      "group": "PMO",
+      "items": [
+        ["Project / programme / portfolio office", "One project; related projects with one goal; all the projects of a department or company"],
+        ["Supportive / controlling / directive", "Templates and coaching; required standards and reviews; runs the projects itself"],
+        ["Governance calendar", "Weekly report cut-off, monthly portfolio committee, quarterly reviews"],
+        ["Portfolio dashboard", "RAG with reason, budget consumed vs plan, milestones at risk, resource load"],
+        ["RAID log", "Risks, assumptions, issues, dependencies, each with an owner"]
+      ]
     }
   ],
   "pitfalls": [
@@ -240,7 +272,8 @@
     "A steering committee deck that tours progress and asks for no decision.",
     "Surprising people in the committee instead of pre-wiring the ones concerned.",
     "Meetings without an agenda, decisions or written actions.",
-    "Closing without formal acceptance or handover, so the project never really ends."
+    "Closing without formal acceptance or handover, so the project never really ends.",
+    "A PMO that consolidates the reports without checking them: the dashboard stays green while the milestones slip."
   ],
   "exercises": [
     {
@@ -591,6 +624,152 @@
       "q": "Take-home case, Project Manager (6/6). Write the 5-line status of Nova for the steering committee at month 4, from parts 2 to 5: overall RAG with the reason, schedule, cost, top risk, decisions needed. Agreed thresholds: amber above 5 % over budget or under 10 days of float left; red above 10 % over budget or a go-live forecast after day 160.",
       "hint": "Use the numbers you computed: the critical path with the 15-day delay on the interface, the EAC against the BAC. One line each, the decisions last, with a recommendation.",
       "answer": "1. Overall: RED. Cost forecast 11 % over budget (EAC €466,667 for €420,000, CPI 0.90); schedule amber.\n2. Schedule: SPI 0.86. The ERP billing interface, on the critical path, is 15 days late (the supplier’s developer left); go-live forecast on day 155 for a day-160 limit: 5 days of float left.\n3. Cost: €200,000 spent for €180,000 of work done. Causes: interface rework and extra data cleaning after rehearsal 1 (6 % duplicates). Recovery: fixed-price amendment with the integrator for the remaining work, account cleaning by the sales managers in July.\n4. Top risk: key users unavailable for UAT during the September kick-off (owner: sales director; mitigation: UAT dates booked now, two back-up testers per team).\n5. Decisions today: (a) fund the €46,667 overrun from the management reserve, or cut scope (for example dashboards to release 2); (b) move quote generation (CPQ: €38,000, +10 days on the critical path) to release 2, one month after go-live. Recommendation: (a) reserve, (b) release 2.\nWhy it works: the colour follows the agreed thresholds (11 % is above 10 %), every number comes from the plan or the earned value, the cause and the recovery are stated, and the committee knows exactly what it must decide today."
+    },
+    {
+      "q": "Excel: the PMO consolidates the six project status reports of the month. In I2, count the projects reported red.",
+      "type": "sheet",
+      "code": "excel",
+      "rows": [
+        ["Project", "Programme", "RAG", "Budget plan (k€)", "Consumed (k€)", "Milestones due", "Milestones on time", "", "Red projects"],
+        ["CRM replacement", "Customer", "Green", 400, 220, 4, 3, "", ""],
+        ["Billing migration", "Finance", "Red", 650, 590, 5, 2, "", ""],
+        ["Data platform", "Data", "Amber", 500, 310, 3, 2, "", ""],
+        ["Mobile app v2", "Customer", "Green", 300, 140, 3, 3, "", ""],
+        ["ERP upgrade", "Finance", "Red", 900, 720, 6, 3, "", ""],
+        ["Treasury tool", "Finance", "Green", 250, 90, 2, 2, "", ""]
+      ],
+      "cell": "I2",
+      "answer": "=COUNTIF(C2:C7,\"Red\")",
+      "hint": "COUNTIF takes a range and a condition: the RAG column and \"Red\".",
+      "explain": "COUNTIF(C2:C7,\"Red\") counts Billing migration and ERP upgrade: 2 red projects, both in the Finance programme. COUNTIF ignores case, so \"red\" works too."
+    },
+    {
+      "q": "Excel: in J2, compute the share of the budget consumed against plan for the programme named in I2 (here Finance), as a fraction (e.g. 0.5 for 50 %).",
+      "type": "sheet",
+      "code": "excel",
+      "rows": [
+        ["Project", "Programme", "RAG", "Budget plan (k€)", "Consumed (k€)", "Milestones due", "Milestones on time", "", "Programme", "Consumed / plan"],
+        ["CRM replacement", "Customer", "Green", 400, 220, 4, 3, "", "Finance", ""],
+        ["Billing migration", "Finance", "Red", 650, 590, 5, 2, "", "", ""],
+        ["Data platform", "Data", "Amber", 500, 310, 3, 2, "", "", ""],
+        ["Mobile app v2", "Customer", "Green", 300, 140, 3, 3, "", "", ""],
+        ["ERP upgrade", "Finance", "Red", 900, 720, 6, 3, "", "", ""],
+        ["Treasury tool", "Finance", "Green", 250, 90, 2, 2, "", "", ""]
+      ],
+      "cell": "J2",
+      "answer": "=SUMIFS(E2:E7,B2:B7,I2)/SUMIFS(D2:D7,B2:B7,I2)",
+      "hint": "SUMIFS(sum range, criteria range, criterion): sum column E for the programme in I2, then divide by the same sum on column D.",
+      "explain": "Finance has three projects: consumed 590 + 720 + 90 = 1,400 k€ against a plan of 650 + 900 + 250 = 1,800 k€, so 0.78 (78 %). Pointing at I2 rather than typing \"Finance\" lets you change the programme in one place. Read it with the progress: Billing migration has used 91 % of its budget with 2 of 5 milestones on time."
+    },
+    {
+      "q": "Sort these PMO actions by the kind of PMO that does them.",
+      "type": "groups",
+      "groups": [
+        {
+          "name": "Supportive PMO",
+          "items": [
+            "Shares templates and lessons learned that project managers may use",
+            "Coaches a new project manager on writing a charter",
+            "Runs a community of practice for project managers"
+          ]
+        },
+        {
+          "name": "Controlling PMO",
+          "items": [
+            "Requires the standard status report every Friday and checks it",
+            "Reviews each project at its stage gates against the methodology",
+            "Refuses a change request that has no impact analysis"
+          ]
+        },
+        {
+          "name": "Directive PMO",
+          "items": [
+            "Assigns its own project managers to the projects",
+            "Project managers report to the head of the PMO",
+            "Takes over a failing project and runs it directly"
+          ]
+        }
+      ],
+      "answer": "Supportive: help that people may take or leave. Controlling: standards that are required and checked. Directive: the PMO manages the projects itself and the project managers report to it."
+    },
+    {
+      "q": "Put the monthly portfolio reporting cycle in order.",
+      "type": "order",
+      "steps": [
+        "Send the reminder and the status template with the cut-off date",
+        "Collect the project status reports",
+        "Check the data: missing fields, RAG against the thresholds, budget against finance actuals",
+        "Chase the late reports and challenge inconsistent RAGs with the project managers",
+        "Consolidate the portfolio dashboard",
+        "Prepare the committee pack with the decisions needed first",
+        "Hold the committee, send the minutes and update the actions and decisions log"
+      ],
+      "answer": "Ask, collect, check, chase and correct with the project managers, then consolidate. The pack is built on checked data, and the cycle closes with the minutes and the follow-up of decisions."
+    },
+    {
+      "q": "Match each template with its purpose.",
+      "type": "match",
+      "pairs": [
+        ["Project charter", "Authorises the project: objectives, scope, sponsor, budget envelope"],
+        ["Status report", "Periodic snapshot: RAG, milestones, budget, top risks, decisions needed"],
+        ["RAID log", "Tracks risks, assumptions, issues and dependencies with owners"],
+        ["Change request", "Asks for a decision on a change of scope, time or cost, with its impact"],
+        ["Committee pack", "Portfolio view and decisions to take, sent before the meeting"]
+      ],
+      "answer": "The charter starts the project, the status report and the RAID log follow it, the change request handles changes, and the committee pack brings it all to the people who decide."
+    },
+    {
+      "q": "You consolidate the monthly portfolio. Two projects report green, but each has missed two milestones and moved its go-live by three weeks. The committee pack goes out in two days.",
+      "type": "scenario",
+      "steps": [
+        {
+          "text": "What do you do first?",
+          "choices": [
+            {
+              "label": "Compare with the agreed RAG thresholds and call both project managers to understand before the pack goes out",
+              "best": true,
+              "feedback": "You check the facts and give them the chance to explain or correct their status before the committee sees it."
+            },
+            {
+              "label": "Turn both projects amber in the dashboard without telling them",
+              "feedback": "The colour may be right, but the project managers discover it in committee: they stop trusting the PMO and share less next time."
+            },
+            {
+              "label": "Publish what they reported: the status is their responsibility",
+              "feedback": "The committee then decides on a portfolio view you know is wrong. Checking the data is the PMO’s job."
+            }
+          ]
+        },
+        {
+          "text": "One project manager says: “We will catch up, no need to alarm anyone.” Next?",
+          "choices": [
+            {
+              "label": "Agree on the colour the thresholds give (amber), add his recovery plan to the pack and offer him to present it",
+              "best": true,
+              "feedback": "The committee sees the real status with a plan, and the project manager appears in control rather than caught out."
+            },
+            {
+              "label": "Keep green on his word",
+              "feedback": "This is a watermelon: green outside, red inside. When the slip becomes visible, the whole dashboard loses its credibility."
+            }
+          ]
+        },
+        {
+          "text": "How do you avoid this next month?",
+          "choices": [
+            {
+              "label": "Make the thresholds objective (a key milestone more than 10 days late = amber), flag green projects with late milestones in the dashboard, and remind the committee that amber with a plan is welcome",
+              "best": true,
+              "feedback": "Clear rules and a safe climate make honest reporting the easy option."
+            },
+            {
+              "label": "List the projects that reported wrongly in the committee pack",
+              "feedback": "Naming and shaming teaches project managers to hide problems better, not to report them earlier."
+            }
+          ]
+        }
+      ],
+      "answer": "Check the reports against the agreed thresholds, talk to the project managers before the committee, show the real status with a recovery plan, and fix the cause: objective thresholds, automatic flags and a climate where amber is not punished."
     }
   ],
   "interview": [
@@ -625,6 +804,14 @@
     {
       "q": "Tell me about a conflict in your team and how you handled it.",
       "a": "With the STAR structure: the situation (two leads disagreeing on the priority of a data migration versus new features), my task (a decision before the sprint), the actions (meeting each one in private to hear their constraints, then a joint session with the facts on risk and dates, a collaborative option that phased the work, and the decision written in the decisions log) and the result (the migration done on time, and both leads agreeing on how to settle future priority conflicts)."
+    },
+    {
+      "q": "What does a PMO analyst do, and what makes a good one?",
+      "a": "The PMO analyst runs the governance calendar of a portfolio: collects and checks the project status reports, chases missing updates, consolidates the dashboard (RAG, budget consumed vs plan, milestones at risk, resource load), prepares the committee pack and follows the decisions and actions. A good one is reliable with data (Excel, Power BI, reconciling with finance), writes packs that lead to decisions, keeps the standards light and useful, and has the trust of the project managers, so that the reports are honest."
+    },
+    {
+      "q": "A project manager keeps sending late or incomplete status reports. What do you do?",
+      "a": "First understand why, in a one-to-one: too heavy a template, no time, or fear of showing a problem. Then make it easier: a shorter template, a pre-filled report from the tools, a fixed cut-off with a reminder the day before. If it continues, agree on it with their line manager or sponsor, and show the gap in the committee pack as missing data rather than as blame. A report that helps the project manager get decisions is a report that arrives on time."
     }
   ]
 }

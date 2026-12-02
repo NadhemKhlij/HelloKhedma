@@ -267,8 +267,9 @@ job; practice is strong (50-65 exercises a path, take-home cases). Gaps are tool
 | B | 8 lessons: sales-pipeline CRM in practice; sales-prospecting AI in prospecting; grc-risk EBIOS RM workshops; grc-regulations homologation and French requirements; po-backlog Jira for the PO; po-metrics product analytics + runnable SQL on a product-events dataset; pm-budget suppliers and contracts; pm-planning workload plan | Proposed |
 | C | Useful later: inbound / ABM, tenders, selling in English, pay plans; PSSI writing, security questionnaires, AI Act / ISO 42001, Cyber Resilience Act, SQL access review; SAFe for the PO, prototyping; hybrid project in practice (burndown), business case NPV, SAFe, AI in project work | Later |
 
-## Tunisia (saved 2026-12-02, owner: "save Tunisia" for later)
-Today a Tunisian visitor cannot search Tunisia: it is not in the Offers country menu (offers.js COUNTRIES, 11 countries),
+## Tunisia (saved 2026-12-02; steps 1-6 shipped the same day by another session, main 219c2ef, CHECKLIST O64 / O65)
+Left: step 7 (companies hiring in Tunisia), the owner's Jooble quota (O65), Morocco / Algeria, the "Working in France /
+Europe from Tunisia" content. The plan as saved: before it, a Tunisian visitor could not search Tunisia: it is not in the Offers country menu (offers.js COUNTRIES, 11 countries),
 Adzuna, Careerjet and France Travail do not cover it, Himalayas' location filter does not know it, places.js has no
 Tunisian cities and salary.js does not read dinars. Plan:
 1. Offers: add "tn" to the country menu; search with the French titles as for France (frenchMarket()).

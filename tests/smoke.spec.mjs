@@ -1326,6 +1326,8 @@ test("mock interview: a guest practises with typed answers and gets the report",
   expect(saved[0].items).toHaveLength(3);
   expect(saved[0].ai).toBe(false);
   problems.push(...await axe("report"));
+  // Colours fade for .15s after a theme switch: no transitions, so axe reads the final colours.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator("#themeToggle").click();
   problems.push(...await axe("report, other theme"));
   expect(problems).toEqual([]);

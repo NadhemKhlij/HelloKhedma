@@ -1681,7 +1681,7 @@ test("offers in Tunisia: French titles, sources that cover it, Tunisian boards, 
   for (const src of ["adzuna", "careerjet", "arbeitnow", "lba"]) await expect(page.locator(`#provider option[value="${src}"]`)).toBeDisabled();
   await expect(page.locator('#provider option[value="jooble"]')).toBeEnabled();
   const boards = await page.evaluate(async () => (await import("/js/boards.js")).boardLinks("data engineer", "Tunis", "tn").map(([n]) => n));
-  expect(boards).toEqual(expect.arrayContaining(["LinkedIn", "Tanitjobs", "Keejob", "Bayt"]));
+  expect(boards).toEqual(expect.arrayContaining(["LinkedIn", "Keejob", "Farojob", "Bayt", "Tanitjobs"]));
   expect(boards).not.toContain("Indeed");
   await page.locator("#searchForm").evaluate((f) => f.requestSubmit());
   await expect(page.locator("#results > li")).toHaveCount(2);

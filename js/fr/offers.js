@@ -232,6 +232,7 @@ export default {
   "Anywhere": "Partout",
   "Open to Europe": "Ouvert à l’Europe",
   "Open to France": "Ouvert à la France",
+  "Open to Tunisia": "Ouvert à la Tunisie",
   "Find remote jobs": "Trouver des offres en télétravail",
   "Find remote {path} jobs": "Trouver des offres {path} en télétravail",
   "Searching remote job boards…": "Recherche sur les sites de télétravail…",

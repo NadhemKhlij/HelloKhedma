@@ -59,6 +59,8 @@ async function jobicy(industry) {
 const REGIONS = {
   europe: /europe|emea|eu\b|france|germany|spain|portugal|netherlands|belgium|uk|united kingdom|ireland|poland|cet|anywhere|worldwide|global/i,
   france: /france|europe|emea|eu\b|cet|anywhere|worldwide|global/i,
+  // Tunisia (2026-12-02): offers open to Tunisia, North Africa, Africa, MENA or EMEA, and worldwide ones.
+  tunisia: /tunisi|maghreb|north africa|africa|mena\b|middle east|emea|anywhere|worldwide|global/i,
 };
 
 // All remote jobs for a path (before the app's title filter). Returns { jobs, warnings, cached }.

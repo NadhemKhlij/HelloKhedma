@@ -54,7 +54,8 @@ import { refreshTracker } from "./applications.js";
 import { loadAlerts, alertOf, toggleAlert } from "./alerts.js";
 import { countFeature } from "./usage.js";
 
-const COUNTRIES = ["fr", "gb", "us", "de", "nl", "ca", "au", "be", "ch", "es", "it"];
+// Tunisia ("tn", 2026-12-02): French titles as for France; Jooble, JSearch and the remote boards open to it (job-search).
+const COUNTRIES = ["fr", "gb", "us", "de", "nl", "ca", "au", "be", "ch", "es", "it", "tn"];
 export const LOC_KEY = "hk.location";
 const HIDDEN_KEY = "hk.offers.hidden", SEEN_KEY = "hk.offers.seen", SAVED_KEY = "hk.savedSearches", MODE_KEY = "hk.offerMode";
 const RUNS_KEY = "hk.searchRuns";
@@ -73,9 +74,9 @@ state.hidden = new Set(loadList(HIDDEN_KEY));
 state.seen = new Set(loadList(SEEN_KEY));
 
 /* ---------- search controls ---------- */
-// Job titles: when the country is France, each French title (career_paths.job_titles_fr, paired by position with
+// Job titles: when the country is France or Tunisia (offers written in French), each French title (career_paths.job_titles_fr, paired by position with
 // job_titles) comes with its English pair, and the search sends both (query = French, alt = English: job-search).
-const frenchMarket = () => $("#country").value === "fr";
+const frenchMarket = () => ["fr", "tn"].includes($("#country").value);
 function titleOptions(p) {
   const en = p?.job_titles || [], fr = p?.job_titles_fr || [];
   if (!frenchMarket() || !fr.length) return en.map((x) => h("option", { value: x }, x));
@@ -149,9 +150,10 @@ const offerKey = (j) => `${j.source}:${j.id}`;
 // contracts = every contract the offer names (« stage ou alternance » is both), so the Contract filter keeps it under
 // each; contract = the one shown on the card (internship / work-study named in the title first). Internship wording
 // (owner request 2026-11-28, "stages"): stagiaire, « stage de fin d'études », « convention de stage », « stage de 6 mois »,
-// internship, and the German, Italian and Spanish words (Praktikum, Werkstudent, tirocinio, prácticas).
-const INTERN_TITLE = /\bstages?\b|stagiaire|internship|\binterns?\b|praktik|werkstudent|tirocinio|practicas|becario/;
-const INTERN_TEXT = /stagiaire|internship|stage de fin d.?etudes?|offre de stage|convention de stage|stage de \d+ ?(a \d+ )?mois|stage (de )?pre-?embauche|praktikum|werkstudent|tirocinio/;
+// internship, the German, Italian and Spanish words (Praktikum, Werkstudent, tirocinio, prácticas) and, for Tunisia,
+// PFE (« projet de fin d'études », the final-year internship) and SIVP (the first-job « stage d'initiation à la vie professionnelle »).
+const INTERN_TITLE = /\bstages?\b|stagiaire|internship|\binterns?\b|praktik|werkstudent|tirocinio|practicas|becario|\bpfe\b|\bsivp\b/;
+const INTERN_TEXT = /stagiaire|internship|stage de fin d.?etudes?|projet de fin d.?etudes|\bstage pfe\b|\bsivp\b|offre de stage|convention de stage|stage de \d+ ?(a \d+ )?mois|stage (de )?pre-?embauche|praktikum|werkstudent|tirocinio/;
 const WORK_STUDY = /alternance|alternant|apprenti|apprentissage|work[- ]study|contrat de professionnalisation/;
 function offerTags(j) {
   const text = norm(`${j.title} ${j.text || j.snippet || ""}`), title = norm(j.title);
@@ -414,10 +416,22 @@ function runSavedSearch(s) {
 
 // Source problems, as visitors see them: only the names of the sources that did not answer ("Adzuna is unavailable
 // right now"); the technical detail (status, provider message) goes to the console in debug mode only (lib.js debugLog).
+// Sources that do not serve the chosen country are greyed out in the source menu (Tunisia, 2026-12-02: same list as
+// job-search covers()); one that was chosen goes back to "All sources".
+const NOT_IN = { adzuna: (c) => c === "tn", careerjet: (c) => c === "tn", lba: (c) => c !== "fr", arbeitnow: (c) => c === "tn" };
+function sourcesForCountry() {
+  const c = $("#country").value, sel = $("#provider");
+  for (const o of sel.options) o.disabled = Boolean(NOT_IN[o.value]?.(c));
+  if (sel.selectedOptions[0]?.disabled) sel.value = "all";
+}
 function sourceNote(warnings) {
   if (!warnings?.length) return "";
   debugLog("Job sources:", warnings); // the details, for developers only (lib.js debugLog)
-  const names = [...new Set(warnings.map((w) => Object.values(SOURCE_NAMES).find((n) => String(w).toLowerCase().startsWith(n.toLowerCase()))).filter(Boolean))];
+  const nameOf = (w) => Object.values(SOURCE_NAMES).find((n) => String(w).toLowerCase().startsWith(n.toLowerCase()));
+  // A source asked about a country it does not serve (Tunisia: Adzuna, Careerjet…) is not "unavailable".
+  const notHere = [...new Set(warnings.filter((w) => /does not cover this country/.test(w)).map(nameOf).filter(Boolean))];
+  if (notHere.length) return " " + tn(notHere.length, "{list} does not cover this country: choose All sources.", "{list} do not cover this country: choose All sources.", { list: notHere.join(", ") });
+  const names = [...new Set(warnings.map(nameOf).filter(Boolean))];
   return " " + (names.length ? tn(names.length, "{list} is unavailable right now.", "{list} are unavailable right now.", { list: names.join(", ") })
     : t("Some job sources are unavailable right now."));
 }
@@ -624,7 +638,8 @@ export function initOffers() {
   $("#searchForm").addEventListener("submit", onSearch);
   $("#moreBtn").addEventListener("click", onMore);
   for (const id of ["#sortBy", "#fFit", "#fSalary", "#fLevel", "#fTrust", "#fHidden", "#fTitle"]) $(id).addEventListener("change", renderOffers);
-  $("#country").addEventListener("change", () => { $("#role").replaceChildren(...titleOptions(path())); renderBoards(); });
+  $("#country").addEventListener("change", () => { $("#role").replaceChildren(...titleOptions(path())); renderBoards(); sourcesForCountry(); });
+  sourcesForCountry();
   initPlaceSuggest();
   // Contract, remote and date also go to the sources: after a search, changing one searches again (cached server-side).
   // Job type (search form) and Contract (filters) are one setting: each follows the other.

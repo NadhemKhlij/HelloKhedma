@@ -5,9 +5,13 @@
 // Result: { min, max, currency, period ("year" | "month" | "day" | "hour"), yearMin, yearMax, estimated }.
 // yearMin / yearMax convert to a yearly amount (12 months, 218 working days, 1,607 hours: the French references)
 // so offers can be filtered and sorted; the chip shows the amount as written, with its period.
+// Tunisian dinars (2026-12-02, Tunisia on Offers): « 1 500 DT », « 2000 TND », « 1800 dinars », usually monthly, so an
+// amount in dinars with no period written is monthly, and its plausible yearly floor is lower than in euros.
 import { t, LOCALE } from "./i18n.js";
 
-const CUR = [[/€|eur(?:os?)?\b/i, "EUR"], [/\$|usd\b|dollars?/i, "USD"], [/£|gbp\b/i, "GBP"], [/chf\b/i, "CHF"]];
+const CUR = [[/€|eur(?:os?)?\b/i, "EUR"], [/\$|usd\b|dollars?/i, "USD"], [/£|gbp\b/i, "GBP"], [/chf\b/i, "CHF"],
+  [/\b(?:tnd|dt|dinars?)\b/i, "TND"]];
+const FLOOR = { TND: 3600 }; // a plausible yearly minimum, by currency (default 8 000)
 const curOf = (s) => (CUR.find(([re]) => re.test(s || "")) || [null, null])[1];
 const PER_YEAR = { year: 1, month: 12, day: 218, hour: 1607 };
 const PERIODS = [
@@ -22,7 +26,7 @@ const PAY_WORD = /salaire|r[ée]mun[ée]ration|brut|gross|salary|compensation|pa
 
 // Money amount: optional currency before, number (with thousands separators or decimals), optional k, currency after.
 const NUM = String.raw`(\d{1,3}(?:[ .,  ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)`;
-const AMOUNT = String.raw`([€$£])?\s?${NUM}\s?([kK])?\s?(€|eur(?:os?)?\b|\$|usd\b|£|gbp\b|chf\b)?`;
+const AMOUNT = String.raw`([€$£])?\s?${NUM}\s?([kK])?\s?(€|eur(?:os?)?\b|\$|usd\b|£|gbp\b|chf\b|tnd\b|dt\b|dinars?\b)?`;
 const RANGE = new RegExp(`${AMOUNT}\\s?(?:-|–|—|à|to|et|and)\\s?${AMOUNT}`, "gi");
 const SINGLE = new RegExp(AMOUNT, "gi");
 
@@ -35,7 +39,7 @@ const toNumber = (s) => {
 
 // Period written closest to the amount ("Annuel de 40000 Euros … sur 12 mois" is yearly), otherwise guessed from
 // the size of the figure.
-function periodOf(after, before, value) {
+function periodOf(after, before, value, currency) {
   let best = null;
   for (const [name, re] of PERIODS) {
     const g = new RegExp(re.source, "gi");
@@ -45,6 +49,7 @@ function periodOf(after, before, value) {
     if (m && (!best || m.index < best.d)) best = { name, d: m.index };
   }
   if (best) return best.name;
+  if (currency === "TND" && value >= 300 && value < 12000) return "month"; // Tunisian pay is written per month
   if (value >= 12000) return "year";
   if (value >= 1000) return "month";
   if (value >= 100) return "day";
@@ -55,18 +60,18 @@ function candidate(text, m, isRange) {
   const [whole] = m, at = m.index, before = text.slice(Math.max(0, at - 60), at), after = text.slice(at + whole.length);
   const parts = isRange ? [m.slice(1, 5), m.slice(5, 9)] : [m.slice(1, 5)];
   // A currency right after the amount ("45 000 Euros"), not one further on ("38-42 k€" must not make "38" a salary).
-  const currency = curOf(whole) || curOf((after.match(/^\s?(?:€|eur(?:os?)?\b|\$|usd\b|£|gbp\b|chf\b)/i) || [""])[0]);
+  const currency = curOf(whole) || curOf((after.match(/^\s?(?:€|eur(?:os?)?\b|\$|usd\b|£|gbp\b|chf\b|tnd\b|dt\b|dinars?\b)/i) || [""])[0]);
   const kAny = parts.some((p) => p[2]);
   let values = parts.map(([, num, k]) => toNumber(num) * (k || (kAny && isRange) ? 1000 : 1));
   if (values.some((v) => !Number.isFinite(v) || v <= 0)) return null;
   if (!currency && !kAny) return null; // a bare number is not a salary
   // Company figures and benefits, in the same sentence just before the amount.
   if (NOT_PAY.test(before.slice(-35).split(/[.;!?\n]/).pop()) || /^\s?(?:m€|m\b|millions?|milliards?|bn)/i.test(after)) return null;
-  const period = periodOf(after, before, values[0]);
+  const period = periodOf(after, before, values[0], currency);
   values = values.sort((a, b) => a - b);
   const [min, max] = [values[0], values[values.length - 1]];
   const yearMin = min * PER_YEAR[period], yearMax = max * PER_YEAR[period];
-  if (yearMin < 8000 || yearMax > 600000 || max > min * 3) return null; // implausible for a salary
+  if (yearMin < (FLOOR[currency] ?? 8000) || yearMax > 600000 || max > min * 3) return null; // implausible for a salary
   // A salary word just before the amount counts more than one just after ("prime de 1 000 €, salaire 42 k€").
   const score = (PAY_WORD.test(before.slice(-40)) ? 2 : PAY_WORD.test(after.slice(0, 25)) ? 1 : 0) + (isRange ? 1 : 0) + (currency ? 1 : 0);
   return { min, max, currency: currency || "EUR", period, yearMin, yearMax, score };

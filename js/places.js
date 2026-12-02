@@ -5,7 +5,8 @@
 // - Cities only, no regions: for France, La bonne alternance (and France Travail) turn the place into a département
 //   with the Geo API, which knows towns, not regions ("Île-de-France" would silently search the whole country).
 // - Spelling of the local job sites the sources query (München, Milano, Bruxelles, Genève…); US cities as "City, ST".
-//   France: no homonym bigger elsewhere (the Geo API picks the most populated town of that name).
+//   France: no homonym bigger elsewhere (the Geo API picks the most populated town of that name). Tunisia (2026-12-02):
+//   the cities and business districts Tunisian offers name (Les Berges du Lac, Charguia, Technopole El Ghazala).
 // - Recent places: "hk.places" = { <country>: [place, …] }, newest first, RECENT per country, this browser only;
 //   rememberPlace() is called by each search.
 import { ls } from "./lib.js";
@@ -23,6 +24,7 @@ export const PLACES = {
   be: list("Bruxelles|Antwerpen|Gent|Liège|Leuven|Namur|Charleroi|Mechelen|Brugge|Hasselt|Louvain-la-Neuve|Mons|Wavre|Kortrijk|Zaventem|Diegem"),
   ch: list("Zürich|Genève|Basel|Bern|Lausanne|Luzern|Lugano|Zug|St. Gallen|Winterthur|Neuchâtel|Fribourg|Baden|Schaffhausen"),
   es: list("Madrid|Barcelona|Valencia|Sevilla|Málaga|Bilbao|Zaragoza|Alicante|Palma|Las Palmas de Gran Canaria|Murcia|Valladolid|Vigo|A Coruña|Granada|San Sebastián|Pamplona|Santander"),
+  tn: list("Tunis|Ariana|Ben Arous|La Marsa|Les Berges du Lac|Charguia|La Manouba|Technopole El Ghazala|Sfax|Sousse|Monastir|Nabeul|Hammamet|Bizerte|Gabès|Kairouan|Mahdia|Gafsa|Médenine|Djerba|Béja|Jendouba|Le Kef|Tozeur|Zaghouan"),
   it: list("Milano|Roma|Torino|Bologna|Firenze|Napoli|Genova|Padova|Verona|Venezia|Bari|Brescia|Bergamo|Trieste|Parma|Modena|Pisa|Catania|Palermo|Cagliari"),
 };
 

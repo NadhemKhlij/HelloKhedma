@@ -37,7 +37,7 @@ export function seniority(j) {
   const title = norm(j.title), text = norm(`${j.text || j.snippet || ""}`);
   if (/\b(lead|principal|staff|head of|chief|director|directeur|directrice|manager|tech lead|architect|architecte)\b/.test(title)) return "Lead";
   if (/\b(senior|sr\.?|expert|experimente|experimentee)\b/.test(title)) return "Senior";
-  if (/\b(junior|jr\.?|graduate|entry[- ]level|debutant|debutante|jeune diplome|jeune diplomee|intern|internship|stage|stagiaire|alternance|alternant|apprenti)\b/.test(title)) return "Junior";
+  if (/\b(junior|jr\.?|graduate|entry[- ]level|debutant|debutante|jeune diplome|jeune diplomee|intern|internship|stage|stagiaire|alternance|alternant|apprenti|pfe|sivp)\b/.test(title)) return "Junior"; // PFE, SIVP: Tunisia
   if (/\b(mid[- ]level|intermediate|confirme|confirmee)\b/.test(title)) return "Mid";
   const years = yearsAsked(text);
   if (years == null) return /\b(entry[- ]level|no experience required|debutant accepte|debutants acceptes|jeune diplome)\b/.test(text) ? "Junior" : null;

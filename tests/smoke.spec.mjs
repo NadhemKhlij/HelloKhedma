@@ -1661,3 +1661,35 @@ test("offers: internships from the search form, sent to the sources and kept whe
   await expect(page.locator("#jobKind")).toHaveValue("");
   await expect(page.locator("#results > li")).toHaveCount(3);
 });
+
+// Tunisia (2026-12-02): country TN with French titles, the sources that do not cover it greyed out, Tunisian job boards,
+// salaries in dinars (monthly) and PFE as an internship.
+test("offers in Tunisia: French titles, sources that cover it, Tunisian boards, dinars and PFE", async ({ page }) => {
+  const sent = [];
+  const job = (id, title, text) => ({ id, source: "jooble", title, company: `Société ${id}`, location: "Tunis", url: `https://example.com/${id}`, text, snippet: text });
+  await page.route("**/functions/v1/job-search", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill(fake({ jobs: [
+      job("a", "Data Engineer (PFE) - Tunis", "Stage PFE de 6 mois, Les Berges du Lac."),
+      job("b", "Data Engineer confirmé", "CDI à Tunis. Salaire : 2 500 DT net par mois."),
+    ], warnings: [] }));
+  });
+  await open(page, "#/offers");
+  await page.selectOption("#country", "tn");
+  // French titles with their English pair, as for France.
+  await expect(page.locator("#role option").first()).toHaveAttribute("data-alt", /.+/);
+  for (const src of ["adzuna", "careerjet", "arbeitnow", "lba"]) await expect(page.locator(`#provider option[value="${src}"]`)).toBeDisabled();
+  await expect(page.locator('#provider option[value="jooble"]')).toBeEnabled();
+  const boards = await page.evaluate(async () => (await import("/js/boards.js")).boardLinks("data engineer", "Tunis", "tn").map(([n]) => n));
+  expect(boards).toEqual(expect.arrayContaining(["LinkedIn", "Tanitjobs", "Keejob", "Bayt"]));
+  expect(boards).not.toContain("Indeed");
+  await page.locator("#searchForm").evaluate((f) => f.requestSubmit());
+  await expect(page.locator("#results > li")).toHaveCount(2);
+  expect(sent.at(-1).country).toBe("tn");
+  // Dinars, monthly, read as a salary; PFE kept by the internship filter.
+  const pay = await page.evaluate(async () => { const { parseSalary } = await import("/js/salary.js"); const x = parseSalary("Salaire : 2 500 DT net par mois"); return [x.currency, x.period, x.yearMin]; });
+  expect(pay).toEqual(["TND", "month", 30000]);
+  await page.selectOption("#fContract", "Internship");
+  await expect(page.locator("#results > li")).toHaveCount(1);
+  await expect(page.locator("#results > li").first()).toContainText("PFE");
+});

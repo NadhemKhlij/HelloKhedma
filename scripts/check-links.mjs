@@ -14,8 +14,25 @@ const text = files.map((f) => readFileSync(new URL(f, root), "utf8")).join("\n")
 const filter = process.argv[2] || "";
 // Job board search links of the Offers page (js/boards.js), one sample search per country.
 const { boardLinks } = await import(new URL("js/boards.js", root));
-const boards = ["fr", "gb", "us", "de", "nl", "ca", "au", "be", "ch", "es", "it"].flatMap((c) => boardLinks("data analyst", { fr: "Paris", gb: "London",
-  us: "Austin, TX", de: "Berlin", nl: "Amsterdam", ca: "Toronto", au: "Sydney", be: "Bruxelles", ch: "Zürich", es: "Madrid", it: "Milano" }[c], c).map(([, u]) => u));
+const boards = ["fr", "gb", "us", "de", "nl", "ca", "au", "be", "ch", "es", "it", "tn"].flatMap((c) => boardLinks("data analyst", { fr: "Paris", gb: "London",
+  us: "Austin, TX", de: "Berlin", nl: "Amsterdam", ca: "Toronto", au: "Sydney", be: "Bruxelles", ch: "Zürich", es: "Madrid", it: "Milano", tn: "Tunis" }[c], c).map(([, u]) => u));
+// TEMPORARY PROBE (2026-12-02, remove before main): Tunisian board search formats, reported as notices with the final
+// address and whether the page names the searched words.
+if (process.env.GITHUB_ACTIONS) {
+  const probe = ["https://www.tanitjobs.com/jobs/?keywords=data+analyst", "https://www.tanitjobs.com/search-results-jobs/?keywords%5Ball_words%5D=data+analyst",
+    "https://www.tanitjobs.com/recherche-avancee/?keywords=data+analyst", "https://www.keejob.com/offres-emploi/?keywords=data+analyst",
+    "https://www.keejob.com/offres-emploi/?q=data+analyst", "https://www.keejob.com/offres-emploi/", "https://www.emploi.nat.tn/",
+    "https://www.emploi.nat.tn/fo/Fr/global.php?page=146", "https://www.farojob.net/?s=data+analyst", "https://www.farojob.net/jobs/?search_keywords=data+analyst",
+    "https://www.optioncarriere.tn/emploi?s=data+analyst&l=Tunis", "https://www.bayt.com/en/tunisia/jobs/data-analyst-jobs/",
+    "https://tunisia.tanqeeb.com/jobs/search?keywords=data+analyst", "https://tn.indeed.com/jobs?q=data+analyst"];
+  await Promise.all(probe.map(async (u) => {
+    try {
+      const r = await fetch(u, { redirect: "follow", headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) link-check" }, signal: AbortSignal.timeout(20000) });
+      const body = await r.text();
+      console.log(`::notice title=probe::${r.status} ${u} -> ${r.url} len=${body.length} words=${/data analyst/i.test(body)} jobs=${(body.match(/data analyst/gi) || []).length}`);
+    } catch (e) { console.log(`::notice title=probe::ERR ${u} ${e.message}`); }
+  }));
+}
 const urls = [...new Set([...(text.match(/https?:\/\/[^\s"'\\\]]+/g) || []), ...boards])]
   .filter((u) => !u.includes("google.com/search") && u.includes(filter));
 const ci = !!process.env.GITHUB_ACTIONS;

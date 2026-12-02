@@ -361,6 +361,8 @@ export default {
   "Only titles for my path": "Seulement les intitulés de mon parcours",
   "La bonne alternance (work-study, France)": "La bonne alternance (alternance, France)",
   "{list} is unavailable right now.": "{list} est indisponible pour le moment.",
+  "{list} does not cover this country: choose All sources.": "{list} ne couvre pas ce pays : choisissez Toutes les sources.",
+  "{list} do not cover this country: choose All sources.": "{list} ne couvrent pas ce pays : choisissez Toutes les sources.",
   "{list} are unavailable right now.": "{list} sont indisponibles pour le moment.",
   "Some job sources are unavailable right now.": "Certaines sources d’offres sont indisponibles pour le moment.",
   "Live search is unavailable right now. Use the job board links below.": "La recherche en direct est indisponible pour le moment. Utilisez les liens vers les sites d’emploi ci-dessous.",

@@ -50,6 +50,10 @@
 //   remote: "Remote"|"any-remote", days: 1|3|7|30 }. Sent to the sources that support them (Adzuna: max_days_old,
 //   permanent / contract, newest first when a date is asked; JSearch: date_posted, employment_types, work_from_home);
 //   the app filters the results again, so a source without the filter is still right.
+//   country: one of COUNTRIES; covers() says which sources serve it. Tunisia ("tn", 2026-12-02): JSearch (in French),
+//   Himalayas' remote offers open to Tunisia / Africa / MENA, and Jooble as the backup (it then runs on most Tunisian
+//   searches: its quota is the limit); Adzuna, Careerjet, France Travail, La bonne alternance and Arbeitnow are skipped,
+//   and the salary statistics answer empty without calling Adzuna.
 //   Internship / Apprenticeship (owner request 2026-11-28, "stages" on Offers): the words of the country's language
 //   (TRAINEE_WORDS) go to Adzuna as what_or (at least one of them, the job title still required), are added to Jooble's
 //   and Careerjet's keywords, Himalayas keeps its "Intern" type, Arbeitnow the offers that name one, La bonne alternance
@@ -108,8 +112,20 @@ const ADZUNA_CURRENCY: Record<string, string> = {
 };
 
 const COUNTRIES = new Set([
-  "fr", "gb", "us", "de", "nl", "ca", "au", "at", "be", "ch", "es", "it", "pl", "br", "in", "nz", "sg", "za", "mx",
+  "fr", "gb", "us", "de", "nl", "ca", "au", "at", "be", "ch", "es", "it", "pl", "br", "in", "nz", "sg", "za", "mx", "tn",
 ]);
+// Which sources cover which country (Tunisia, 2026-12-02: Adzuna, Careerjet, France Travail, La bonne alternance and
+// Arbeitnow do not; Jooble, JSearch and Himalayas' remote offers open to Tunisia / Africa / MENA do). A source is never
+// asked about a country it does not cover: Adzuna would answer an error, Careerjet the UK site's offers.
+const ADZUNA_COUNTRIES = new Set(["fr", "gb", "us", "de", "nl", "ca", "au", "at", "be", "ch", "es", "it", "pl", "br", "in", "nz", "sg", "za", "mx"]);
+const NAMES: Record<Source, string> = { francetravail: "France Travail", adzuna: "Adzuna", jsearch: "JSearch", jooble: "Jooble",
+  himalayas: "Himalayas", arbeitnow: "Arbeitnow", lba: "La bonne alternance", careerjet: "Careerjet" };
+const covers = (p: Source, country: string): boolean =>
+  p === "adzuna" ? ADZUNA_COUNTRIES.has(country)
+  : p === "careerjet" ? Boolean(CAREERJET_LOCALES[country])
+  : p === "francetravail" || p === "lba" ? country === "fr"
+  : p === "arbeitnow" ? country !== "tn"
+  : true;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -190,12 +206,13 @@ const TRAINEE_WORDS: Record<string, Record<string, string[]>> = {
   Internship: {
     fr: ["stage", "stagiaire"], be: ["stage", "stagiaire"], ch: ["stage", "stagiaire", "praktikum"], lu: ["stage", "stagiaire"],
     de: ["praktikum", "praktikant", "werkstudent"], at: ["praktikum", "praktikant", "werkstudent"], nl: ["stage", "stagiair"],
-    es: ["practicas", "becario"], it: ["stage", "tirocinio", "stagista"], pl: ["staz", "praktyki"], default: ["internship", "intern"],
+    es: ["practicas", "becario"], it: ["stage", "tirocinio", "stagista"], pl: ["staz", "praktyki"],
+    tn: ["stage", "stagiaire", "pfe", "sivp"], default: ["internship", "intern"], // PFE: final-year project; SIVP: first-job scheme
   },
   Apprenticeship: {
     fr: ["alternance", "alternant", "apprentissage", "apprenti"], be: ["alternance", "apprentissage"], ch: ["apprentissage", "lehre"],
     de: ["ausbildung", "duales studium"], at: ["lehre", "ausbildung"], nl: ["bbl", "leerwerktraject"], es: ["formacion dual"],
-    it: ["apprendistato"], default: ["apprenticeship", "apprentice", "work-study"],
+    it: ["apprendistato"], tn: ["alternance", "apprentissage"], default: ["apprenticeship", "apprentice", "work-study"],
   },
 };
 const traineeWords = (contract: string, country: string): string[] => {
@@ -356,7 +373,7 @@ async function jsearch(q: string, where: string, country: string, page: number, 
     ...(types[f.contract] ? { employment_types: types[f.contract] } : {}),
     ...(f.remote === "Remote" ? { work_from_home: "true" } : {}),
   };
-  let res = await call("/search-v2", { query, country, ...(country === "fr" ? { language: "fr" } : {}), ...extra });
+  let res = await call("/search-v2", { query, country, ...(country === "fr" || country === "tn" ? { language: "fr" } : {}), ...extra });
   if (res.status === 404) res = await call("/search", { query, country, page: String(page), num_pages: "1", ...extra });
   if (!res.ok) throw new Error(`JSearch returned ${res.status}: ${await providerMessage(res)}`);
   const data = await res.json();
@@ -399,7 +416,7 @@ async function jsearch(q: string, where: string, country: string, page: number, 
 const COUNTRY_NAMES: Record<string, string> = {
   fr: "France", gb: "United Kingdom", us: "USA", de: "Germany", nl: "Netherlands", ca: "Canada", au: "Australia",
   at: "Austria", be: "Belgium", ch: "Switzerland", es: "Spain", it: "Italy", pl: "Poland", br: "Brazil", in: "India",
-  nz: "New Zealand", sg: "Singapore", za: "South Africa", mx: "Mexico",
+  nz: "New Zealand", sg: "Singapore", za: "South Africa", mx: "Mexico", tn: "Tunisia",
 };
 async function jooble(q: string, where: string, country: string, page: number, f: Filters): Promise<Job[]> {
   const key = Deno.env.get("JOOBLE_API_KEY");
@@ -440,7 +457,9 @@ async function jooble(q: string, where: string, country: string, page: number, f
 
 // ---------- Himalayas (remote jobs) ----------
 // Names Himalayas uses in locationRestrictions, per country code (worldwide jobs have no restriction).
-const HIMALAYAS_NAMES: Record<string, string[]> = { us: ["United States", "USA"], gb: ["United Kingdom", "UK"] };
+const HIMALAYAS_NAMES: Record<string, string[]> = { us: ["United States", "USA"], gb: ["United Kingdom", "UK"], tn: ["Tunisia", "Tunisie"] };
+// Remote offers open to a wider region count for its countries (Tunisia: Africa, MENA, North Africa, EMEA).
+const REGIONS: Record<string, RegExp> = { tn: /africa|mena|middle east|north africa|maghreb|emea/i };
 const EUROPE = new Set(["fr", "gb", "de", "nl", "at", "be", "ch", "es", "it", "pl"]);
 async function himalayas(q: string, _where: string, country: string, page: number, f: Filters, alt = ""): Promise<Job[]> {
   if (alt) q = alt; // an English board: the English title
@@ -449,7 +468,7 @@ async function himalayas(q: string, _where: string, country: string, page: numbe
   const data = await res.json();
   const names = [...(HIMALAYAS_NAMES[country] ?? []), COUNTRY_NAMES[country]].filter(Boolean).map((n) => n.toLowerCase());
   const open = (r: string[]) => !r?.length || r.some((x) => names.includes(String(x).toLowerCase())
-    || (EUROPE.has(country) && /europe|emea/i.test(String(x))));
+    || (EUROPE.has(country) && /europe|emea/i.test(String(x))) || Boolean(REGIONS[country]?.test(String(x))));
   const since = f.days ? Date.now() - f.days * 86400_000 : 0;
   const type = f.contract === "Internship" ? "intern" : f.contract === "Apprenticeship" ? "apprentice" : "";
   return (data?.jobs ?? []).filter((x: Raw) => x.applicationLink && open(x.locationRestrictions) && (!since || x.pubDate * 1000 >= since))
@@ -651,6 +670,9 @@ Deno.serve(async (req) => {
   const country = COUNTRIES.has(String(body.country)) ? String(body.country) : "fr";
   const page = Math.min(Math.max(parseInt(body.page, 10) || 1, 1), 5);
 
+  if (body.kind === "salary" && !ADZUNA_COUNTRIES.has(country)) { // no Adzuna statistics there: nothing to show, no call spent
+    return json({ histogram: [], history: [], currency: "", companies: [], regions: [], regionTotal: 0, week: 0 });
+  }
   if (body.kind === "salary") {
     // Cached 24 h per country + title; rate-limited like searches (own bucket) so a caller cannot drain the quota.
     const key = ["salary2", country, query.toLowerCase()].join("|");
@@ -681,9 +703,10 @@ Deno.serve(async (req) => {
   const alertRun = body.alert === true && Boolean(cronSecret) && req.headers.get("x-cron-secret") === cronSecret;
   const all = alertRun || wanted === "all" || wanted === "both";
   const providers: Source[] = all
-    ? ALL.filter((p) => configured[p]() && !(p === "francetravail" && country !== "fr") && p !== "jooble" && !(p === "jsearch" && page > 1)
+    ? ALL.filter((p) => configured[p]() && covers(p, country) && p !== "jooble" && !(p === "jsearch" && page > 1)
       && !(alertRun && ALERT_SKIP.has(p)))
     : ALL.includes(wanted as Source) ? [wanted as Source] : ["adzuna"];
+  if (!all && !covers(providers[0], country)) return json({ jobs: [], warnings: [`${NAMES[providers[0]]} does not cover this country`] });
   if (!providers.length) return json({ error: "No job source is configured for this country." }, 502);
 
   const ctx: Ctx = {

@@ -47,7 +47,7 @@ for (const theme of ["light", "dark"]) {
     // Lessons open whole ("hk.lessonView"), so the coloured code and the quick check are checked too.
     await page.addInitScript((th) => { localStorage.setItem("hk.theme", th); localStorage.setItem("hk.path", "as"); localStorage.setItem("hk.lessonView", "all"); }, theme);
     const problems = [];
-    for (const route of ["#/", "#/offers", "#/training", "#/course/sql", "#/cv", "#/cv/maker", "#/interview", "#/applications", "#/account", "#/ai", "#/privacy"]) {
+    for (const route of ["#/", "#/offers", "#/training", "#/course/sql", "#/cv", "#/cv/maker", "#/interview", "#/mock", "#/applications", "#/account", "#/ai", "#/privacy"]) {
       await open(page, route);
       await page.waitForTimeout(400);
       const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
@@ -124,7 +124,7 @@ test("home shows the career paths and a path can be selected", async ({ page }) 
   await expect(paths.nth(1)).toHaveAttribute("aria-pressed", "true");
 });
 
-for (const route of ["offers", "training", "cv", "interview", "applications", "account", "legal", "privacy"]) {
+for (const route of ["offers", "training", "cv", "interview", "mock", "applications", "account", "legal", "privacy"]) {
   test(`page #/${route} renders`, async ({ page }) => {
     await open(page, `#/${route}`);
     const section = page.locator(`section[data-page="${route}"]`);
@@ -1291,6 +1291,49 @@ test("offer coach: an offer is placed on the market range, and the negotiation p
   await expect(page.locator("#remindersPanel")).toContainText("Sign in to get them");
 });
 
+// Mock interview (#/mock, js/mock.js): a guest practises without AI and without a microphone (typed answers) through
+// to the report: delivery checks, one card per question with its model answer, kept in this browser. The room and the
+// report pass axe in both themes (the set-up page is in the axe test above).
+test("mock interview: a guest practises with typed answers and gets the report", async ({ page }) => {
+  const axe = async (where) => {
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    return r.violations.filter((x) => ["serious", "critical"].includes(x.impact)).map((v) => `${where} ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
+  };
+  await page.addInitScript(() => localStorage.setItem("hk.mock.prefs", JSON.stringify({ voiceOn: false })));
+  await open(page, "#/interview");
+  await page.locator("#ivMockLink").click();
+  await expect(page.locator("#mockStart")).toBeVisible();
+  await expect(page.locator('input[name="ai"][value="true"]')).toBeDisabled(); // the AI interviewer needs an account
+  await page.locator('input[name="answer"][value="type"]').check();
+  await page.locator('input[name="length"][value="3"]').check();
+  await page.locator("#mockStart").click();
+  const problems = [];
+  for (let i = 0; i < 3; i++) {
+    await expect(page.locator("#mockAnswer")).toBeVisible();
+    await expect(page.locator(".mock-caption")).not.toBeEmpty();
+    await expect(page.locator(".mock-room .chip")).toHaveText(`Question ${i + 1} of 3`);
+    if (i === 0) problems.push(...await axe("room"));
+    await page.locator("#mockAnswer").fill(`I led the move of 3 reports to a new pipeline and cut the refresh time by 40%. Answer ${i + 1}.`);
+    await page.getByRole("button", { name: "Send my answer" }).click();
+  }
+  await expect(page.locator("#mockReportTitle")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("How you came across")).toBeVisible();
+  await expect(page.locator("#mockBody article")).toHaveCount(3);
+  await expect(page.locator("#mockBody article").first()).toContainText("Answer 1.");
+  await expect(page.locator("#mockBody summary", { hasText: "Model answer" }).first()).toBeVisible();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.mock") || "[]"));
+  expect(saved).toHaveLength(1);
+  expect(saved[0].items).toHaveLength(3);
+  expect(saved[0].ai).toBe(false);
+  problems.push(...await axe("report"));
+  await page.locator("#themeToggle").click();
+  problems.push(...await axe("report, other theme"));
+  expect(problems).toEqual([]);
+  // The interview is in the history of the set-up page.
+  await page.getByRole("button", { name: "New interview" }).click();
+  await expect(page.getByRole("button", { name: "Open the report" })).toHaveCount(1);
+});
+
 test("French interface and back to English", async ({ page }) => {
   await open(page);
   await page.click("#langToggle");
@@ -1305,7 +1348,7 @@ for (const lang of ["en", "fr"]) {
   test(`phone width (${lang}): no page scrolls sideways`, async ({ page }) => {
     await page.addInitScript((l) => localStorage.setItem("hk.lang", l), lang);
     await page.setViewportSize({ width: 375, height: 812 });
-    for (const route of ["", "offers", "training", "ai", "cv", "interview", "applications", "skillcheck", "review"]) {
+    for (const route of ["", "offers", "training", "ai", "cv", "interview", "mock", "applications", "skillcheck", "review"]) {
       await open(page, `#/${route}`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, `#/${route} is wider than the screen (${lang})`).toBeLessThanOrEqual(0);
@@ -1482,7 +1525,7 @@ test("session: a guest is told the applications are in the account; sign-in and 
 // from replaceChildren(null)). Checks the visible text nodes of every main page, as a guest.
 test("no page prints null or undefined", async ({ page }) => {
   const found = [];
-  for (const route of ["#/", "#/offers", "#/training", "#/course/sql", "#/cv", "#/cv/maker", "#/interview", "#/applications", "#/account", "#/ai", "#/review", "#/skillcheck"]) {
+  for (const route of ["#/", "#/offers", "#/training", "#/course/sql", "#/cv", "#/cv/maker", "#/interview", "#/mock", "#/applications", "#/account", "#/ai", "#/review", "#/skillcheck"]) {
     await open(page, route);
     await page.waitForTimeout(400);
     const bad = await page.evaluate(() => {

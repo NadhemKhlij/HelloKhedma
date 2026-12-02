@@ -218,6 +218,8 @@ export default {
   "Opened Review today": "Ont ouvert Réviser aujourd’hui",
   "Opened Interview prep": "Ont ouvert la préparation aux entretiens",
   "Opened the skill check": "Ont ouvert le test de niveau",
+  "Opened the mock interview": "Ont ouvert l’entretien blanc",
+  "AI mock interviews": "Entretiens blancs IA",
   // Home: CV card and folded path cards (2026-11-23)
   "Change career path": "Changer de métier",
   "CV score": "Score du CV",

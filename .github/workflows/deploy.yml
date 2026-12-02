@@ -66,6 +66,13 @@ jobs:
             exit 1
           fi
 
+      # Speech-to-text engine of the mock interview (scripts/copy-whisper.mjs, ~100 MB): kept between runs, re-checked by hash.
+      - name: Cache the speech model
+        uses: actions/cache@v4
+        with:
+          path: js/vendor/whisper
+          key: whisper-${{ hashFiles('scripts/copy-whisper.mjs') }}
+
       - name: Install
         run: npm install
 

@@ -22,7 +22,7 @@ import { addKeywords } from "./ats.js";
 import { initAuth } from "./auth.js";
 import { state, path, byKind, fail } from "./state.js";
 import { pathArt } from "./icons.js";
-import { showRoute, refreshInterview, refreshSkillCheck, coursesReady } from "./router.js";
+import { showRoute, refreshInterview, refreshSkillCheck, refreshMock, coursesReady } from "./router.js";
 import { PROG_KEY, loadTracks, loadProgress, renderLearn, initTraining } from "./training.js";
 import { initGuide, markPathChosen, guideSeenOnAccount, pathFromLink } from "./guide.js";
 import { renderSearchControls, renderOffers, resetOffers, loadCompanyJobs, initOffers, renderSavedSearches, maybeAutoSearch } from "./offers.js";
@@ -160,6 +160,7 @@ async function onUser(user) {
   cvSyncUser(user).catch((e) => console.warn("CV sync:", e.message)); // opt-in CV sync (no-op when it is off)
   learnSyncUser(user).catch((e) => console.warn("Learning sync:", e.message)); // lessons, quizzes, XP… on every device
   await Promise.all([refreshTracker(), loadProgress()]);
+  refreshMock(); // the AI interviewer is for signed-in users
   if (user && state.cards.length) guideSeenOnAccount(); // an existing account on a new device: no first-visit guide
   renderLearn(); renderStatus();
   state.alerts = undefined; renderSavedSearches(); // offer alerts (🔔) of this account

@@ -286,6 +286,16 @@ country site); optionally ask Tanitjobs / Keejob for an XML job feed (partnershi
 (Rekrute, Emploitic). Later content: "Working in France / Europe from Tunisia" (work permits, passeport talent, diploma
 recognition, work-study), official sources only. New source = terms + CORS, CREDITS, privacy policy (FR + EN).
 
+## Mock interview (owner request 2026-12-02: "like Yoodli", "why can't it be a live video interview?")
+A video-call style interview room (#/mock), built in two steps. Claude reads text (no audio in, no live voice), so the
+"live" interview is: speech → text on the device → Claude → the device's own voice.
+| Step | What | Status |
+|---|---|---|
+| 1 | Room with an illustrated interviewer who speaks (local voices), voice answers transcribed on the device (Whisper base, self-hosted, ~100 MB once; pieces transcribed at pauses so the wait at the end is short) or typed, optional camera tile, AI follow-up questions and questions adapted to a job offer (signed in, 3 a day), report: 1-5 scores (structure, relevance, evidence, clarity), feedback, a stronger version of each answer, delivery measures (pace, filler words, hedging, I/we, numbers, length); practice mode without AI for guests | Built 2026-12-02 (CHECKLIST O66) |
+| 2 | Body language from the camera on the device (eye contact, posture, smiles: MediaPipe face landmarks, nothing uploaded), replay of the answers with the transcript, progress across interviews | Later, after the owner tries step 1 |
+Known limits: Whisper drops hesitations ("euh", "um"), so filler counts are a minimum (said in the report); browser voices
+vary by device (no voice installed = captions only); the first voice interview downloads ~100 MB (Wi-Fi advised).
+
 ## Phase 6: grow
 | # | Item | Why | Effort |
 |---|---|---|---|
@@ -382,3 +392,7 @@ recognition, work-study), official sources only. New source = terms + CORS, CRED
 - 2026-11-08: Owner chose to make AI Engineer a 6th career path (id "ai") whose courses are the AI engineer track, and
   to offer the track in English and French as well as Derja: English or French follow the interface language by
   default, with a switch to Derja in Arabic letters or 3arbizi. The Derja (Arabic letters) files stay the reference.
+- 2026-12-02: Mock interview: speech-to-text runs on the device (Whisper, served by HelloKhedma) rather than a cloud
+  speech API, so the learner's voice never leaves the browser and no new processor is needed; only the answers' text
+  goes to Claude, for signed-in users who chose the AI interviewer. Interviewer voices: the device's own (local voices
+  only). Body language analysis is step 2, on the device too.

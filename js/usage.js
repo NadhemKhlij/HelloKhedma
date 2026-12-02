@@ -11,7 +11,7 @@ import { ls, PREVIEW } from "./lib.js";
 import { sb } from "./supabase.js";
 
 export const FEATURES = ["visit", "job_search_page", "tailor_open", "tailor_prompt", "tailor_signin", "cover_letter", "cv_check",
-  "cv_pdf", "tracker_add", "lesson_done", "quiz_done", "review", "interview", "skillcheck"];
+  "cv_pdf", "tracker_add", "lesson_done", "quiz_done", "review", "interview", "skillcheck", "mock"];
 const COUNTED = "hk.counted", SEEN = "hk.seenDay";
 const today = () => new Date().toISOString().slice(0, 10);
 const off = () => !sb || PREVIEW || navigator.webdriver || /^(localhost|127\.|\[?::1\]?$|0\.0\.0\.0)/.test(location.hostname);

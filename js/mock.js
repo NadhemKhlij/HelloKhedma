@@ -1,0 +1,700 @@
+// Mock interview (#/mock, from Interview prep): a video-call style interview room. An illustrated interviewer (Sarah or
+// Mehdi) asks the questions aloud with the browser's own voices (local voices only: no text goes to a speech server),
+// the candidate answers by voice (turned into text on the device by js/speech.js, Whisper; the audio is never uploaded
+// or kept) or by typing, and gets a report at the end.
+// - Questions: content/interview/common.json (behavioral, "b-intro" first), content/interview/<path>.json (role) and the
+//   interview questions of the path's courses (catalog.js), unseen ones first. Same files in French under fr/.
+// - AI interviewer (signed-in users, after a notice once, "hk.mockOk"): explain-mistake function, mode "interview":
+//   "start" (counts the interview, MOCK_DAILY_LIMIT a day; adapts the questions to a job offer when one is given),
+//   "turn" after each answer (follow-up question, rephrasing or next) and "report" (scores 1-5 on structure, relevance,
+//   evidence, clarity, feedback, a stronger version of each answer, overall verdict). Only text is sent: the answers,
+//   the questions, the job offer if any, the role and level. If an AI call fails the interview goes on without AI.
+// - Practice without AI (guests, or by choice): the same room, fixed questions, the report shows the model answers.
+// - Delivery measures (js/mockdelivery.js: pace, filler words, hedging, I/we, numbers, length) are computed here.
+// - Camera (optional): shown in the "you" tile only, never recorded. Microphone and camera stop when the page is left.
+// - History: the last HISTORY interviews in this browser ("hk.mock"; answers included, never synced), settings in
+//   "hk.mock.prefs". countFeature("mock") once a day. Smoke test: practice mode with typed answers to the report.
+import { $, h, svg, ls, toast, download } from "./lib.js";
+import { t, tn, lang, LOCALE, fetchContent } from "./i18n.js";
+import { sb } from "./supabase.js";
+import { state, path } from "./state.js";
+import { courseInterviewQuestions } from "./catalog.js";
+import { countFeature } from "./usage.js";
+import { delivery, PACE } from "./mockdelivery.js";
+import { voiceSupported, engineReady, loadEngine, openMic } from "./speech.js";
+import { recentOffers, offerAsText } from "./offerpick.js";
+
+const PREFS_KEY = "hk.mock.prefs", HISTORY_KEY = "hk.mock", NOTICE_KEY = "hk.mockOk", HISTORY = 10;
+const AI_LIMIT = 3, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
+const L = lang === "fr" ? "fr" : "en";
+const INTERVIEWERS = {
+  Sarah: { skin: "#e3b28f", hair: "#3b2a22", shirt: "#4f6d8f", long: true },
+  Mehdi: { skin: "#c48a5f", hair: "#1f1b19", shirt: "#5a5f4b", long: false },
+};
+const ERRORS = {
+  signed_out: "Sign in to use the AI interviewer.",
+  limit: "Daily limit reached ({n} AI interviews a day). Try again tomorrow, or practise without AI.",
+  not_configured: "The AI interviewer is not set up yet.",
+  unreachable: "The AI service can't be reached (no connection, or not set up yet).",
+  refusal: "The AI declined this request.",
+  too_long: "This interview is too long for the AI.",
+  busy: "The AI service is busy. Try again in a minute.",
+};
+const read = (k, d) => { try { return JSON.parse(ls.get(k) || "null") ?? d; } catch { return d; } };
+const DEFAULTS = { who: "Sarah", length: 5, focus: "mixed", level: "junior", answer: "voice", voiceOn: true, handsFree: true, camera: false, ai: true };
+const prefs = () => ({ ...DEFAULTS, ...read(PREFS_KEY, {}) });
+const savePrefs = (p) => ls.set(PREFS_KEY, JSON.stringify(p));
+const history = () => read(HISTORY_KEY, []);
+function saveRecord(rec) {
+  const rest = history().filter((r) => r.id !== rec.id);
+  ls.set(HISTORY_KEY, JSON.stringify([rec, ...rest].slice(0, HISTORY)));
+}
+
+let S = null; // the running interview (room), or null
+let content = null, contentPath = null;
+
+/* ---------- content ---------- */
+const getJson = (file) => fetchContent("content/interview/", file);
+async function loadContent(pathId) {
+  if (content && contentPath === pathId) return content;
+  const [common, role, tech] = await Promise.all([getJson("common.json"), getJson(`${pathId}.json`).catch(() => ({ role: [] })),
+    courseInterviewQuestions(pathId).catch(() => [])]);
+  content = { common, role: role.role || [], tech };
+  contentPath = pathId;
+  return content;
+}
+
+const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+// Unseen questions first (ids asked in the saved interviews), in random order.
+const pick = (list, n, seen) => [...shuffle(list.filter((q) => !seen.has(q.id))), ...shuffle(list.filter((q) => seen.has(q.id)))].slice(0, n);
+
+function chooseQuestions(c, n, focus) {
+  const seen = new Set(history().flatMap((r) => r.items.map((i) => i.id)));
+  const opener = c.common.behavioral.find((q) => q.id === "b-intro");
+  const behav = c.common.behavioral.filter((q) => !["b-intro", "b-salary"].includes(q.id));
+  const role = c.role, tech = c.tech.length ? c.tech : c.role;
+  const rest = n - (opener ? 1 : 0);
+  let body;
+  if (focus === "behavioral") body = pick(behav, rest, seen);
+  else if (focus === "technical") {
+    const r = pick(role, Math.ceil(rest / 2), seen), tq = pick(tech.filter((q) => !r.includes(q)), rest - r.length, seen);
+    body = r.flatMap((q, i) => [q, tq[i]]).filter(Boolean);
+    if (body.length < rest) body.push(...pick([...role, ...tech].filter((q) => !body.includes(q)), rest - body.length, seen));
+  } else {
+    const nb = Math.ceil(rest / 2), nt = rest >= 4 && c.tech.length ? 1 : 0, nr = rest - nb - nt;
+    const b = pick(behav, nb, seen), r = pick(role, nr, seen), tq = nt ? pick(c.tech, nt, seen) : [];
+    body = [];
+    for (let i = 0; i < Math.max(b.length, r.length); i++) body.push(b[i], r[i]);
+    body = [...body.filter(Boolean), ...tq];
+  }
+  const kind = (q) => (c.common.behavioral.includes(q) ? "behavioral" : c.role.includes(q) ? "role" : "tech");
+  return [opener, ...body].filter(Boolean).slice(0, n).map((q) => ({ id: q.id, text: q.q, model: q.model || "", tips: q.tips || [], why: q.why || "", kind: kind(q) }));
+}
+
+/* ---------- the interviewer: picture and voice ---------- */
+function avatar(who) {
+  const a = INTERVIEWERS[who] || INTERVIEWERS.Sarah;
+  const hairBack = a.long
+    ? svg("path", { d: "M64 96c-6-42 16-68 46-68s52 26 46 68l4 58c-10 6-90 6-100 0z", fill: a.hair })
+    : null;
+  const hairTop = a.long
+    ? svg("path", { d: "M68 84c4-30 22-44 42-44s40 14 44 44c-12-14-26-20-44-20-16 0-30 8-42 20z", fill: a.hair })
+    : svg("path", { d: "M70 82c0-28 18-42 40-42s40 14 40 42c-6-12-20-20-40-20s-34 8-40 20z", fill: a.hair });
+  const beard = a.long ? null : svg("path", { d: "M80 104c4 22 16 32 30 32s26-10 30-32c-6 10-16 14-30 14s-24-4-30-14z", fill: a.hair, opacity: ".55" });
+  return svg("svg", { viewBox: "0 0 220 200", class: "mock-avatar", "aria-hidden": "true" },
+    hairBack,
+    svg("path", { d: "M30 200c4-38 36-58 80-58s76 20 80 58z", fill: a.shirt }),
+    svg("path", { d: "M96 132h28v18c-4 6-24 6-28 0z", fill: a.skin }),
+    svg("g", { class: "mock-head" },
+      svg("ellipse", { cx: 110, cy: 94, rx: 38, ry: 46, fill: a.skin }),
+      hairTop, beard,
+      svg("path", { d: "M88 82q8-5 15 0M117 82q8-5 15 0", stroke: a.hair, "stroke-width": 3, fill: "none", "stroke-linecap": "round" }),
+      svg("ellipse", { class: "mock-eye", cx: 96, cy: 92, rx: 3.6, ry: 4.4, fill: "#2b2320" }),
+      svg("ellipse", { class: "mock-eye", cx: 124, cy: 92, rx: 3.6, ry: 4.4, fill: "#2b2320" }),
+      svg("path", { d: "M108 98q2 10 -2 12", stroke: "#00000033", "stroke-width": 2, fill: "none", "stroke-linecap": "round" }),
+      svg("path", { class: "mock-mouth-closed", d: "M98 118q12 7 24 0", stroke: "#7a3b33", "stroke-width": 3, fill: "none", "stroke-linecap": "round" }),
+      svg("ellipse", { class: "mock-mouth-open", cx: 110, cy: 120, rx: 9, ry: 5.5, fill: "#6b2c27" })));
+}
+
+const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
+let voices = [];
+const loadVoices = () => { voices = synth?.getVoices() || []; };
+loadVoices();
+synth?.addEventListener?.("voiceschanged", loadVoices);
+const FEMALE = /samantha|victoria|karen|moira|tessa|serena|fiona|zira|hazel|susan|libby|sonia|amelie|amélie|audrey|aurelie|aurélie|marie|julie|hortense|denise|virginie|celine|céline|léa|lea|female|femme/i;
+const MALE = /daniel|alex\b|fred|tom\b|oliver|arthur|george|david|mark|rishi|thomas|nicolas|paul|henri|claude|male|homme/i;
+// A voice installed on the device (localService): a network voice would send the text to a speech server.
+function pickVoice(who) {
+  const mine = voices.filter((v) => v.localService && v.lang?.toLowerCase().startsWith(L));
+  if (!mine.length) return null;
+  const want = who === "Mehdi" ? MALE : FEMALE, avoid = who === "Mehdi" ? FEMALE : MALE;
+  return mine.find((v) => want.test(v.name)) || mine.find((v) => !avoid.test(v.name)) || mine[0];
+}
+const hasLocalVoice = () => voices.some((v) => v.localService && v.lang?.toLowerCase().startsWith(L));
+
+/* ---------- AI calls ---------- */
+async function ai(body) {
+  if (!sb) throw Object.assign(new Error("offline"), { code: "unreachable" });
+  const { data, error } = await sb.functions.invoke("explain-mistake", { body: { mode: "interview", lang: L, ...body } });
+  if (error) {
+    let msg = error.message, code;
+    try { const j = await error.context.json(); msg = j.error || msg; code = j.code; } catch { /* keep the message */ }
+    if (error.context?.status === 404) code = "not_configured";
+    if (error.name === "FunctionsFetchError") code = "unreachable";
+    throw Object.assign(new Error(msg), { code });
+  }
+  return data;
+}
+const aiError = (err) => (ERRORS[err.code] ? t(ERRORS[err.code], { n: AI_LIMIT }) : t("The AI request failed: {msg}", { msg: err.message }));
+
+/* ---------- entry point ---------- */
+export async function renderMock() {
+  countFeature("mock");
+  if (S) return; // an interview is running: keep the room
+  const root = $("#mockBody");
+  const p = path();
+  if (!p) { root.replaceChildren(h("p", { class: "panel" }, t("Choose a career path on the home page first."))); return; }
+  root.replaceChildren(h("p", { class: "mute" }, t("Loading…")));
+  try { await loadContent(p.id); } catch { root.replaceChildren(h("p", { class: "panel" }, t("Could not load the interview questions. Check your connection and try again."))); return; }
+  renderSetup(root, p);
+}
+
+// Leaving the page stops the microphone, the camera and the voice.
+// What was answered so far is saved (no AI report: it can be asked for from the history).
+window.addEventListener("hashchange", () => { if (S && !/^#\/mock\b/.test(location.hash)) { S.ended = true; finish(S, true); } });
+
+/* ---------- setup ---------- */
+function renderSetup(root, p) {
+  const pr = prefs();
+  const signedIn = !!state.user;
+  const canVoice = voiceSupported();
+  if (!canVoice) pr.answer = "type";
+  const radio = (name, value, label, extra = {}) => h("label", { class: "mock-option" },
+    h("input", { type: "radio", name, value, checked: String(pr[name]) === String(value), ...extra }), h("span", {}, label));
+  const check = (name, label, extra = {}) => h("label", { class: "flex items-start gap-2 text-sm" },
+    h("input", { type: "checkbox", name, checked: !!pr[name], class: "mt-1", ...extra }), h("span", {}, label));
+  const group = (title, ...kids) => h("fieldset", { class: "grid gap-2" }, h("legend", { class: "font-semibold text-sm mb-1" }, title), h("div", { class: "flex flex-wrap gap-2" }, ...kids));
+
+  const offers = recentOffers(p.id).slice(0, 20);
+  const offerBox = h("textarea", { class: "input w-full text-sm", rows: 4, maxlength: MAX_OFFER, id: "mockOffer",
+    placeholder: t("Paste the job offer you are preparing for (optional): the AI interviewer adapts its questions to it.") });
+  const offerPick = offers.length ? h("select", { class: "input text-sm", "aria-label": t("Use an offer you saw on the Offers page"),
+    onChange: (e) => { const o = offers[Number(e.target.value)]; if (o) offerBox.value = offerAsText(o).slice(0, MAX_OFFER); } },
+    h("option", { value: "" }, t("Use an offer you saw on the Offers page…")),
+    offers.map((o, i) => h("option", { value: i }, [o.title, o.company].filter(Boolean).join(" · ")))) : null;
+
+  const engineNote = h("p", { class: "mute text-xs", id: "mockEngineNote" });
+  const showEngineNote = (voiceChosen) => {
+    engineNote.textContent = !canVoice ? t("Voice answers need a recent browser with microphone access: answers are typed on this one.")
+      : !voiceChosen ? "" : engineReady() ? t("Speech engine ready.")
+      : t("The first time, your browser downloads the speech engine from HelloKhedma (about 100 MB, kept for next time). It runs on your device: your voice is never uploaded.");
+  };
+  showEngineNote(pr.answer === "voice");
+
+  const aiNote = h("p", { class: "mute text-xs" }, signedIn
+    ? t("The AI interviewer asks follow-up questions like a recruiter and writes a full report: scores, feedback and a stronger version of each answer. Up to {n} AI interviews a day.", { n: AI_LIMIT })
+    : t("Sign in to get the AI interviewer (follow-up questions and a full report). Without signing in you can practise with fixed questions and model answers."));
+  const msg = h("div", { "aria-live": "polite" });
+  const form = h("form", { class: "panel grid gap-5", onSubmit: (e) => { e.preventDefault(); start(); } },
+    h("div", { class: "grid gap-1" },
+      h("h2", { class: "!mb-0" }, t("Set up your interview")),
+      h("p", { class: "mute text-sm" }, t("{path} · questions recruiters ask for this role", { path: p.name }))),
+    h("fieldset", { class: "grid gap-2" }, h("legend", { class: "font-semibold text-sm mb-1" }, t("Your interviewer")),
+      h("div", { class: "flex flex-wrap gap-3" }, Object.keys(INTERVIEWERS).map((who) => h("label", { class: "mock-person" },
+        h("input", { type: "radio", name: "who", value: who, checked: pr.who === who }),
+        h("span", { class: "mock-person-pic" }, avatar(who)), h("span", { class: "font-medium" }, who))))),
+    group(t("Interviewer"),
+      radio("ai", "true", t("🤖 AI interviewer"), { disabled: !signedIn }),
+      radio("ai", "false", t("📋 Practice without AI"))),
+    aiNote,
+    group(t("Length"), radio("length", 3, t("3 questions · about 10 min")), radio("length", 5, t("5 questions · about 20 min")), radio("length", 7, t("7 questions · about 30 min"))),
+    group(t("Questions"), radio("focus", "mixed", t("Mixed")), radio("focus", "behavioral", t("Behavioral")), radio("focus", "technical", t("Role & technical"))),
+    group(t("Level"), radio("level", "junior", t("Junior")), radio("level", "mid", t("Mid-level")), radio("level", "senior", t("Senior"))),
+    group(t("How you answer"),
+      radio("answer", "voice", t("🎙️ Speak"), { disabled: !canVoice, onChange: () => showEngineNote(true) }),
+      radio("answer", "type", t("⌨️ Type"), { onChange: () => showEngineNote(false) })),
+    engineNote,
+    h("div", { class: "grid gap-2" },
+      check("voiceOn", t("The interviewer speaks aloud (a voice installed on your device)")),
+      check("handsFree", t("Hands-free: stop recording when I pause for a few seconds")),
+      check("camera", t("Show my camera, like a video call (only you see it, nothing is recorded)"), { disabled: !navigator.mediaDevices?.getUserMedia })),
+    signedIn ? h("details", { class: "grid gap-2" }, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("Prepare for a specific job offer (AI interviewer)")),
+      h("div", { class: "grid gap-2 mt-2" }, offerPick, offerBox)) : null,
+    h("div", { class: "flex flex-wrap items-center gap-3" },
+      h("button", { type: "submit", class: "btn", id: "mockStart" }, t("Start the interview")),
+      !signedIn ? h("button", { type: "button", class: "btn-ghost", onClick: () => $("#authOpen")?.click() }, t("Sign in")) : null,
+      h("span", { class: "mute text-xs" }, t("Find a quiet place. You can end the interview at any time."))),
+    msg);
+  if (!signedIn) form.querySelector('input[name="ai"][value="false"]').checked = true;
+
+  function read() {
+    const f = new FormData(form);
+    return { who: f.get("who") || "Sarah", ai: signedIn && f.get("ai") !== "false", length: Number(f.get("length")) || 5,
+      focus: f.get("focus") || "mixed", level: f.get("level") || "junior", answer: canVoice && f.get("answer") === "voice" ? "voice" : "type",
+      voiceOn: !!f.get("voiceOn"), handsFree: !!f.get("handsFree"), camera: !!f.get("camera") };
+  }
+
+  function start() {
+    const opts = read();
+    savePrefs({ ...opts, ai: opts.ai || pr.ai });
+    const offer = signedIn && opts.ai ? offerBox.value.trim().slice(0, MAX_OFFER) : "";
+    if (opts.ai && ls.get(NOTICE_KEY) !== "1") {
+      msg.replaceChildren(h("div", { class: "rounded-lg p-3 text-sm grid gap-2", style: "background:var(--bg);border:1px solid var(--accent)" },
+        h("p", {}, t("Your answers as text, the questions and the job offer you added will be sent to Claude, Anthropic's AI, to ask follow-up questions and write your report. HelloKhedma does not store them. Your voice and your camera never leave your device: speech is turned into text in your browser. Do not give personal data you would not tell a recruiter. Up to {n} AI interviews a day.", { n: AI_LIMIT })),
+        h("div", { class: "flex flex-wrap gap-2" },
+          h("button", { type: "button", class: "btn", onClick: () => { ls.set(NOTICE_KEY, "1"); msg.replaceChildren(); launch(opts, offer); } }, t("I understand, start")),
+          h("button", { type: "button", class: "btn-ghost", onClick: () => msg.replaceChildren() }, t("Cancel")))));
+      return;
+    }
+    launch(opts, offer);
+  }
+
+  // Runs inside the click: the microphone, the audio context and the first spoken word need a tap on iPhone.
+  function launch(opts, offer) {
+    const questions = chooseQuestions(content, opts.length, opts.focus);
+    if (!questions.length) { msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("No questions for this path yet."))); return; }
+    if (opts.voiceOn && synth) { synth.cancel(); synth.speak(new SpeechSynthesisUtterance(" ")); }
+    let media = null, mic = null;
+    if (opts.answer === "voice" || opts.camera) {
+      media = navigator.mediaDevices.getUserMedia({
+        audio: opts.answer === "voice" ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false,
+        video: opts.camera ? { facingMode: "user", width: { ideal: 640 } } : false,
+      });
+      if (opts.answer === "voice") { mic = openMic(media); loadEngine().catch(() => {}); }
+    }
+    $("#mockStart").disabled = true;
+    msg.replaceChildren(h("p", { class: "mute text-sm" }, t("Connecting…")));
+    Promise.all([media, mic]).then(([stream, m]) => {
+      openRoom(p, opts, questions, offer, stream, m);
+    }).catch((err) => {
+      $("#mockStart").disabled = false;
+      mic?.then((m) => m.close()).catch(() => {});
+      media?.then((s) => s.getTracks().forEach((tr) => tr.stop())).catch(() => {});
+      msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, err?.name === "NotAllowedError"
+        ? t("The browser blocked the microphone or the camera. Allow it in the site settings, or choose typed answers without the camera.")
+        : t("The microphone or camera could not start: {msg}", { msg: err?.message || err })));
+    });
+  }
+
+  const past = history();
+  root.replaceChildren(form, past.length ? historyPanel(root, p, past) : "");
+}
+
+function historyPanel(root, p, past) {
+  return h("div", { class: "panel grid gap-3" },
+    h("h2", { class: "!mb-0" }, t("Your past interviews")),
+    h("ul", { class: "grid gap-2" }, past.map((r) => h("li", { class: "flex flex-wrap items-center gap-2 text-sm" },
+      h("span", {}, new Date(r.at).toLocaleDateString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })),
+      h("span", { class: "chip" }, r.pathName),
+      h("span", { class: "mute" }, r.ai ? t("AI interviewer") : t("Practice")),
+      r.report ? h("b", {}, t("{n}/100", { n: overallScore(r.report) })) : null,
+      h("button", { type: "button", class: "btn-ghost !py-1 ml-auto", onClick: () => renderReport(root, r) }, t("Open the report"))))),
+    h("p", { class: "mute text-xs flex flex-wrap items-center gap-2" }, t("Kept in this browser only (last {n} interviews).", { n: HISTORY }),
+      h("button", { type: "button", class: "underline", onClick: () => { ls.del(HISTORY_KEY); renderSetup(root, p); } }, t("Delete them"))));
+}
+
+/* ---------- the room ---------- */
+const acks = () => [t("Thank you."), t("Okay, thank you."), t("Thanks, that's clear."), t("All right, thank you.")];
+
+function openRoom(p, opts, questions, offer, stream, mic) {
+  const root = $("#mockBody");
+  const me = state.user?.email?.[0]?.toUpperCase() || t("You").slice(0, 1);
+  const them = h("div", { class: "mock-tile mock-them", "data-state": "idle" },
+    avatar(opts.who),
+    h("span", { class: "mock-name" }, opts.who, h("span", { class: "mute" }, ` · ${t("Interviewer")}`)),
+    h("span", { class: "mock-dots", "aria-hidden": "true" }, h("span"), h("span"), h("span")));
+  const video = stream?.getVideoTracks().length ? h("video", { autoplay: true, muted: true, playsinline: true, class: "mock-video" }) : null;
+  if (video) video.srcObject = stream;
+  const meTile = h("div", { class: "mock-tile mock-me" }, video || h("span", { class: "mock-initial", "aria-hidden": "true" }, me),
+    h("span", { class: "mock-name" }, t("You")));
+  const status = h("p", { class: "mock-status", role: "status" });
+  const caption = h("p", { class: "mock-caption", "aria-live": "polite" });
+  const answerArea = h("div", { class: "grid gap-2" });
+  const progress = h("span", { class: "chip" });
+  const timer = h("span", { class: "mute text-sm tabular-nums", "aria-hidden": "true" });
+  const controls = h("div", { class: "flex flex-wrap items-center gap-2" });
+  const endBtn = h("button", { type: "button", class: "btn-ghost", onClick: () => endInterview() }, t("End the interview"));
+  const muteBtn = h("button", { type: "button", class: "btn-ghost", "aria-pressed": String(!opts.voiceOn), onClick: () => {
+    opts.voiceOn = !opts.voiceOn; muteBtn.setAttribute("aria-pressed", String(!opts.voiceOn));
+    muteBtn.textContent = opts.voiceOn ? t("🔊 Voice on") : t("🔇 Voice off");
+    if (!opts.voiceOn) synth?.cancel();
+  } }, opts.voiceOn ? t("🔊 Voice on") : t("🔇 Voice off"));
+  root.replaceChildren(h("div", { class: "mock-room grid gap-3" },
+    h("div", { class: "flex flex-wrap items-center gap-2" }, progress, timer, h("span", { class: "ml-auto flex flex-wrap gap-2" }, muteBtn, endBtn)),
+    h("div", { class: "mock-stage" }, them, meTile),
+    status, caption, answerArea, controls));
+  $("#h-mock").scrollIntoView({ block: "start" });
+
+  S = { p, opts, questions, offer, stream, mic, them, meTile, status, caption, answerArea, controls, progress, timer,
+    items: [], ended: false, pending: null, listener: null, tick: null, ai: opts.ai, voice: opts.answer === "voice",
+    id: Date.now(), notes: [] };
+  conduct().catch((err) => { console.error(err); toast(t("Something went wrong.")); stopRoom(); renderMock(); });
+}
+
+function setState(st, text = "") {
+  if (!S) return;
+  S.them.dataset.state = st;
+  S.status.textContent = text;
+}
+
+function stopRoom() {
+  if (!S) return;
+  S.ended = true;
+  clearInterval(S.tick);
+  synth?.cancel();
+  S.listener?.stop();
+  S.mic?.close();
+  S.stream?.getTracks().forEach((tr) => tr.stop());
+  S.pending?.(null);
+  S = null;
+}
+
+// The interviewer speaks (caption always; voice when on and a local voice exists). Long texts are said sentence by
+// sentence (some browsers stop a long utterance after ~15 s).
+function speak(text) {
+  if (!S || !text) return Promise.resolve();
+  const run = S;
+  setState("speaking", t("{name} is speaking…", { name: S.opts.who }));
+  S.caption.textContent = text;
+  const voice = S.opts.voiceOn && synth ? pickVoice(S.opts.who) : null;
+  if (!voice) return new Promise((ok) => setTimeout(ok, 600)).then(() => { if (S === run) setState("idle"); });
+  synth.cancel();
+  const parts = text.match(/[^.!?…]+[.!?…]*\s*/g) || [text];
+  return new Promise((resolve) => {
+    let left = parts.length, done = false;
+    const end = () => { if (done) return; done = true; clearTimeout(guard); if (S === run) setState("idle"); resolve(); };
+    const guard = setTimeout(end, 4000 + text.split(/\s+/).length * 600);
+    for (const part of parts) {
+      const u = new SpeechSynthesisUtterance(part.trim());
+      u.voice = voice; u.lang = voice.lang; u.rate = 1; u.pitch = S.opts.who === "Mehdi" && !MALE.test(voice.name) ? 0.8 : 1;
+      u.onend = u.onerror = () => { if (--left <= 0) end(); };
+      synth.speak(u);
+    }
+    run.cancelSpeech = end;
+  });
+}
+
+function startTimer() {
+  clearInterval(S.tick);
+  const t0 = Date.now();
+  const show = () => { if (!S) return; const s = Math.floor((Date.now() - t0) / 1000); S.timer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  show();
+  S.tick = setInterval(show, 500);
+}
+
+// One answer: by voice (with "Type instead") or typed. Resolves to { text, seconds, pauses, voice } or null (ended).
+function getAnswer(byVoice) {
+  return new Promise((resolve) => {
+    const run = S;
+    S.pending = resolve;
+    startTimer();
+    if (byVoice && S.mic) listenAnswer(run, resolve);
+    else typeAnswer(run, resolve);
+  });
+}
+
+function typeAnswer(run, resolve) {
+  setState("listening", t("Type your answer, then send it."));
+  const box = h("textarea", { class: "input w-full", rows: 6, maxlength: MAX_ANSWER, id: "mockAnswer", "aria-label": t("Your answer") });
+  const t0 = Date.now();
+  const send = () => {
+    const text = box.value.trim();
+    if (!text) { box.focus(); return; }
+    run.answerArea.replaceChildren();
+    resolve({ text, seconds: (Date.now() - t0) / 1000, pauses: 0, voice: false });
+  };
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
+  run.answerArea.replaceChildren(box);
+  run.controls.replaceChildren(
+    h("button", { type: "button", class: "btn", onClick: send }, t("Send my answer")),
+    h("button", { type: "button", class: "btn-ghost", onClick: () => { run.answerArea.replaceChildren(); resolve({ text: "", seconds: 0, pauses: 0, voice: false, skipped: true }); } }, t("Skip this question")),
+    h("span", { class: "mute text-xs" }, t("Ctrl + Enter to send")));
+  box.focus({ preventScroll: true });
+}
+
+function listenAnswer(run, resolve) {
+  const live = h("p", { class: "mock-live", "aria-live": "off" });
+  const hint = h("p", { class: "mute text-xs", "aria-live": "polite" });
+  const level = run.meTile; // its ring follows the microphone level (--level, css/input.css)
+  run.answerArea.replaceChildren(live, hint);
+  setState("listening", engineReady() ? t("Listening… answer when you are ready.")
+    : t("Listening… The speech engine is still loading: your answer will be transcribed as soon as it is ready."));
+  let finished = false;
+  const listener = run.mic.listen({
+    lang: L, autoStop: run.opts.handsFree,
+    onLevel: (v) => { level.style.setProperty("--level", v.toFixed(2)); },
+    onText: (text) => { live.textContent = text; if (S === run && run.them.dataset.state === "listening") run.status.textContent = t("Listening… answer when you are ready."); },
+    onPause: (ms) => { hint.textContent = ms == null ? "" : t("Finishing in {s} s… keep talking to go on.", { s: Math.ceil(ms / 1000) }); },
+    onNoSpeech: () => { hint.textContent = t("I can't hear you yet. Check that the right microphone is on, or type your answer."); },
+  });
+  run.listener = listener;
+  const doneBtn = h("button", { type: "button", class: "btn", onClick: () => listener.stop() }, t("Done answering"));
+  run.controls.replaceChildren(doneBtn,
+    h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); live.textContent = ""; listenAnswer(run, resolve); } }, t("Start the answer again")),
+    h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); typeAnswer(run, resolve); } }, t("Type instead")));
+  listener.done.then((r) => {
+    level.style.setProperty("--level", "0");
+    if (finished || S !== run || run.ended) return;
+    run.listener = null;
+    if (r.error && !r.text) {
+      run.notes.push("voice-failed");
+      toast(t("Your answer could not be turned into text on this device. Type it instead."));
+      run.voice = false;
+      typeAnswer(run, resolve);
+      return;
+    }
+    if (!r.text) {
+      hint.textContent = t("I didn't catch anything. Try again, or type your answer.");
+      run.controls.replaceChildren(
+        h("button", { type: "button", class: "btn", onClick: () => listenAnswer(run, resolve) }, t("Answer again")),
+        h("button", { type: "button", class: "btn-ghost", onClick: () => typeAnswer(run, resolve) }, t("Type instead")));
+      return;
+    }
+    run.answerArea.replaceChildren();
+    resolve({ text: r.text.slice(0, MAX_ANSWER), seconds: Math.round(r.seconds), pauses: r.pauses, voice: true });
+  });
+  // While the last piece is turned into text after "Done".
+  doneBtn.addEventListener("click", () => { if (!finished) setState("thinking", t("Transcribing your answer…")); });
+}
+
+// The interview: greeting, each question with the AI's follow-ups, closing words, then the report.
+async function conduct() {
+  const run = S, { opts, p } = S;
+  const n = S.questions.length;
+  const level = { junior: t("junior"), mid: t("mid-level"), senior: t("senior") }[opts.level];
+  if (S.ai) {
+    setState("thinking", t("{name} is joining…", { name: opts.who }));
+    try {
+      const r = await ai({ step: "start", interviewer: opts.who, role: p.name, level: opts.level, offer: S.offer, questions: S.questions.map((q) => q.text) });
+      if (S !== run) return;
+      (r.questions || []).forEach((q, i) => { if (S.questions[i] && q.changed) { S.questions[i] = { ...S.questions[i], text: q.text, model: "", tips: [], changed: true }; } });
+    } catch (err) {
+      if (S !== run) return;
+      S.ai = false;
+      S.notes.push("ai-off");
+      toast(aiError(err));
+    }
+  }
+  const intro = S.ai
+    ? t("Hi, I'm {name}. Thanks for your time today. This is an interview for a {level} {role} position: I'll ask you {n} questions, and I may ask you to go deeper on some answers. Answer as you would in a real interview. Let's start.", { name: opts.who, level, role: p.name, n })
+    : t("Hi, I'm {name}. Thanks for your time today. This is a practice interview for a {level} {role} position, with {n} questions. Answer as you would in a real interview. Let's start.", { name: opts.who, level, role: p.name, n });
+  await speak(intro);
+  let ack = "";
+  for (let i = 0; i < n; i++) {
+    if (!S || S !== run || S.ended) return;
+    const q = S.questions[i];
+    S.progress.textContent = t("Question {i} of {n}", { i: i + 1, n });
+    const item = { id: q.id, kind: q.kind, question: q.text, model: q.model, tips: q.tips, why: q.why, changed: !!q.changed,
+      exchange: [{ who: "interviewer", text: q.text }], answers: [] };
+    S.items.push(item); // kept even if the interview ends during this question
+    const lead = i === n - 1 && n > 1 ? t("Last question.") : "";
+    await speak([ack, lead, q.text].filter(Boolean).join(" "));
+    let followupsLeft = MAX_FOLLOWUPS, turns = 0;
+    ack = "";
+    for (;;) {
+      if (S !== run || run.ended) return;
+      const ans = await getAnswer(S.voice);
+      if (!ans || S !== run || run.ended) return;
+      item.exchange.push({ who: "candidate", text: ans.skipped ? "" : ans.text });
+      item.answers.push(ans);
+      if (ans.skipped || !S.ai) break;
+      setState("thinking", t("{name} is thinking…", { name: opts.who }));
+      S.controls.replaceChildren();
+      let r;
+      try {
+        r = await ai({ step: "turn", interviewer: opts.who, role: p.name, level: opts.level, offer: S.offer,
+          questions: S.questions.map((x) => x.text), index: i, exchange: item.exchange, followupsLeft });
+      } catch (err) {
+        if (S !== run) return;
+        if (["signed_out", "limit", "not_configured", "unreachable"].includes(err.code)) { S.ai = false; S.notes.push("ai-off"); toast(aiError(err)); }
+        r = { action: "next", say: "" };
+      }
+      if (S !== run || run.ended) return;
+      turns++;
+      if ((r.action === "followup" && followupsLeft > 0 || r.action === "clarify") && r.say && turns < MAX_TURNS) {
+        if (r.action === "followup") followupsLeft--;
+        item.exchange.push({ who: "interviewer", text: r.say });
+        await speak(r.say);
+        continue;
+      }
+      ack = r.say || "";
+      break;
+    }
+    if (!ack) ack = acks()[i % 4];
+  }
+  if (S !== run) return;
+  await speak(t("{ack} That's the end of the interview. Thank you! I'm preparing your feedback.", { ack }));
+  finish(run);
+}
+
+function endInterview() {
+  if (!S) return;
+  const run = S;
+  run.ended = true;
+  run.cancelSpeech?.();
+  synth?.cancel();
+  if (run.listener) { const l = run.listener; run.listener = null; l.stop(); }
+  run.pending?.(null);
+  finish(run);
+}
+
+// Saves the interview, closes the room and shows the report (the AI report is fetched there; quiet: page left, no report).
+function finish(run, quiet = false) {
+  if (run.finished) return;
+  run.finished = true;
+  const items = run.items.filter((it) => it.answers.some((a) => a.text));
+  const all = items.flatMap((it) => it.answers.filter((a) => a.text));
+  const rec = { id: run.id, at: new Date().toISOString(), pathId: run.p.id, pathName: run.p.name, who: run.opts.who, level: run.opts.level,
+    ai: run.ai, voice: all.some((a) => a.voice), offer: !!run.offer, notes: run.notes,
+    items: items.map(({ answers, ...it }) => ({ ...it, answers: answers.map(({ text, seconds, pauses, voice }) => ({ text, seconds, pauses, voice })) })),
+    report: null };
+  const p = run.p;
+  S = run; stopRoom();
+  const root = $("#mockBody");
+  if (quiet) { if (items.length) saveRecord(rec); return; }
+  if (!items.length) { toast(t("No answers yet: nothing to review.")); renderSetup(root, p); return; }
+  saveRecord(rec);
+  renderReport(root, rec, rec.ai);
+}
+
+/* ---------- report ---------- */
+const CRITERIA = [["structure"], ["relevance"], ["evidence"], ["clarity"]];
+const criterionLabel = (k) => ({ structure: t("Structure"), relevance: t("Relevance"), evidence: t("Evidence"), clarity: t("Clarity") })[k];
+const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+const answerScore = (a) => avg(CRITERIA.map(([k]) => Number(a[k]) || 1));
+const overallScore = (rep) => Math.round((avg(rep.answers.map(answerScore)) / 5) * 100);
+
+function deliveryOf(rec) {
+  return delivery(rec.items.map((it) => {
+    const as = it.answers.filter((a) => a.text);
+    return { text: as.map((a) => a.text).join(" "), seconds: as.reduce((s, a) => s + (a.seconds || 0), 0), pauses: as.reduce((s, a) => s + (a.pauses || 0), 0), voice: as.some((a) => a.voice) };
+  }), L);
+}
+// For the AI report: the delivery measures in a line of English (the report is written in the interface language).
+function deliveryLine(d) {
+  return [d.voice ? `Answered by voice; pace ${d.wpm} words a minute (comfortable: ${PACE.low}-${PACE.high}).` : "Answered in writing.",
+    `Filler words: ${d.fillers.per100} per 100 words${d.voice ? " (speech-to-text drops some, so a minimum)" : ""}.`,
+    `Hedging phrases: ${d.hedges.n}. "I" ${d.i} times, "we" ${d.we} times.`,
+    `${d.withNumbers} of ${d.answered} answers include a number or result.`,
+    d.voice ? `Average answer: ${d.avgSeconds} seconds.` : `Average answer: ${d.avgWords} words.`].join(" ");
+}
+
+function checkText(c, d) {
+  switch (c.id) {
+    case "pace": return [t("Pace: {n} words a minute", { n: c.value }), c.level === "ok" ? t("Comfortable to follow.")
+      : c.value < PACE.low ? t("A little slow: shorter sentences and fewer pauses keep the recruiter with you.") : t("Fast: slow down and pause after key points.")];
+    case "fillers": return [t("Filler words: {n} per 100 words", { n: c.value }), (c.level === "ok" ? t("Good control.") : t("Replace them with a short silence: it sounds more confident."))
+      + (d.fillers.top.length ? " " + t("Most used: {list}.", { list: d.fillers.top.map(([w, n]) => `“${w}” ×${n}`).join(", ") }) : "")
+      + (d.voice ? " " + t("Speech-to-text drops some hesitations, so this is a minimum.") : "")];
+    case "hedges": return [tn(c.value, "Hedging: {n} phrase like “I think” or “maybe”", "Hedging: {n} phrases like “I think” or “maybe”"),
+      c.level === "ok" ? t("You sound sure of what you say.") : t("Say what you know plainly; keep “I think” for real opinions.")];
+    case "ownership": return [t("“I”: {i} times · “we”: {we} times", { i: c.value[0], we: c.value[1] }),
+      c.level === "ok" ? t("You make clear what you did yourself.") : t("Say what YOU did: the recruiter hires you, not your team.")];
+    case "numbers": return [t("{a} of {b} answers include a number or a result", { a: c.value[0], b: c.value[1] }),
+      c.level === "ok" ? t("Concrete results make answers memorable.") : t("Add a figure: time saved, users, volume, %, deadline.")];
+    case "length": return [d.voice ? t("Average answer: {n} s", { n: c.value }) : t("Average answer: {n} words", { n: c.value }),
+      c.level === "ok" ? t("A good length.") : d.voice ? t("Aim for 45 seconds to 2 minutes per answer.") : t("Aim for about 80 to 250 words per answer.")];
+    default: return [c.id, ""];
+  }
+}
+
+function transcriptText(rec) {
+  const name = rec.who;
+  const lines = [t("Mock interview · {path}", { path: rec.pathName }), new Date(rec.at).toLocaleString(LOCALE), ""];
+  rec.items.forEach((it, i) => {
+    lines.push(t("Question {i}", { i: i + 1 }));
+    for (const e of it.exchange) lines.push(`${e.who === "candidate" ? t("You") : name}: ${e.text || "-"}`);
+    const a = rec.report?.answers?.[i];
+    if (a) lines.push("", `${t("Feedback")}: ${a.feedback}`, "", `${t("A stronger answer")}: ${a.better}`);
+    else if (it.model) lines.push("", `${t("Model answer")}: ${it.model}`);
+    lines.push("");
+  });
+  if (rec.report) lines.push(t("Verdict"), rec.report.overall.verdict, "", ...rec.report.overall.improve.map((x) => `- ${x}`));
+  return lines.join("\n");
+}
+
+function renderReport(root, rec, fetchAi = false) {
+  const d = deliveryOf(rec);
+  const aiBox = h("div", { class: "grid gap-3", "aria-live": "polite" });
+  const body = h("div", { class: "grid gap-4" });
+
+  function draw() {
+    const rep = rec.report;
+    body.replaceChildren(...[
+      rep ? h("div", { class: "panel grid gap-3" },
+        h("div", { class: "flex flex-wrap items-center gap-4" },
+          h("div", { class: "mock-score", style: `--score:${overallScore(rep)}` }, h("b", {}, String(overallScore(rep))), h("span", { class: "mute text-xs" }, "/100")),
+          h("p", { class: "flex-1 min-w-[14rem]" }, rep.overall.verdict)),
+        h("div", { class: "grid gap-3 sm:grid-cols-2" },
+          h("div", {}, h("h3", { class: "font-semibold mb-1" }, t("Strengths")), h("ul", { class: "list-disc pl-5 text-sm grid gap-1" }, rep.overall.strengths.map((x) => h("li", {}, x)))),
+          h("div", {}, h("h3", { class: "font-semibold mb-1" }, t("To work on")), h("ul", { class: "list-disc pl-5 text-sm grid gap-1" }, rep.overall.improve.map((x) => h("li", {}, x))))),
+        h("p", { class: "mute text-xs" }, t("Written by AI from your answers: it can be wrong. Use it as a coach's opinion, not a verdict.")))
+        : null,
+      h("div", { class: "panel grid gap-2" },
+        h("h2", { class: "!mb-1" }, t("How you came across")),
+        h("ul", { class: "grid gap-2" }, d.checks.map((c) => {
+          const [title, tip] = checkText(c, d);
+          return h("li", { class: "flex gap-2 text-sm" },
+            h("span", { "aria-hidden": "true", style: `color:var(--${c.level === "ok" ? "ok" : "warn"})` }, c.level === "ok" ? "●" : "▲"),
+            h("span", {}, h("b", {}, title), h("span", { class: "sr-only" }, c.level === "ok" ? t(" (good)") : t(" (to improve)")), " · ", h("span", { class: "mute" }, tip)));
+        }))),
+      ...rec.items.map((it, i) => questionCard(rec, it, i))].filter(Boolean));
+  }
+
+  function questionCard(rec, it, i) {
+    const a = rec.report?.answers?.[i];
+    return h("article", { class: "panel grid gap-3" },
+      h("h3", { class: "font-semibold" }, t("Question {i}", { i: i + 1 }), h("span", { class: "mute font-normal" }, ` · ${it.question}`)),
+      h("div", { class: "grid gap-1 text-sm" }, it.exchange.slice(1).map((e) => h("p", { class: e.who === "candidate" ? "mock-you" : "mute" },
+        h("b", {}, e.who === "candidate" ? t("You") : rec.who), ": ", e.text || t("(skipped)")))),
+      a ? h("div", { class: "grid gap-2" },
+        h("div", { class: "grid grid-cols-2 sm:grid-cols-4 gap-2" }, CRITERIA.map(([k]) => h("div", { class: "text-xs" },
+          h("div", { class: "flex justify-between" }, h("span", {}, criterionLabel(k)), h("b", {}, `${a[k]}/5`)),
+          h("div", { class: "mock-bar", role: "img", "aria-label": t("{label}: {n} out of 5", { label: criterionLabel(k), n: a[k] }) }, h("span", { style: `width:${a[k] * 20}%` }))))),
+        h("p", { class: "text-sm" }, a.feedback),
+        h("details", {}, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("A stronger answer")),
+          h("p", { class: "text-sm whitespace-pre-wrap rounded-lg p-3 mt-2", style: "background:var(--soft)" }, a.better)))
+        : it.model ? h("details", {}, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("Model answer")),
+          h("div", { class: "grid gap-2 mt-2 text-sm" },
+            it.tips?.length ? h("ul", { class: "list-disc pl-5" }, it.tips.map((x) => h("li", {}, x))) : null,
+            h("p", { class: "whitespace-pre-wrap rounded-lg p-3", style: "background:var(--soft)" }, it.model)))
+          : null);
+  }
+
+  async function fetchReport() {
+    aiBox.replaceChildren(h("p", { class: "mute text-sm" }, t("{name} is writing your report… (about a minute)", { name: rec.who })));
+    try {
+      const r = await ai({ step: "report", interviewer: rec.who, role: rec.pathName, level: rec.level,
+        items: rec.items.map((it) => ({ question: it.question, exchange: it.exchange.slice(1) })), delivery: deliveryLine(d) });
+      if (!Array.isArray(r?.answers) || r.answers.length !== rec.items.length) throw Object.assign(new Error(t("The AI report was incomplete.")), { code: "" });
+      rec.report = { overall: { verdict: String(r.overall?.verdict || ""), strengths: (r.overall?.strengths || []).map(String), improve: (r.overall?.improve || []).map(String) },
+        answers: r.answers.map((a) => ({ ...Object.fromEntries(CRITERIA.map(([k]) => [k, Math.min(5, Math.max(1, Math.round(Number(a[k]) || 1)))])),
+          feedback: String(a.feedback || ""), better: String(a.better || "") })) };
+      saveRecord(rec);
+      aiBox.replaceChildren();
+      draw();
+    } catch (err) {
+      aiBox.replaceChildren(h("div", { class: "panel grid gap-2" },
+        h("p", { class: "text-sm", style: "color:var(--bad)" }, aiError(err)),
+        h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: fetchReport }, t("Try the AI report again"))));
+    }
+  }
+
+  const p = path();
+  root.replaceChildren(h("div", { class: "grid gap-4" },
+    h("div", { class: "flex flex-wrap items-center gap-2" },
+      h("h2", { class: "!mb-0 serif text-2xl", id: "mockReportTitle", tabindex: "-1" }, t("Your interview report")),
+      h("span", { class: "mute text-sm" }, `${new Date(rec.at).toLocaleDateString(LOCALE, { day: "numeric", month: "long" })} · ${rec.pathName}`)),
+    !rec.ai ? h("p", { class: "mute text-sm" }, state.user ? t("Practice interview: compare your answers with the model answers below.")
+      : t("Practice interview: compare your answers with the model answers below. Sign in for the AI interviewer: follow-up questions, scores and a stronger version of each answer.")) : null,
+    rec.notes?.includes("ai-off") ? h("p", { class: "mute text-sm" }, t("The AI interviewer stopped during this interview: the rest went on without it.")) : null,
+    aiBox, body,
+    h("div", { class: "flex flex-wrap gap-2" },
+      h("button", { type: "button", class: "btn", onClick: () => { if (p) renderSetup(root, p); } }, t("New interview")),
+      h("button", { type: "button", class: "btn-ghost", onClick: () => download(`interview-${rec.at.slice(0, 10)}.txt`, transcriptText(rec)) }, t("Download the transcript")),
+      h("a", { href: "#/interview", class: "btn-ghost" }, t("Back to Interview prep")))));
+  draw();
+  $("#mockReportTitle").focus({ preventScroll: false });
+  if (fetchAi && !rec.report) fetchReport();
+  else if (rec.ai && !rec.report) aiBox.replaceChildren(h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: fetchReport }, t("Get the AI report")));
+}

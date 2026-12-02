@@ -157,6 +157,7 @@ const FEATURE_LABELS = {
   tailor_signin: "Tailor my CV: pressed Sign in", cover_letter: "Opened the cover letter", cv_check: "Checked a CV (ATS score)",
   cv_pdf: "Downloaded a CV as PDF", tracker_add: "Added an application", lesson_done: "Finished a lesson", quiz_done: "Finished a quiz",
   review: "Opened Review today", interview: "Opened Interview prep", skillcheck: "Opened the skill check",
+  mock: "Opened the mock interview",
 };
 function featuresSection(rows) {
   if (!rows) return section(t("Visitors and features (30 days)"), h("p", { class: "mute text-sm" }, t("Not installed yet: run the migration 20261112000100_site_activity.sql.")));
@@ -224,6 +225,7 @@ export async function renderAdmin() {
       tile(t("AI explanations"), num(daily(s.usage_daily || [], "explain").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
       tile(t("Saved explanations reused"), num(daily(s.usage_daily || [], "explain_saved").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
       tile(t("Lesson questions"), num(daily(s.usage_daily || [], "ask_lesson").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
+      tile(t("AI mock interviews"), num(daily(s.usage_daily || [], "mock_interview").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
       (() => { // job-search: source answers reused from the database vs calls to a source (migration 20261109000400)
         const sum = (k) => daily(s.usage_daily || [], k).reduce((x, p) => x + p.n, 0), hits = sum("source_saved"), all = hits + sum("source_call");
         return tile(t("Job source calls saved"), all ? `${Math.round((100 * hits) / all)}%` : "–", t("{hits} of {all} answers reused, 30 days", { hits: num(hits), all: num(all) }));

@@ -14,6 +14,8 @@ AI Engineers and Digital Marketing (path id "mk", 2026-11-09: seed, skills, inte
   sales-prospecting, sales-discovery, sales-negotiation, sales-pipeline; roadmap also uses marketing-foundations, email-crm
   and excel; La bonne alternance ROME codes D1402, D1407, D1406).
 Course review 2026-11-27: new courses ansible (do, as), azure-data (de), market-research (mk); take-home cases on every path.
+Mock interview (#/mock, 2026-12-02, step 1): video-call style room, spoken questions, voice answers transcribed on the device
+  (Whisper) or typed, AI follow-ups and report for signed-in users; step 2 (body language, replay) later (ROADMAP.md).
 Application support in investment banks (2026-11-24): courses cib-products and cib-trade-lifecycle ("Capital markets" skills in
   js/ats.js), track as-cib on the Application Support roadmap (also listed for ba and fa).
 The selected path adapts the job search, trainings, tools, tips and ATS keywords. Includes an interactive Kanban tracker.
@@ -102,7 +104,7 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
 | DEFAULT_PROVIDER, CACHE_TTL_HOURS, RATE_LIMIT_GUEST, RATE_LIMIT_USER (optional) | Supabase → Edge Functions → Secrets |
 | LBA_API_TOKEN (La bonne alternance), CAREERJET_API_KEY (Careerjet publisher key, hellokhedma.io) | Supabase → Edge Functions → Secrets (job-search) |
 | ANTHROPIC_API_KEY; CV_TAILOR_DAILY_LIMIT, CV_TAILOR_MODEL (optional) | Supabase → Edge Functions → Secrets (cv-tailor) |
-| EXPLAIN_DAILY_LIMIT, EXPLAIN_MODEL, ASK_DAILY_LIMIT (optional; uses ANTHROPIC_API_KEY) | Supabase → Edge Functions → Secrets (explain-mistake) |
+| EXPLAIN_DAILY_LIMIT, EXPLAIN_MODEL, ASK_DAILY_LIMIT, MOCK_DAILY_LIMIT, MOCK_DAILY_CALLS (optional; uses ANTHROPIC_API_KEY) | Supabase → Edge Functions → Secrets (explain-mistake) |
 | RESEND_API_KEY, CRON_SECRET; REMINDERS_FROM, SITE_URL (optional) | Supabase → Edge Functions → Secrets (follow-up-reminders, search-alerts; CRON_SECRET also lets search-alerts call job-search) |
 | ALERTS_DAILY_MAX (optional, default 120 alert searches a day) | Supabase → Edge Functions → Secrets (search-alerts) |
 | REMINDERS_CRON_SECRET (same value as CRON_SECRET) | GitHub → Actions → Secrets (reminders.yml only) |
@@ -226,6 +228,7 @@ Read the header comment of any file before modifying it; update the header if be
 - `#/ai` → ai → aitrack.js (AI engineer track in English, French or Derja; its courses open in `#/course/ai-…`)
 - `#/cv` → cv → cvpage.js + cvs.js, ats.js, atsscore.js, offerpick.js (tab CV check & ATS score); `#/cv/maker` → CV maker tab (cvmaker.js)
 - `#/interview` → interview → interview.js
+- `#/mock` → mock → mock.js + mockdelivery.js, speech.js (mock interview; menu entry Interview, card on #/interview)
 - `#/applications` → applications → applications.js + tracker.js, store.js
 - `#/account` → account → account.js
 - `#/admin` → admin → admin.js (site statistics; admins only: admins table + admin_stats(), migration 20261106000200)
@@ -284,6 +287,18 @@ Read the header comment of any file before modifying it; update the header if be
 - js/asklesson.js — "💬 Ask about this lesson" under each lesson: explain-mistake function, mode "ask" (lesson text +
   question → Claude Sonnet 5.5, ASK_DAILY_LIMIT default 20, usage kind "ask_lesson"), signed-in users, notice before the first
   question ("hk.askOk"), answer in the course's language; answers kept on the device only ("hk.askSaved", newest 100)
+- js/mock.js — mock interview (#/mock): setup (interviewer Sarah / Mehdi, AI or practice, length, focus, level, voice or
+  typed, camera), the room (illustrated interviewer speaking with the device's local voices, captions, the learner's camera
+  tile, never recorded or sent), questions from content/interview/ (+ the path's course interview questions), and the report.
+  AI (signed-in users, notice once "hk.mockOk"): explain-mistake mode "interview" (steps start: questions adapted to an
+  offer; turn: follow-up / clarify / next; report: 1-5 scores, feedback, a stronger answer), MOCK_DAILY_LIMIT (default 3
+  interviews a day) and MOCK_DAILY_CALLS (60 calls), usage kind "mock_interview"; only text goes out. Practice mode (guests):
+  model answers and tips. History on the device ("hk.mock", newest 10), settings "hk.mock.prefs"
+- js/mockdelivery.js — the report's delivery measures (pace, filler words, hedging, I / we, numbers, length), no DOM
+- js/speech.js + js/speechworker.js + js/speechworklet.js — speech-to-text on the device: microphone tap (AudioWorklet),
+  pieces cut at pauses and transcribed by Whisper base (transformers.js + ONNX Runtime Web in a worker) while the learner
+  speaks; nothing leaves the browser. Engine and model self-hosted in js/vendor/whisper/ (~100 MB, gitignored, written by
+  scripts/copy-whisper.mjs at build time with SHA checks, cached in CI; sw.js skips it, transformers.js keeps the model in its own "transformers-cache")
 - content/logs/, content/data/ — fictional log and JSON files for the log analysis and jq exercises
 - js/filecheck.js — "fix this file" checks (Kubernetes manifests, GitHub Actions workflows, Dockerfiles, Terraform: a small
   HCL reader, rules tf-*), shared with CI;
@@ -357,12 +372,12 @@ Read the header comment of any file before modifying it; update the header if be
 - supabase/migrations/ — schema and RLS
 - supabase/seed.sql — paths, tracks, steps, tools, tips, keywords (idempotent)
 - supabase/functions/job-search/, delete-account/, cv-tailor/, explain-mistake/, follow-up-reminders/, search-alerts/ — Edge Functions
-  (cv-tailor: AI CV rewrite with Claude; explain-mistake: why a course answer is wrong and "Ask about this lesson" (mode "ask"), Claude Sonnet 5.5; follow-up-reminders: the opt-in daily e-mail, called by .github/workflows/reminders.yml; search-alerts: the opt-in offer
+  (cv-tailor: AI CV rewrite with Claude; explain-mistake: why a course answer is wrong, "Ask about this lesson" (mode "ask") and the mock interview (mode "interview"), Claude Sonnet 5.5; follow-up-reminders: the opt-in daily e-mail, called by .github/workflows/reminders.yml; search-alerts: the opt-in offer
   alerts e-mail, called by the same workflow until nothing remains)
 - scripts/gen-pages.mjs — static, indexable course and career pages (EN + FR, JSON-LD Course / FAQPage) + sitemap.xml at
   deploy time; js/i18n.js reads `?lang=`, js/app.js `?path=` (guide.js pathFromLink keeps the first-visit guide)
 - scripts/whats-new.sh — before a deploy: what main got since your branch started, shared files, other branches
-- scripts/ — write-config.mjs (build config), copy-pyodide.mjs (build: Python engine into js/vendor/pyodide/), check-links.mjs (link checker), preview-cdn.sh + serve.ps1 (preview without Node),
+- scripts/ — write-config.mjs (build config), copy-pyodide.mjs (build: Python engine into js/vendor/pyodide/), copy-whisper.mjs (build: speech-to-text engine and model into js/vendor/whisper/), check-links.mjs (link checker), preview-cdn.sh + serve.ps1 (preview without Node),
   gen-practice-2e.mjs (rebuilds the dwh / payments datasets and the payments log, fixed seed)
 - .github/workflows/deploy.yml — build, smoke tests, publish to GitHub Pages (main only)
 - .github/workflows/deploy-functions.yml — deploy one Edge Function on demand (Run workflow)

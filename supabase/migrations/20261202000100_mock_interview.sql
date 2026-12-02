@@ -3,6 +3,7 @@
 -- - usage_daily kind 'mock_interview': one per AI interview started (the function counts it, day + count only).
 -- - count_feature() kind 'mock': the page was used today in this browser (guests included), for the admin page.
 -- Keeps every earlier kind. Until this runs, the interviews work: the counter calls fail quietly. Safe to run twice.
+-- Ends with a check query (one row, both true) and padding lines for a copy from a phone.
 alter table public.usage_daily drop constraint if exists usage_daily_kind_check;
 alter table public.usage_daily add constraint usage_daily_kind_check
   check (kind in ('job_search', 'cv_tailor', 'explain', 'explain_saved', 'ask_lesson', 'source_call', 'source_saved',
@@ -21,3 +22,12 @@ end;
 $$;
 revoke all on function public.count_feature(text) from public;
 grant execute on function public.count_feature(text) to anon, authenticated;
+
+-- Check: one row, mock_interview = true and count_feature_ok = true.
+select position('mock_interview' in pg_get_constraintdef(c.oid)) > 0 as mock_interview,
+       position('''mock''' in pg_get_functiondef('public.count_feature(text)'::regprocedure)) > 0 as count_feature_ok
+from pg_constraint c where c.conname = 'usage_daily_kind_check';
+-- End of the mock interview migration.
+-- (These comment lines are padding: a copy from a phone can lose the last lines.)
+--
+--

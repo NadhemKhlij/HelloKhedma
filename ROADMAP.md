@@ -257,6 +257,35 @@ every path teaches the core of its job; the gaps are tools and topics French off
 | 2 | Done 2026-11-26 (the 7 most needed, owner: "do the 7 first"): sql L11 cohorts / retention / funnels (5 runnable exercises, events table in shop.sql), requirements L9 test plan and recette + L10 functional spec (SFD), finance-foundations L9 SIG / EBE / CAF / FR-BFR, pm-planning L9 test phases, cutover and go-live, grc-iso27001 L9 ITGC and IT audit, AI track (4 languages) ai-tools-agents L9 frameworks and other providers + ai-engineer-basics L9 EU AI Act (first auto-graded exercises of the AI track). The 4 "useful" ones done 2026-11-27: po-backlog L9 working with developers (APIs, environments, technical stories), sales-prospecting L9 field and SMB sales (territory, visits, trade shows, quotes), seo L8 CMS / HTML + L9 AI search, logs-monitoring L8 batch schedulers + L9 enterprise supervision. The skipped ones done 2026-11-30: pandas L9 charts (matplotlib, seaborn), kubernetes L9 GitOps with Argo CD, ci-cd L9 GitLab CI, pm-stakeholders L9 PMO analyst, spark L8 Delta Lake / Iceberg, logs-monitoring L10 Tomcat and the JVM (new content/logs/tomcat-catalina.log) | **Done** |
 | 3 | Done 2026-11-27: new courses ansible (do, as), azure-data (de), market-research (mk); take-home cases for po (po-roadmap), pm (pm-stakeholders), grc (grc-risk), fa (fpa), mk (marketing-analytics, runnable SQL on the new content/sql/marketing.sql) and sales (sales-pipeline); 12 runnable Python exercises in the AI track (check-content now runs them); a roadmap step per new course (O62). Terraform "fix this file" done 2026-11-30: an HCL reader and 7 rules in js/filecheck.js (versions, backend, secrets, sensitive, for_each, SSH open, S3 public), 4 exercises in the terraform course | **Done** |
 
+## Second course review: Sales, GRC, PO, PM (2026-11-30, waiting for the owner's go)
+Four reviewers read current offers (France then Europe) before the courses. Verdict: every path teaches the core of its
+job; practice is strong (50-65 exercises a path, take-home cases). Gaps are tool work, suppliers and French specifics.
+
+| Batch | What | Status |
+|---|---|---|
+| A | Errors: grc-regulations NIS2 France (Assemblée adopted the transposition 2026-11-17; check promulgation), DORA pillar 5 wording and report deadlines; pm-stakeholders new PMP exam (July 2026, People 33 / Process 41 / Business Environment 26), PRINCE2 7 "people"; pm-budget ROM range labelled a rule of thumb; po-backlog SAFe epic → feature → story, POPM next to PSPO / CSPO. ats.js: "hubspot" counted as marketing in sales offers, CISM read as CISSP, ~40 missing tools / terms (Pipedrive, Aircall, Lemlist, tenders, vendor management, COPIL, workload plan, PowerPoint, ISO 22301 / 27701 / 42001, HDS, SecNumCloud, EBIOS, Gherkin, Figma…). Seed: titles Chargé d'affaires, Technico-commercial, Account Executive; keywords and certifications (CISM, ISO 27005 Risk Manager, Lead Auditor, PMI-ACP, PM²); PRINCE2 Foundation link | Proposed |
+| B | 8 lessons: sales-pipeline CRM in practice; sales-prospecting AI in prospecting; grc-risk EBIOS RM workshops; grc-regulations homologation and French requirements; po-backlog Jira for the PO; po-metrics product analytics + runnable SQL on a product-events dataset; pm-budget suppliers and contracts; pm-planning workload plan | Proposed |
+| C | Useful later: inbound / ABM, tenders, selling in English, pay plans; PSSI writing, security questionnaires, AI Act / ISO 42001, Cyber Resilience Act, SQL access review; SAFe for the PO, prototyping; hybrid project in practice (burndown), business case NPV, SAFe, AI in project work | Later |
+
+## Tunisia (saved 2026-12-02, owner: "save Tunisia" for later)
+Today a Tunisian visitor cannot search Tunisia: it is not in the Offers country menu (offers.js COUNTRIES, 11 countries),
+Adzuna, Careerjet and France Travail do not cover it, Himalayas' location filter does not know it, places.js has no
+Tunisian cities and salary.js does not read dinars. Plan:
+1. Offers: add "tn" to the country menu; search with the French titles as for France (frenchMarket()).
+2. Sources: Jooble (Tunisia site: add "Tunisia" to COUNTRY_NAMES in job-search), JSearch with country tn (coverage to
+   test), remote boards (Himalayas, Remotive, Jobicy, Remote OK) kept when open to Tunisia / Africa / MENA / EMEA /
+   worldwide.
+3. boards.js: "open the same search on…" Tanitjobs, Keejob, Emploi.nat (ANETI), Farojob, Bayt, LinkedIn Tunisia (no
+   public API known; no scraping); CI link check.
+4. places.js: Tunis, Ariana, Ben Arous, La Marsa, Sfax, Sousse, Monastir, Nabeul, Bizerte, Gabès, Kairouan…
+5. salary.js: DT / TND / dinars, usually monthly → yearly.
+6. Internship words for tn: "PFE" (final-year project internship); check the SIVP contract for first jobs.
+7. companies.js: companies hiring in Tunisia whose career-page APIs are public (checked from CI before listing).
+Owner: ask Jooble for a production quota (500 calls for the key's life today; check whether the key is tied to one
+country site); optionally ask Tanitjobs / Keejob for an XML job feed (partnership); decide on Morocco and Algeria
+(Rekrute, Emploitic). Later content: "Working in France / Europe from Tunisia" (work permits, passeport talent, diploma
+recognition, work-study), official sources only. New source = terms + CORS, CREDITS, privacy policy (FR + EN).
+
 ## Phase 6: grow
 | # | Item | Why | Effort |
 |---|---|---|---|

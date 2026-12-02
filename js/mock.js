@@ -11,7 +11,8 @@
 //   the questions, the job offer if any, the role and level. If an AI call fails the interview goes on without AI.
 // - Practice without AI (guests, or by choice): the same room, fixed questions, the report shows the model answers.
 // - Delivery measures (js/mockdelivery.js: pace, filler words, hedging, I/we, numbers, length) are computed here.
-// - Camera (optional): shown in the "you" tile only, never recorded. Microphone and camera stop when the page is left.
+// - Camera (optional): its picture only (no sound: the tile is muted and gets the video tracks alone) in the "you"
+//   tile, never recorded. Microphone and camera stop when the page is left.
 // - History: the last HISTORY interviews in this browser ("hk.mock"; answers included, never synced), settings in
 //   "hk.mock.prefs". countFeature("mock") once a day. Smoke test: practice mode with typed answers to the report.
 import { $, h, svg, ls, toast, download } from "./lib.js";
@@ -303,8 +304,10 @@ function openRoom(p, opts, questions, offer, stream, mic) {
     avatar(opts.who),
     h("span", { class: "mock-name" }, opts.who, h("span", { class: "mute" }, ` · ${t("Interviewer")}`)),
     h("span", { class: "mock-dots", "aria-hidden": "true" }, h("span"), h("span"), h("span")));
-  const video = stream?.getVideoTracks().length ? h("video", { autoplay: true, muted: true, playsinline: true, class: "mock-video" }) : null;
-  if (video) video.srcObject = stream;
+  // The camera tile shows the picture only: it gets the video tracks alone, and is muted through the property (a
+  // "muted" attribute set from script does not mute a video), or it plays the microphone back = echo (owner, 2026-12-03).
+  const video = stream?.getVideoTracks().length ? h("video", { autoplay: true, playsinline: true, class: "mock-video" }) : null;
+  if (video) { video.muted = true; video.volume = 0; video.srcObject = new MediaStream(stream.getVideoTracks()); }
   const meTile = h("div", { class: "mock-tile mock-me" }, video || h("span", { class: "mock-initial", "aria-hidden": "true" }, me),
     h("span", { class: "mock-name" }, t("You")));
   const status = h("p", { class: "mock-status", role: "status" });

@@ -14,6 +14,8 @@
 //     at the end is only the last piece); onPause(ms left before the auto-stop | null); onNoSpeech() once when nothing
 //     is heard for NO_SPEECH_MS. done / stop() resolve to { text, seconds, speakingSeconds, pauses, error? }:
 //     seconds = from the first word to the last, pauses = silences of LONG_PAUSE_MS or more inside the answer.
+// Nothing of the microphone is ever played: the tap goes to the output through a gain of 0 (js/mock.js gives the camera
+// tile the video tracks only).
 // Whisper tends to drop hesitations ("euh", "um"), so filler counts made from its text are a minimum (said in the report).
 const TARGET_RATE = 16000;
 const SEG_PAUSE_MS = 700, SEG_MIN_VOICED_MS = 1200, SEG_MAX_MS = 25000, PRE_ROLL_MS = 400;
@@ -95,7 +97,11 @@ export async function openMic(streamOrPromise) {
     current?.stop();
     const node = new AudioWorkletNode(ctx, "hk-mic-tap");
     source.connect(node);
-    node.connect(ctx.destination); // silent (the worklet writes nothing), but keeps it running in every browser
+    // Connected to the output so every browser keeps it running, through a gain of 0: the microphone never reaches the
+    // speakers, whatever a browser does with a worklet that writes nothing.
+    const silent = ctx.createGain();
+    silent.gain.value = 0;
+    node.connect(silent).connect(ctx.destination);
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
     let floor = null, elapsed = 0, started = false, firstAt = 0, lastAt = 0, silence = 0, pauses = 0, hinted = false;
     let chunks = [], segMs = 0, segVoiced = 0, finished = false, failed = null;
@@ -118,7 +124,7 @@ export async function openMic(streamOrPromise) {
       if (finished) return done;
       finished = true;
       node.port.onmessage = null;
-      try { source.disconnect(node); node.disconnect(); } catch { /* already disconnected */ }
+      try { source.disconnect(node); node.disconnect(); silent.disconnect(); } catch { /* already disconnected */ }
       flush();
       onPause?.(null);
       await Promise.all(jobs);

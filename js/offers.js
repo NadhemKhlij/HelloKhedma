@@ -418,7 +418,7 @@ function runSavedSearch(s) {
 // right now"); the technical detail (status, provider message) goes to the console in debug mode only (lib.js debugLog).
 // Sources that do not serve the chosen country are greyed out in the source menu (Tunisia, 2026-12-02: same list as
 // job-search covers()); one that was chosen goes back to "All sources".
-const NOT_IN = { adzuna: (c) => c === "tn", careerjet: (c) => c === "tn", lba: (c) => c !== "fr", arbeitnow: (c) => c === "tn" };
+const NOT_IN = { adzuna: (c) => c === "tn", lba: (c) => c !== "fr", arbeitnow: (c) => c === "tn" };
 function sourcesForCountry() {
   const c = $("#country").value, sel = $("#provider");
   for (const o of sel.options) o.disabled = Boolean(NOT_IN[o.value]?.(c));

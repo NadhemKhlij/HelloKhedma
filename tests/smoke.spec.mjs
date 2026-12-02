@@ -1678,7 +1678,8 @@ test("offers in Tunisia: French titles, sources that cover it, Tunisian boards, 
   await page.selectOption("#country", "tn");
   // French titles with their English pair, as for France.
   await expect(page.locator("#role option").first()).toHaveAttribute("data-alt", /.+/);
-  for (const src of ["adzuna", "careerjet", "arbeitnow", "lba"]) await expect(page.locator(`#provider option[value="${src}"]`)).toBeDisabled();
+  for (const src of ["adzuna", "arbeitnow", "lba"]) await expect(page.locator(`#provider option[value="${src}"]`)).toBeDisabled();
+  await expect(page.locator('#provider option[value="careerjet"]')).toBeEnabled(); // optioncarriere.tn
   await expect(page.locator('#provider option[value="jooble"]')).toBeEnabled();
   const boards = await page.evaluate(async () => (await import("/js/boards.js")).boardLinks("data engineer", "Tunis", "tn").map(([n]) => n));
   expect(boards).toEqual(expect.arrayContaining(["LinkedIn", "Keejob", "Farojob", "Bayt", "Tanitjobs"]));

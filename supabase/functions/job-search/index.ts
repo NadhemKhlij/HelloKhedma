@@ -52,7 +52,7 @@
 //   the app filters the results again, so a source without the filter is still right.
 //   country: one of COUNTRIES; covers() says which sources serve it. Tunisia ("tn", 2026-12-02): JSearch (in French),
 //   Himalayas' remote offers open to Tunisia / Africa / MENA, and Jooble as the backup (it then runs on most Tunisian
-//   searches: its quota is the limit); Adzuna, Careerjet, France Travail, La bonne alternance and Arbeitnow are skipped,
+//   searches: its quota is the limit); Careerjet (fr_TN, optioncarriere.tn); Adzuna, France Travail, La bonne alternance and Arbeitnow are skipped,
 //   and the salary statistics answer empty without calling Adzuna.
 //   Internship / Apprenticeship (owner request 2026-11-28, "stages" on Offers): the words of the country's language
 //   (TRAINEE_WORDS) go to Adzuna as what_or (at least one of them, the job title still required), are added to Jooble's
@@ -114,7 +114,7 @@ const ADZUNA_CURRENCY: Record<string, string> = {
 const COUNTRIES = new Set([
   "fr", "gb", "us", "de", "nl", "ca", "au", "at", "be", "ch", "es", "it", "pl", "br", "in", "nz", "sg", "za", "mx", "tn",
 ]);
-// Which sources cover which country (Tunisia, 2026-12-02: Adzuna, Careerjet, France Travail, La bonne alternance and
+// Which sources cover which country (Tunisia, 2026-12-02: Adzuna, France Travail, La bonne alternance and
 // Arbeitnow do not; Jooble, JSearch and Himalayas' remote offers open to Tunisia / Africa / MENA do). A source is never
 // asked about a country it does not cover: Adzuna would answer an error, Careerjet the UK site's offers.
 const ADZUNA_COUNTRIES = new Set(["fr", "gb", "us", "de", "nl", "ca", "au", "at", "be", "ch", "es", "it", "pl", "br", "in", "nz", "sg", "za", "mx"]);
@@ -581,7 +581,11 @@ async function lba(q: string, where: string, country: string, page: number, f: F
 const CAREERJET_LOCALES: Record<string, string> = {
   fr: "fr_FR", gb: "en_GB", us: "en_US", de: "de_DE", nl: "nl_NL", ca: "en_CA", au: "en_AU", at: "de_AT", be: "fr_BE",
   ch: "fr_CH", es: "es_ES", it: "it_IT", pl: "pl_PL", br: "pt_BR", in: "en_IN", nz: "en_NZ", sg: "en_SG", za: "en_ZA", mx: "es_MX",
+  tn: "fr_TN", // optioncarriere.tn (2026-12-02: to confirm with a live search; remove if Careerjet refuses it)
 };
+// Careerjet checks three things (2026-12-02): the key (Basic auth), the calling server's IP (declared in the publisher
+// account: job-search answered from 32.202.203.66) and the Referer, which must be the site declared there.
+const CAREERJET_REFERER = (Deno.env.get("SITE_URL") || "https://hellokhedma.io").replace(/\/?$/, "/");
 async function careerjet(q: string, where: string, country: string, page: number, f: Filters, _alt = "", ctx?: Ctx): Promise<Job[]> {
   const key = Deno.env.get("CAREERJET_API_KEY");
   if (!key) throw new Error("Careerjet is not configured (CAREERJET_API_KEY).");
@@ -591,7 +595,7 @@ async function careerjet(q: string, where: string, country: string, page: number
       page: String(Math.min(page, 10)), user_ip: ctx?.ip || "127.0.0.1", user_agent: ctx?.ua || "HelloKhedma", ...(loc ? { location: loc } : {}) })) {
       url.searchParams.set(k, v);
     }
-    const res = await fetch(url, { headers: { Authorization: `Basic ${btoa(`${key}:`)}`, Accept: "application/json" } });
+    const res = await fetch(url, { headers: { Authorization: `Basic ${btoa(`${key}:`)}`, Accept: "application/json", Referer: CAREERJET_REFERER } });
     if (!res.ok) throw new Error(`Careerjet returned ${res.status}: ${(await providerMessage(res)).slice(0, 120)}`);
     return await res.json();
   };

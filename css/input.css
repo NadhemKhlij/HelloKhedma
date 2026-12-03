@@ -236,13 +236,23 @@ details > summary.list-none::-webkit-details-marker { display:none; }
 .mock-person:has(input:checked) { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, var(--panel)); }
 .mock-person input { position:absolute; opacity:0; width:1px; height:1px; }
 .mock-person:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
-.mock-person-pic { width:5.5rem; height:5rem; border-radius:.8rem; overflow:hidden; background:var(--soft); display:block; }
-.mock-person-pic svg { width:100%; height:100%; }
+.mock-person-pic { width:5rem; display:block; }
 .mock-stage { position:relative; display:grid; gap:.75rem; }
 .mock-tile { position:relative; border-radius:1.1rem; overflow:hidden; background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 16%, var(--soft)), var(--soft));
   border:1px solid var(--line); display:grid; place-items:center; transition:box-shadow .2s ease; }
 .mock-them { width:100%; height:clamp(15rem, 46vh, 26rem); }
-.mock-them .mock-avatar { height:88%; width:auto; max-width:90%; align-self:end; }
+/* Interviewer portrait (icons/interviewers/, scripts/gen-avatars.mjs): ivory disc in both themes (black line art); while
+   speaking the open-mouth picture blinks over the closed one and the ring pulses. Reduced motion: still picture. */
+.mock-portrait { position:relative; display:block; width:100%; aspect-ratio:1; border-radius:50%; overflow:hidden; }
+.mock-face { position:absolute; inset:0; width:100%; height:100%; }
+.mock-face-talk { opacity:0; }
+.mock-them .mock-portrait { width:auto; height:min(78%, 16rem);
+  box-shadow:0 0 0 6px color-mix(in srgb, var(--accent) 28%, transparent), 0 8px 30px rgb(0 0 0 / .12); animation:hk-breathe 5s ease-in-out infinite; }
+@media (max-width: 640px) { .mock-them .mock-portrait { height:min(60%, 13rem); align-self:start; margin-top:1.2rem; } }
+.mock-them[data-state="speaking"] .mock-portrait { animation:hk-ring 1.4s ease-in-out infinite; }
+.mock-them[data-state="speaking"] .mock-face-talk { animation:hk-mouth .36s steps(1, end) infinite; }
+.mock-meter { display:inline-block; width:6rem; height:.45rem; border-radius:999px; background:var(--line); overflow:hidden; vertical-align:middle; }
+.mock-meter > span { display:block; height:100%; width:calc(var(--level, 0) * 100%); background:var(--accent); border-radius:inherit; transition:width .08s linear; }
 .mock-me { position:absolute; right:.6rem; bottom:.6rem; width:30%; min-width:6.5rem; max-width:13rem; aspect-ratio:4/3; z-index:1;
   box-shadow:var(--shadow-hover), 0 0 0 calc(var(--level, 0) * 6px) color-mix(in srgb, var(--accent) 55%, transparent); }
 .mock-me .mock-name { left:.4rem; bottom:.3rem; }
@@ -257,20 +267,14 @@ details > summary.list-none::-webkit-details-marker { display:none; }
 .mock-live:empty::before { content:"…"; color:var(--mute); }
 .mock-them[data-state="listening"] { box-shadow:0 0 0 3px var(--accent); }
 .mock-them[data-state="speaking"] { box-shadow:0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); }
-.mock-head { animation:hk-breathe 5s ease-in-out infinite; transform-origin:110px 140px; transform-box:view-box; }
-.mock-them[data-state="listening"] .mock-head { animation:hk-nod 3.2s ease-in-out infinite; }
-.mock-eye { transform-box:fill-box; transform-origin:center; animation:hk-blink 4.6s infinite; }
-.mock-mouth-open { opacity:0; transform-box:fill-box; transform-origin:center; }
-.mock-them[data-state="speaking"] .mock-mouth-open { animation:hk-talk .22s ease-in-out infinite alternate; }
-.mock-them[data-state="speaking"] .mock-mouth-closed { opacity:0; }
 .mock-dots { position:absolute; top:.7rem; right:.8rem; display:none; gap:.25rem; }
 .mock-them[data-state="thinking"] .mock-dots { display:flex; }
 .mock-dots span { width:.45rem; height:.45rem; border-radius:999px; background:var(--text); opacity:.3; animation:hk-dot 1s infinite; }
 .mock-dots span:nth-child(2) { animation-delay:.15s; } .mock-dots span:nth-child(3) { animation-delay:.3s; }
-@keyframes hk-blink { 0%, 94%, 100% { transform:scaleY(1); } 96% { transform:scaleY(.1); } }
-@keyframes hk-talk { from { opacity:.2; transform:scaleY(.35); } to { opacity:1; transform:scaleY(1); } }
-@keyframes hk-breathe { 0%, 100% { transform:translateY(0); } 50% { transform:translateY(1.5px); } }
-@keyframes hk-nod { 0%, 70%, 100% { transform:rotate(0); } 78% { transform:rotate(2deg) translateY(2px); } 86% { transform:rotate(0); } }
+@keyframes hk-mouth { 0% { opacity:1; } 45% { opacity:0; } 70% { opacity:1; } 85% { opacity:0; } }
+@keyframes hk-breathe { 0%, 100% { transform:translateY(0); } 50% { transform:translateY(2px); } }
+@keyframes hk-ring { 0%, 100% { box-shadow:0 0 0 6px color-mix(in srgb, var(--accent) 28%, transparent), 0 8px 30px rgb(0 0 0 / .12); }
+  50% { box-shadow:0 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent), 0 8px 30px rgb(0 0 0 / .12); } }
 @keyframes hk-dot { 0%, 100% { opacity:.25; } 50% { opacity:.9; } }
 .mock-you { padding-left:.6rem; border-left:3px solid var(--accent); }
 .mock-bar { height:.4rem; border-radius:999px; background:var(--soft); overflow:hidden; margin-top:.2rem; }

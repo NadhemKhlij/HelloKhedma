@@ -1338,18 +1338,21 @@ test("mock interview: a guest practises with typed answers and gets the report",
 
 // The microphone is never played back (owner's echo, 2026-12-03): with voice answers and the camera on (a stand-in
 // microphone and camera), the camera tile has no sound (muted, video tracks only) and the microphone tap reaches the
-// speakers only through a gain of 0.
-test("mock interview: voice and camera, the microphone is never played back", async ({ page }) => {
+// speakers only through a gain of 0. "Check my microphone" hears the stand-in microphone, and Start keeps that same
+// microphone (one audio request, then the camera alone).
+test("mock interview: microphone check, voice and camera, the microphone is never played back", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("hk.path", "da");
     localStorage.setItem("hk.mock.prefs", JSON.stringify({ voiceOn: false }));
     window.__toSpeakers = [];
+    window.__asked = [];
     const connect = AudioNode.prototype.connect;
     AudioNode.prototype.connect = function (dest, ...rest) {
       if (dest instanceof AudioDestinationNode) window.__toSpeakers.push(this instanceof GainNode ? `gain ${this.gain.value}` : this.constructor.name);
       return connect.call(this, dest, ...rest);
     };
     navigator.mediaDevices.getUserMedia = async (c) => {
+      window.__asked.push(Object.keys(c).filter((k) => c[k]).join("+"));
       const tracks = [];
       if (c.video) {
         const cv = Object.assign(document.createElement("canvas"), { width: 64, height: 48 });
@@ -1368,13 +1371,17 @@ test("mock interview: voice and camera, the microphone is never played back", as
   await page.locator('input[name="answer"][value="voice"]').check();
   await page.locator('input[name="camera"]').check();
   await page.locator('input[name="length"][value="3"]').check();
+  await page.getByRole("button", { name: "🎙️ Check my microphone" }).click();
+  await expect(page.getByText("✓ I can hear you")).toBeVisible();
   await page.locator("#mockStart").click();
   const video = page.locator(".mock-video");
   await expect(video).toBeVisible();
   expect(await video.evaluate((v) => ({ muted: v.muted, volume: v.volume, audio: v.srcObject.getAudioTracks().length,
     video: v.srcObject.getVideoTracks().length }))).toEqual({ muted: true, volume: 0, audio: 0, video: 1 });
-  await expect.poll(() => page.evaluate(() => window.__toSpeakers.length)).toBeGreaterThan(0); // the tap is running
-  expect(await page.evaluate(() => window.__toSpeakers)).toEqual(["gain 0"]);
+  expect(await page.evaluate(() => window.__asked)).toEqual(["audio", "video"]);
+  const toSpeakers = await page.evaluate(() => window.__toSpeakers);
+  expect(toSpeakers.length).toBeGreaterThan(0); // the microphone tap ran (the check)
+  expect(toSpeakers.filter((x) => x !== "gain 0")).toEqual([]);
   await page.getByRole("button", { name: "End the interview" }).click();
   await expect(page.locator(".mock-video")).toHaveCount(0);
 });

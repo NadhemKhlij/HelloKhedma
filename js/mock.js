@@ -1,5 +1,5 @@
 // Mock interview (#/mock, from Interview prep): a video-call style interview room. An illustrated interviewer (Sarah or
-// Mehdi) asks the questions aloud with the browser's own voices (local voices only: no text goes to a speech server),
+// Mehdi: portraits in icons/interviewers/, scripts/gen-avatars.mjs, mouth open / closed while speaking) asks the questions aloud with the browser's own voices (local voices only: no text goes to a speech server),
 // the candidate answers by voice (turned into text on the device by js/speech.js, Whisper; the audio is never uploaded
 // or kept) or by typing, and gets a report at the end.
 // - Questions: content/interview/common.json (behavioral, "b-intro" first), content/interview/<path>.json (role) and the
@@ -11,27 +11,30 @@
 //   the questions, the job offer if any, the role and level. If an AI call fails the interview goes on without AI.
 // - Practice without AI (guests, or by choice): the same room, fixed questions, the report shows the model answers.
 // - Delivery measures (js/mockdelivery.js: pace, filler words, hedging, I/we, numbers, length) are computed here.
+// - Voice answers: "Check my microphone" on the set-up page (level meter, "I can hear you", the microphone's name; the
+//   same microphone is then used by the room) and, the first time, the speech engine downloads before the first
+//   question with its progress (or the learner types instead), so the words show while the learner speaks. The room
+//   says when it hears the learner, when it transcribes, and when the microphone sends no sound.
 // - Camera (optional): its picture only (no sound: the tile is muted and gets the video tracks alone) in the "you"
 //   tile, never recorded. Microphone and camera stop when the page is left.
 // - History: the last HISTORY interviews in this browser ("hk.mock"; answers included, never synced), settings in
 //   "hk.mock.prefs". countFeature("mock") once a day. Smoke test: practice mode with typed answers to the report.
-import { $, h, svg, ls, toast, download } from "./lib.js";
+import { $, h, ls, toast, download } from "./lib.js";
 import { t, tn, lang, LOCALE, fetchContent } from "./i18n.js";
 import { sb } from "./supabase.js";
 import { state, path } from "./state.js";
 import { courseInterviewQuestions } from "./catalog.js";
 import { countFeature } from "./usage.js";
 import { delivery, PACE } from "./mockdelivery.js";
-import { voiceSupported, engineReady, loadEngine, openMic } from "./speech.js";
+import { voiceSupported, engineReady, loadEngine, openMic, onEngineProgress } from "./speech.js";
 import { recentOffers, offerAsText } from "./offerpick.js";
 
 const PREFS_KEY = "hk.mock.prefs", HISTORY_KEY = "hk.mock", NOTICE_KEY = "hk.mockOk", HISTORY = 10;
 const AI_LIMIT = 3, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
 const L = lang === "fr" ? "fr" : "en";
-const INTERVIEWERS = {
-  Sarah: { skin: "#e3b28f", hair: "#3b2a22", shirt: "#4f6d8f", long: true },
-  Mehdi: { skin: "#c48a5f", hair: "#1f1b19", shirt: "#5a5f4b", long: false },
-};
+const INTERVIEWERS = { Sarah: "sarah", Mehdi: "mehdi" }; // portrait files in icons/interviewers/
+const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+const VIDEO = { facingMode: "user", width: { ideal: 640 } };
 const ERRORS = {
   signed_out: "Sign in to use the AI interviewer.",
   limit: "Daily limit reached ({n} AI interviews a day). Try again tomorrow, or practise without AI.",
@@ -93,28 +96,12 @@ function chooseQuestions(c, n, focus) {
 }
 
 /* ---------- the interviewer: picture and voice ---------- */
+// The interviewer's portrait: two pictures, the open mouth shown over the closed one while speaking (css/input.css).
 function avatar(who) {
-  const a = INTERVIEWERS[who] || INTERVIEWERS.Sarah;
-  const hairBack = a.long
-    ? svg("path", { d: "M64 96c-6-42 16-68 46-68s52 26 46 68l4 58c-10 6-90 6-100 0z", fill: a.hair })
-    : null;
-  const hairTop = a.long
-    ? svg("path", { d: "M68 84c4-30 22-44 42-44s40 14 44 44c-12-14-26-20-44-20-16 0-30 8-42 20z", fill: a.hair })
-    : svg("path", { d: "M70 82c0-28 18-42 40-42s40 14 40 42c-6-12-20-20-40-20s-34 8-40 20z", fill: a.hair });
-  const beard = a.long ? null : svg("path", { d: "M80 104c4 22 16 32 30 32s26-10 30-32c-6 10-16 14-30 14s-24-4-30-14z", fill: a.hair, opacity: ".55" });
-  return svg("svg", { viewBox: "0 0 220 200", class: "mock-avatar", "aria-hidden": "true" },
-    hairBack,
-    svg("path", { d: "M30 200c4-38 36-58 80-58s76 20 80 58z", fill: a.shirt }),
-    svg("path", { d: "M96 132h28v18c-4 6-24 6-28 0z", fill: a.skin }),
-    svg("g", { class: "mock-head" },
-      svg("ellipse", { cx: 110, cy: 94, rx: 38, ry: 46, fill: a.skin }),
-      hairTop, beard,
-      svg("path", { d: "M88 82q8-5 15 0M117 82q8-5 15 0", stroke: a.hair, "stroke-width": 3, fill: "none", "stroke-linecap": "round" }),
-      svg("ellipse", { class: "mock-eye", cx: 96, cy: 92, rx: 3.6, ry: 4.4, fill: "#2b2320" }),
-      svg("ellipse", { class: "mock-eye", cx: 124, cy: 92, rx: 3.6, ry: 4.4, fill: "#2b2320" }),
-      svg("path", { d: "M108 98q2 10 -2 12", stroke: "#00000033", "stroke-width": 2, fill: "none", "stroke-linecap": "round" }),
-      svg("path", { class: "mock-mouth-closed", d: "M98 118q12 7 24 0", stroke: "#7a3b33", "stroke-width": 3, fill: "none", "stroke-linecap": "round" }),
-      svg("ellipse", { class: "mock-mouth-open", cx: 110, cy: 120, rx: 9, ry: 5.5, fill: "#6b2c27" })));
+  const f = INTERVIEWERS[who] || INTERVIEWERS.Sarah;
+  return h("span", { class: "mock-portrait", "aria-hidden": "true" },
+    h("img", { src: `icons/interviewers/${f}.svg`, alt: "", class: "mock-face", decoding: "async" }),
+    h("img", { src: `icons/interviewers/${f}-talk.svg`, alt: "", class: "mock-face mock-face-talk", decoding: "async" }));
 }
 
 const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
@@ -162,7 +149,22 @@ export async function renderMock() {
 
 // Leaving the page stops the microphone, the camera and the voice.
 // What was answered so far is saved (no AI report: it can be asked for from the history).
-window.addEventListener("hashchange", () => { if (S && !/^#\/mock\b/.test(location.hash)) { S.ended = true; finish(S, true); } });
+window.addEventListener("hashchange", () => {
+  if (/^#\/mock\b/.test(location.hash)) return;
+  closeTest();
+  if (S) { S.ended = true; finish(S, true); }
+});
+
+// The microphone check of the set-up page ({ media, mic, stream, m, mon }); "Start" hands its microphone to the room.
+let test = null, engineWatch = null;
+function closeTest() {
+  if (!test) return;
+  const tt = test;
+  test = null;
+  tt.mon?.stop();
+  Promise.resolve(tt.mic).then((m) => m?.close()).catch(() => {});
+  Promise.resolve(tt.media).then((st) => st?.getTracks().forEach((tr) => tr.stop())).catch(() => {});
+}
 
 /* ---------- setup ---------- */
 function renderSetup(root, p) {
@@ -184,13 +186,63 @@ function renderSetup(root, p) {
     h("option", { value: "" }, t("Use an offer you saw on the Offers page…")),
     offers.map((o, i) => h("option", { value: i }, [o.title, o.company].filter(Boolean).join(" · ")))) : null;
 
+  closeTest();
   const engineNote = h("p", { class: "mute text-xs", id: "mockEngineNote" });
+  let loading = null; // download progress of the speech engine (0..1) once it started
+  const meter = h("span", { class: "mock-meter", "aria-hidden": "true" }, h("span"));
+  const micStatus = h("span", { class: "text-sm", "aria-live": "polite" });
+  const micBtn = h("button", { type: "button", class: "btn-ghost", onClick: () => checkMic() }, t("🎙️ Check my microphone"));
+  const micBox = h("div", { class: "flex flex-wrap items-center gap-3" }, micBtn, meter, micStatus);
   const showEngineNote = (voiceChosen) => {
+    micBox.hidden = !canVoice || !voiceChosen;
     engineNote.textContent = !canVoice ? t("Voice answers need a recent browser with microphone access: answers are typed on this one.")
       : !voiceChosen ? "" : engineReady() ? t("Speech engine ready.")
+      : loading != null ? t("Downloading the speech engine: {pct}% (about 100 MB, only the first time). It runs on your device: your voice is never uploaded.", { pct: Math.round(loading * 100) })
       : t("The first time, your browser downloads the speech engine from HelloKhedma (about 100 MB, kept for next time). It runs on your device: your voice is never uploaded.");
   };
   showEngineNote(pr.answer === "voice");
+  engineWatch?.();
+  engineWatch = onEngineProgress((v) => { loading = v; if (engineNote.isConnected) showEngineNote(!micBox.hidden); });
+
+  // Microphone check: level meter and "I can hear you" (nothing transcribed); starts the speech engine's download.
+  function checkMic() {
+    micStatus.style.color = "";
+    micStatus.textContent = t("Say a few words…");
+    meter.style.setProperty("--level", "0");
+    if (!test) {
+      const media = navigator.mediaDevices.getUserMedia({ audio: AUDIO });
+      test = { media, mic: openMic(media) };
+      loadEngine().catch(() => {});
+    }
+    const tt = test;
+    Promise.all([tt.media, tt.mic]).then(([stream, m]) => {
+      if (test !== tt) return;
+      tt.stream = stream; tt.m = m;
+      tt.mon?.stop();
+      const name = stream.getAudioTracks()[0]?.label || t("this microphone");
+      let heard = false;
+      const timer = setTimeout(() => {
+        if (heard || test !== tt) return;
+        micStatus.style.color = "var(--warn)";
+        micStatus.textContent = t("I can't hear you through {name}. Choose another microphone in the browser (the microphone icon in the address bar) or in your computer's sound settings, then check again.", { name });
+      }, 8000);
+      tt.mon = m.monitor({
+        onLevel: (v) => meter.style.setProperty("--level", v.toFixed(2)),
+        onHeard: () => {
+          heard = true; clearTimeout(timer);
+          micStatus.style.color = "var(--ok)";
+          micStatus.textContent = t("✓ I can hear you ({name}).", { name });
+        },
+      });
+      micBtn.textContent = t("Check again");
+    }).catch((err) => {
+      if (test === tt) closeTest();
+      micStatus.style.color = "var(--bad)";
+      micStatus.textContent = err?.name === "NotAllowedError"
+        ? t("The browser blocked the microphone. Allow it in the site settings (the icon in the address bar), then check again.")
+        : t("The microphone could not start: {msg}", { msg: err?.message || err });
+    });
+  }
 
   const aiNote = h("p", { class: "mute text-xs" }, signedIn
     ? t("The AI interviewer asks follow-up questions like a recruiter and writes a full report: scores, feedback and a stronger version of each answer. Up to {n} AI interviews a day.", { n: AI_LIMIT })
@@ -215,6 +267,7 @@ function renderSetup(root, p) {
       radio("answer", "voice", t("🎙️ Speak"), { disabled: !canVoice, onChange: () => showEngineNote(true) }),
       radio("answer", "type", t("⌨️ Type"), { onChange: () => showEngineNote(false) })),
     engineNote,
+    micBox,
     h("div", { class: "grid gap-2" },
       check("voiceOn", t("The interviewer speaks aloud (a voice installed on your device)")),
       check("handsFree", t("Hands-free: stop recording when I pause for a few seconds")),
@@ -255,13 +308,23 @@ function renderSetup(root, p) {
     const questions = chooseQuestions(content, opts.length, opts.focus);
     if (!questions.length) { msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("No questions for this path yet."))); return; }
     if (opts.voiceOn && synth) { synth.cancel(); synth.speak(new SpeechSynthesisUtterance(" ")); }
-    let media = null, mic = null;
-    if (opts.answer === "voice" || opts.camera) {
-      media = navigator.mediaDevices.getUserMedia({
-        audio: opts.answer === "voice" ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false,
-        video: opts.camera ? { facingMode: "user", width: { ideal: 640 } } : false,
-      });
-      if (opts.answer === "voice") { mic = openMic(media); loadEngine().catch(() => {}); }
+    let media = null, mic = null, reused = null;
+    if (opts.answer === "voice" && test?.m && test.stream?.getAudioTracks().some((tr) => tr.readyState === "live")) {
+      const tt = test; // the checked microphone goes on into the room (the room stops it at the end)
+      test = null;
+      tt.mon?.stop();
+      reused = tt.stream;
+      mic = Promise.resolve(tt.m);
+      media = opts.camera
+        ? navigator.mediaDevices.getUserMedia({ video: VIDEO }).then((v) => new MediaStream([...tt.stream.getAudioTracks(), ...v.getVideoTracks()]))
+        : Promise.resolve(tt.stream);
+      loadEngine().catch(() => {});
+    } else {
+      closeTest();
+      if (opts.answer === "voice" || opts.camera) {
+        media = navigator.mediaDevices.getUserMedia({ audio: opts.answer === "voice" ? AUDIO : false, video: opts.camera ? VIDEO : false });
+        if (opts.answer === "voice") { mic = openMic(media); loadEngine().catch(() => {}); }
+      }
     }
     $("#mockStart").disabled = true;
     msg.replaceChildren(h("p", { class: "mute text-sm" }, t("Connecting…")));
@@ -271,6 +334,7 @@ function renderSetup(root, p) {
       $("#mockStart").disabled = false;
       mic?.then((m) => m.close()).catch(() => {});
       media?.then((s) => s.getTracks().forEach((tr) => tr.stop())).catch(() => {});
+      reused?.getTracks().forEach((tr) => tr.stop());
       msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, err?.name === "NotAllowedError"
         ? t("The browser blocked the microphone or the camera. Allow it in the site settings, or choose typed answers without the camera.")
         : t("The microphone or camera could not start: {msg}", { msg: err?.message || err })));
@@ -386,6 +450,28 @@ function startTimer() {
 }
 
 // One answer: by voice (with "Type instead") or typed. Resolves to { text, seconds, pauses, voice } or null (ended).
+// The first time, the speech engine (about 100 MB) finishes downloading before the first question, with its progress:
+// listening starts once speech can be turned into text, so the words show while the learner speaks. The learner can
+// type instead of waiting; if the engine cannot start, the answers are typed.
+async function prepareSpeech(run) {
+  const show = (v) => {
+    if (S === run && run.voice && !engineReady()) setState("thinking", t("Preparing speech recognition on your device… {pct}% (about 100 MB, only the first time)", { pct: Math.round(v * 100) }));
+  };
+  show(0);
+  const off = onEngineProgress(show);
+  let skip;
+  const skipped = new Promise((resolve) => { skip = resolve; });
+  run.controls.replaceChildren(h("button", { type: "button", class: "btn-ghost", onClick: () => { run.voice = false; skip(); } }, t("Type my answers instead")));
+  await Promise.race([skipped, loadEngine().catch((err) => {
+    if (S !== run) return;
+    run.voice = false;
+    run.notes.push("voice-failed");
+    toast(t("Speech recognition could not start in this browser ({msg}). Type your answers instead.", { msg: String(err?.message || err).slice(0, 120) }));
+  })]);
+  off();
+  if (S === run) run.controls.replaceChildren();
+}
+
 function getAnswer(byVoice) {
   return new Promise((resolve) => {
     const run = S;
@@ -418,17 +504,30 @@ function typeAnswer(run, resolve) {
 function listenAnswer(run, resolve) {
   const live = h("p", { class: "mock-live", "aria-live": "off" });
   const hint = h("p", { class: "mute text-xs", "aria-live": "polite" });
-  const level = run.meTile; // its ring follows the microphone level (--level, css/input.css)
-  run.answerArea.replaceChildren(live, hint);
+  const meter = h("span", { class: "mock-meter", "aria-hidden": "true" }, h("span"));
+  const track = run.stream?.getAudioTracks()[0];
+  const name = track?.label || t("your microphone");
+  const level = run.meTile; // its ring follows the microphone level (--level, css/input.css), like the meter
+  run.answerArea.replaceChildren(live, h("div", { class: "flex flex-wrap items-center gap-2 mute text-xs" }, meter, h("span", {}, t("Microphone: {name}", { name }))), hint);
   setState("listening", engineReady() ? t("Listening… answer when you are ready.")
     : t("Listening… The speech engine is still loading: your answer will be transcribed as soon as it is ready."));
-  let finished = false;
+  let finished = false, frames = 0;
+  // No sound at all from the microphone (muted by the system, or another device chosen): say so.
+  const silentCheck = setTimeout(() => {
+    if (finished || S !== run || run.listener !== listener || frames > 0 && !track?.muted) return;
+    hint.textContent = t("No sound comes from {name}. Choose another microphone in the browser (the microphone icon in the address bar) or in your computer's sound settings, or type your answer.", { name });
+  }, 5000);
   const listener = run.mic.listen({
     lang: L, autoStop: run.opts.handsFree,
-    onLevel: (v) => { level.style.setProperty("--level", v.toFixed(2)); },
-    onText: (text) => { live.textContent = text; if (S === run && run.them.dataset.state === "listening") run.status.textContent = t("Listening… answer when you are ready."); },
+    onLevel: (v) => { frames++; level.style.setProperty("--level", v.toFixed(2)); meter.style.setProperty("--level", v.toFixed(2)); },
+    onHeard: () => { if (S === run && !finished) { run.status.textContent = run.opts.handsFree ? t("I'm hearing you… pause a few seconds when you have finished.") : t("I'm hearing you… press Done answering when you have finished."); } },
+    onText: (text) => { live.textContent = text; },
     onPause: (ms) => { hint.textContent = ms == null ? "" : t("Finishing in {s} s… keep talking to go on.", { s: Math.ceil(ms / 1000) }); },
-    onNoSpeech: () => { hint.textContent = t("I can't hear you yet. Check that the right microphone is on, or type your answer."); },
+    onNoSpeech: (quiet) => {
+      hint.textContent = quiet ? t("I can hear you only faintly: speak a little closer to the microphone, then press Done answering.")
+        : t("I can't hear you yet. Check that the right microphone is on, or type your answer.");
+    },
+    onStop: () => { clearTimeout(silentCheck); if (S === run && !finished) setState("thinking", t("Transcribing your answer…")); },
   });
   run.listener = listener;
   const doneBtn = h("button", { type: "button", class: "btn", onClick: () => listener.stop() }, t("Done answering"));
@@ -436,6 +535,7 @@ function listenAnswer(run, resolve) {
     h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); live.textContent = ""; listenAnswer(run, resolve); } }, t("Start the answer again")),
     h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); typeAnswer(run, resolve); } }, t("Type instead")));
   listener.done.then((r) => {
+    clearTimeout(silentCheck);
     level.style.setProperty("--level", "0");
     if (finished || S !== run || run.ended) return;
     run.listener = null;
@@ -447,6 +547,7 @@ function listenAnswer(run, resolve) {
       return;
     }
     if (!r.text) {
+      setState("idle");
       hint.textContent = t("I didn't catch anything. Try again, or type your answer.");
       run.controls.replaceChildren(
         h("button", { type: "button", class: "btn", onClick: () => listenAnswer(run, resolve) }, t("Answer again")),
@@ -456,8 +557,6 @@ function listenAnswer(run, resolve) {
     run.answerArea.replaceChildren();
     resolve({ text: r.text.slice(0, MAX_ANSWER), seconds: Math.round(r.seconds), pauses: r.pauses, voice: true });
   });
-  // While the last piece is turned into text after "Done".
-  doneBtn.addEventListener("click", () => { if (!finished) setState("thinking", t("Transcribing your answer…")); });
 }
 
 // The interview: greeting, each question with the AI's follow-ups, closing words, then the report.
@@ -482,6 +581,7 @@ async function conduct() {
     ? t("Hi, I'm {name}. Thanks for your time today. This is an interview for a {level} {role} position: I'll ask you {n} questions, and I may ask you to go deeper on some answers. Answer as you would in a real interview. Let's start.", { name: opts.who, level, role: p.name, n })
     : t("Hi, I'm {name}. Thanks for your time today. This is a practice interview for a {level} {role} position, with {n} questions. Answer as you would in a real interview. Let's start.", { name: opts.who, level, role: p.name, n });
   await speak(intro);
+  if (S === run && S.voice && !engineReady()) await prepareSpeech(run);
   let ack = "";
   for (let i = 0; i < n; i++) {
     if (!S || S !== run || S.ended) return;

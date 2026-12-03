@@ -288,15 +288,20 @@ Read the header comment of any file before modifying it; update the header if be
   question → Claude Sonnet 5.5, ASK_DAILY_LIMIT default 20, usage kind "ask_lesson"), signed-in users, notice before the first
   question ("hk.askOk"), answer in the course's language; answers kept on the device only ("hk.askSaved", newest 100)
 - js/mock.js — mock interview (#/mock): setup (interviewer Sarah / Mehdi, AI or practice, length, focus, level, voice or
-  typed, camera), the room (illustrated interviewer speaking with the device's local voices, captions, the learner's camera
-  tile, never recorded or sent), questions from content/interview/ (+ the path's course interview questions), and the report.
+  typed, camera, "Check my microphone": level meter, "I can hear you", the microphone's name, starts the speech engine's
+  download; the room reuses that microphone), the room (interviewer portrait speaking with the device's local voices, mouth
+  open / closed while speaking, captions, the learner's camera tile with the picture only, never recorded or sent; the first
+  time the speech engine finishes downloading before the first question, with its progress; status "I'm hearing you",
+  "Transcribing", "No sound comes from <microphone>"), questions from content/interview/ (+ the path's course interview questions), and the report.
   AI (signed-in users, notice once "hk.mockOk"): explain-mistake mode "interview" (steps start: questions adapted to an
   offer; turn: follow-up / clarify / next; report: 1-5 scores, feedback, a stronger answer), MOCK_DAILY_LIMIT (default 3
   interviews a day) and MOCK_DAILY_CALLS (60 calls), usage kind "mock_interview"; only text goes out. Practice mode (guests):
   model answers and tips. History on the device ("hk.mock", newest 10), settings "hk.mock.prefs"
 - js/mockdelivery.js — the report's delivery measures (pace, filler words, hedging, I / we, numbers, length), no DOM
-- js/speech.js + js/speechworker.js + js/speechworklet.js — speech-to-text on the device: microphone tap (AudioWorklet),
-  pieces cut at pauses and transcribed by Whisper base (transformers.js + ONNX Runtime Web in a worker) while the learner
+- icons/interviewers/ — the interviewers' portraits (mouth closed + "-talk"), Notionists by Zoish (CC0) through DiceBear,
+  written by scripts/gen-avatars.mjs (run by hand, packages not in package.json); fixed ivory ground in both themes
+- js/speech.js + js/speechworker.js + js/speechworklet.js — speech-to-text on the device: microphone tap (AudioWorklet,
+  to the output through a gain of 0; monitor() for the microphone check), engine download progress, pieces cut at pauses and transcribed by Whisper base (transformers.js + ONNX Runtime Web in a worker) while the learner
   speaks; nothing leaves the browser. Engine and model self-hosted in js/vendor/whisper/ (~100 MB, gitignored, written by
   scripts/copy-whisper.mjs at build time with SHA checks, cached in CI; sw.js skips it, transformers.js keeps the model in its own "transformers-cache")
 - content/logs/, content/data/ — fictional log and JSON files for the log analysis and jq exercises
@@ -377,7 +382,7 @@ Read the header comment of any file before modifying it; update the header if be
 - scripts/gen-pages.mjs — static, indexable course and career pages (EN + FR, JSON-LD Course / FAQPage) + sitemap.xml at
   deploy time; js/i18n.js reads `?lang=`, js/app.js `?path=` (guide.js pathFromLink keeps the first-visit guide)
 - scripts/whats-new.sh — before a deploy: what main got since your branch started, shared files, other branches
-- scripts/ — write-config.mjs (build config), copy-pyodide.mjs (build: Python engine into js/vendor/pyodide/), copy-whisper.mjs (build: speech-to-text engine and model into js/vendor/whisper/), check-links.mjs (link checker), preview-cdn.sh + serve.ps1 (preview without Node),
+- scripts/ — write-config.mjs (build config), copy-pyodide.mjs (build: Python engine into js/vendor/pyodide/), copy-whisper.mjs (build: speech-to-text engine and model into js/vendor/whisper/), gen-avatars.mjs (mock interview portraits), check-links.mjs (link checker), preview-cdn.sh + serve.ps1 (preview without Node),
   gen-practice-2e.mjs (rebuilds the dwh / payments datasets and the payments log, fixed seed)
 - .github/workflows/deploy.yml — build, smoke tests, publish to GitHub Pages (main only)
 - .github/workflows/deploy-functions.yml — deploy one Edge Function on demand (Run workflow)

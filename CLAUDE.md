@@ -306,7 +306,10 @@ Read the header comment of any file before modifying it; update the header if be
   criterion, STAR parts missing, delivery and camera problems; "Get the AI review" for a practice interview, signed in);
   STAR breakdown per answer (AI); "Your progress" on the set-up page (2+ interviews: score trend, criterion averages,
   weak spots that come back, courses behind weak technical answers, from tech:<course>:<n> question ids); an instant
-  "Mm-hmm." while the AI prepares its reply; "Ask me about my CV" (see the CV rule above);
+  "Mm-hmm." while the AI prepares its reply; "Ask me about my CV" (see the CV rule above); an answer timer ("time to wrap
+  up" at 2 min spoken / 250 words typed, "finish now" at 3 min); "⏱️ 60-second pitch" (b-intro alone, countdown, rec.mode
+  "pitch", "Your pitch" in the report, left out of the progress); "Long pauses mid-answer" (mockdelivery.js check
+  "pauses": silences of 1.5 s+ inside spoken answers, from the audio, since Whisper drops some "euh");
   Interview type ("focus": HR screening / technical / hiring manager) and interviewer style (friendly / challenging);
   "Do you have any questions for us?" at the end (up to 3; AI answers in role, report rates them); "↻ Try this question
   again" on each report card (one-question room, item.retries, AI score compared with the first answer); "🎙️ Practise"

@@ -1427,6 +1427,32 @@ test("mock interview: progress across interviews and recurring weak spots", asyn
   await expect(panel.getByRole("link", { name: "SQL" })).toHaveAttribute("href", "#/course/sql");
 });
 
+// "⏱️ 60-second pitch": "Tell me about yourself" alone with a countdown; a typed answer longer than a minute spoken gets
+// the hint; the report shows "Your pitch" (time used) and the history says "60-second pitch".
+test("mock interview: the 60-second pitch drill", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("hk.path", "da");
+    localStorage.setItem("hk.mock.prefs", JSON.stringify({ voiceOn: false, answer: "type" }));
+  });
+  await open(page, "#/mock");
+  await page.locator("#mockPitchStart").click();
+  await expect(page.locator(".mock-room .chip")).toHaveText("60-second pitch");
+  await expect(page.locator("#mockAnswer")).toBeVisible();
+  await expect(page.locator(".mock-room .tabular-nums")).toHaveText(/^[01]:[0-5]\d$/); // the countdown
+  const long = Array.from({ length: 160 }, (_, i) => `word${i}`).join(" ");
+  await page.locator("#mockAnswer").fill(`I am a data analyst. ${long}`);
+  await expect(page.getByText("words: more than a minute spoken")).toBeVisible();
+  await page.locator("#mockAnswer").fill("I am a junior data analyst: I built 12 dashboards in Power BI at Acme and cut the reporting time by 40%. Next, I want to grow in a product team like yours.");
+  await page.getByRole("button", { name: "Send my answer" }).click();
+  await expect(page.locator("#mockPitch")).toContainText("Your pitch", { timeout: 10_000 });
+  await expect(page.locator("#mockPitch")).toContainText("Too short");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.mock"))[0]);
+  expect(saved.mode).toBe("pitch");
+  expect(saved.items).toHaveLength(1);
+  await page.getByRole("button", { name: "New interview" }).click();
+  await expect(page.locator("#mockBody li", { hasText: "60-second pitch" })).toHaveCount(1);
+});
+
 // "🎙️ Practise" on an interview in the tracker and in "Your interviews" (#/interview): the mock interview opens on that
 // job (offerpick.js practiseFor / takePractice); "Not for this job" drops it.
 test("tracker: an interview opens the mock interview on that job", async ({ page }) => {

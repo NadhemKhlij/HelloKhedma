@@ -40,6 +40,10 @@
 //   courses behind weak technical answers. While the AI prepares its reply, the interviewer says "Mm-hmm." after 0.7 s.
 // - "Ask me about my CV" (signed in, AI): the active CV's text goes with the start step only, for that interview only
 //   (never remembered): the third opt-in case where CV text leaves the browser (CLAUDE.md, privacy policy).
+// - Answer timer: a spoken answer turns the clock to the warning colour at 2 minutes ("time to wrap up"), then "finish
+//   now" at 3; a typed one gets the same hint at 250 words. "⏱️ 60-second pitch" (set-up page): "Tell me about
+//   yourself" alone with a 60 s countdown (a spoken answer stops 3 s after), no follow-ups, then the report with "Your
+//   pitch" (time used); rec.mode "pitch", left out of "Your progress"; its retries keep the countdown.
 // - History: the last HISTORY interviews in this browser ("hk.mock"; answers included, never synced), settings in
 //   "hk.mock.prefs". countFeature("mock") once a day. Smoke tests: practice mode with typed answers to the report (with
 //   the learner's questions and a retry), the microphone check, the voice choice, the tracker's "Practise".
@@ -58,6 +62,7 @@ import { startRecording, saveRecording, loadRecording, deleteRecording } from ".
 
 const PREFS_KEY = "hk.mock.prefs", HISTORY_KEY = "hk.mock", NOTICE_KEY = "hk.mockOk", HISTORY = 10;
 const AI_LIMIT = 3, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_CV = 8000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
+const WRAP_UP = 120, FINISH = 180, PITCH = 60, TYPED_WORDS = 250; // answer timer (s) and the typed equivalent (words)
 const L = lang === "fr" ? "fr" : "en";
 const INTERVIEWERS = { Sarah: "sarah", Mehdi: "mehdi" }; // portrait files in icons/interviewers/
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
@@ -385,6 +390,9 @@ function renderSetup(root, p) {
       h("button", { type: "submit", class: "btn", id: "mockStart" }, t("Start the interview")),
       !signedIn ? h("button", { type: "button", class: "btn-ghost", onClick: () => $("#authOpen")?.click() }, t("Sign in")) : null,
       h("span", { class: "mute text-xs" }, t("Find a quiet place. You can end the interview at any time."))),
+    h("div", { class: "rounded-lg p-3 grid gap-2 text-sm", style: "background:var(--soft)", id: "mockPitchBox" },
+      h("p", {}, h("b", {}, t("⏱️ 60-second pitch")), " · ", t("Practise “Tell me about yourself” in one minute, with the settings above: who you are, what you have done, what you want next.")),
+      h("button", { type: "button", class: "btn-ghost justify-self-start", id: "mockPitchStart", onClick: () => start(true) }, t("Start the pitch drill"))),
     msg);
   if (!signedIn) form.querySelector('input[name="ai"][value="false"]').checked = true;
   if (target) { // the job from the tracker: its offer in the offer box, the AI interviewer when signed in
@@ -402,7 +410,7 @@ function renderSetup(root, p) {
       record: !!f.get("record"), useCv: signedIn && f.get("ai") !== "false" && !!f.get("useCv") };
   }
 
-  function start() {
+  function start(pitch = false) {
     const opts = read();
     const { useCv, ...keep } = opts; // the CV box is never remembered: ticked for one interview at a time
     savePrefs({ ...keep, ai: opts.ai || pr.ai });
@@ -411,33 +419,38 @@ function renderSetup(root, p) {
       msg.replaceChildren(h("div", { class: "rounded-lg p-3 text-sm grid gap-2", style: "background:var(--bg);border:1px solid var(--accent)" },
         h("p", {}, t("Your answers as text, the questions and the job offer you added will be sent to Claude, Anthropic's AI, to ask follow-up questions and write your report. HelloKhedma does not store them. Your voice and your camera never leave your device: speech is turned into text in your browser. Do not give personal data you would not tell a recruiter. Up to {n} AI interviews a day.", { n: AI_LIMIT })),
         h("div", { class: "flex flex-wrap gap-2" },
-          h("button", { type: "button", class: "btn", onClick: () => { ls.set(NOTICE_KEY, "1"); msg.replaceChildren(); launch(opts, offer); } }, t("I understand, start")),
+          h("button", { type: "button", class: "btn", onClick: () => { ls.set(NOTICE_KEY, "1"); msg.replaceChildren(); launch(opts, offer, pitch); } }, t("I understand, start")),
           h("button", { type: "button", class: "btn-ghost", onClick: () => msg.replaceChildren() }, t("Cancel")))));
       return;
     }
-    launch(opts, offer);
+    launch(opts, offer, pitch);
   }
 
   // Runs inside the click: the microphone, the audio context and the first spoken word need a tap on iPhone.
-  function launch(opts, offer) {
-    const questions = chooseQuestions(content, opts.length, opts.focus);
+  function launch(opts, offer, pitch = false) {
+    const intro = content.common.behavioral.find((x) => x.id === "b-intro");
+    const questions = !pitch ? chooseQuestions(content, opts.length, opts.focus)
+      : intro ? [{ id: intro.id, text: intro.q, model: intro.model || "", tips: intro.tips || [], why: intro.why || "", kind: "behavioral", course: null }] : [];
     if (!questions.length) { msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("No questions for this path yet."))); return; }
     const got = acquire(opts);
     $("#mockStart").disabled = true;
+    $("#mockPitchStart").disabled = true;
     msg.replaceChildren(h("p", { class: "mute text-sm" }, t("Connecting…")));
     const job = target ? targetName(target) : "";
     Promise.all([got.media, got.mic]).then(([stream, m]) => {
       target = null;
-      openRoom(p, opts, questions, offer, stream, m, { target: job, cv: opts.useCv ? String(cv?.text || "").slice(0, MAX_CV) : "" });
+      openRoom(p, opts, questions, offer, stream, m, { target: job, pitch, cv: !pitch && opts.useCv ? String(cv?.text || "").slice(0, MAX_CV) : "" });
     }).catch((err) => {
       $("#mockStart").disabled = false;
+      $("#mockPitchStart").disabled = false;
       release(got);
       msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, mediaError(err)));
     });
   }
 
   const past = history();
-  root.replaceChildren(form, past.length >= 2 ? progressPanel(past) : "", past.length ? historyPanel(root, p, past) : "");
+  const full = past.filter((r) => r.mode !== "pitch"); // pitch drills are not interviews: left out of the progress
+  root.replaceChildren(form, full.length >= 2 ? progressPanel(full) : "", past.length ? historyPanel(root, p, past) : "");
 }
 
 // "Your progress" (2 interviews or more, this browser): the overall score of each AI-reviewed interview (bars, oldest
@@ -471,7 +484,7 @@ function progressPanel(past) {
   const lastFive = past.slice(0, 5);
   const counts = {};
   for (const r of lastFive) for (const c of deliveryOf(r).checks) if (c.level !== "ok") counts[c.id] = (counts[c.id] || 0) + 1;
-  const TIPS = { pace: t("Your pace was off"), fillers: t("Many filler words"), hedges: t("Hedging (“I think”, “maybe”)"),
+  const TIPS = { pace: t("Your pace was off"), pauses: t("Long pauses mid-answer"), fillers: t("Many filler words"), hedges: t("Hedging (“I think”, “maybe”)"),
     ownership: t("“We” more than “I”"), numbers: t("Too few numbers or results"), length: t("Answers too short or too long") };
   for (const [id, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
     if (n >= 2 && n * 2 >= lastFive.length) recurring.push(t("{what}: in {n} of your last {m} interviews", { what: TIPS[id] || id, n, m: lastFive.length }));
@@ -508,7 +521,7 @@ function historyPanel(root, p, past) {
       h("span", {}, new Date(r.at).toLocaleDateString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })),
       h("span", { class: "chip" }, r.pathName),
       r.target ? h("span", { class: "mute" }, `🎯 ${r.target}`) : null,
-      h("span", { class: "mute" }, r.ai ? t("AI interviewer") : t("Practice")),
+      h("span", { class: "mute" }, r.mode === "pitch" ? t("60-second pitch") : r.ai ? t("AI interviewer") : t("Practice")),
       r.report ? h("b", {}, t("{n}/100", { n: overallScore(r.report) })) : null,
       h("button", { type: "button", class: "btn-ghost !py-1 ml-auto", onClick: () => renderReport(root, r) }, t("Open the report"))))),
     h("p", { class: "mute text-xs flex flex-wrap items-center gap-2" }, t("Kept in this browser only (last {n} interviews).", { n: HISTORY }),
@@ -542,6 +555,7 @@ function openRoom(p, opts, questions, offer, stream, mic, extra = {}) {
   const progress = h("span", { class: "chip" });
   const timer = h("span", { class: "mute text-sm tabular-nums", "aria-hidden": "true" });
   const controls = h("div", { class: "flex flex-wrap items-center gap-2" });
+  const timeHint = h("p", { class: "text-sm", style: "color:var(--warn)", "aria-live": "polite" });
   const endBtn = h("button", { type: "button", class: "btn-ghost", onClick: () => endInterview() }, t("End the interview"));
   const muteBtn = h("button", { type: "button", class: "btn-ghost", "aria-pressed": String(!opts.voiceOn), onClick: () => {
     opts.voiceOn = !opts.voiceOn; muteBtn.setAttribute("aria-pressed", String(!opts.voiceOn));
@@ -553,10 +567,10 @@ function openRoom(p, opts, questions, offer, stream, mic, extra = {}) {
     h("div", { class: "mock-stage" }, them, meTile),
     extra.note ? h("details", { class: "text-sm rounded-lg p-3", style: "background:var(--soft)", open: true },
       h("summary", { class: "cursor-pointer font-medium" }, t("What to improve this time")), h("p", { class: "mt-2 whitespace-pre-wrap" }, extra.note)) : null,
-    status, caption, answerArea, controls));
+    status, caption, answerArea, controls, timeHint));
   $("#h-mock").scrollIntoView({ block: "start" });
 
-  S = { p, opts, questions, offer, stream, mic, them, meTile, status, caption, answerArea, controls, progress, timer,
+  S = { p, opts, questions, offer, stream, mic, them, meTile, status, caption, answerArea, controls, progress, timer, timeHint, pitch: !!extra.pitch,
     items: [], ended: false, pending: null, listener: null, tick: null, ai: opts.ai, voice: opts.answer === "voice",
     id: Date.now(), notes: [], target: extra.target || "", retry: extra.retry || null, qa: null, cv: extra.cv || "",
     answering: false, face: null, recorder: null };
@@ -639,12 +653,31 @@ async function withBackchannel(run, call) {
   try { return await call; } finally { clearTimeout(timer); if (aside) await aside; }
 }
 
-function startTimer() {
+// The answer's clock. limit (pitch): a countdown, "10 seconds left", "Time's up". Otherwise the time spent; a spoken answer
+// gets "time to wrap up" at WRAP_UP and "finish now" at FINISH (typed answers: a word count hint in typeAnswer).
+const clock = (x) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`;
+function startTimer(limit = 0) {
   clearInterval(S.tick);
-  const t0 = Date.now();
-  const show = () => { if (!S) return; const s = Math.floor((Date.now() - t0) / 1000); S.timer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  const run = S, t0 = Date.now();
+  const show = () => {
+    if (S !== run) return;
+    const s = Math.floor((Date.now() - t0) / 1000);
+    if (limit) {
+      const left = limit - s;
+      run.timer.textContent = clock(Math.max(0, left));
+      run.timer.style.color = left <= 10 ? "var(--warn)" : "";
+      run.timeHint.textContent = !run.answering ? "" : left <= 0 ? t("Time's up: finish your sentence.")
+        : left <= 10 ? t("10 seconds left: end on what you want next.") : "";
+      return;
+    }
+    run.timer.textContent = clock(s);
+    const spoken = run.answering && !!run.listener;
+    run.timer.style.color = spoken && s >= WRAP_UP ? "var(--warn)" : "";
+    if (spoken || !run.answering) run.timeHint.textContent = !spoken ? "" : s >= FINISH ? t("3 minutes: finish now, long answers lose the recruiter.")
+      : s >= WRAP_UP ? t("2 minutes: time to wrap up with the result.") : "";
+  };
   show();
-  S.tick = setInterval(show, 500);
+  run.tick = setInterval(show, 500);
 }
 
 // One answer: by voice (with "Type instead") or typed. Resolves to { text, seconds, pauses, voice } or null (ended).
@@ -677,7 +710,8 @@ function getAnswer(byVoice, extra = {}) {
     const done = (v) => { run.answering = false; resolve(v); }; // body language is measured while answering only
     run.answering = true;
     S.pending = done;
-    startTimer();
+    run.timeHint.textContent = "";
+    startTimer(extra.limit || 0);
     if (byVoice && S.mic) listenAnswer(run, done, extra);
     else typeAnswer(run, done, extra);
   });
@@ -694,6 +728,13 @@ function typeAnswer(run, resolve, extra = {}) {
     resolve({ text, seconds: (Date.now() - t0) / 1000, pauses: 0, voice: false });
   };
   box.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
+  // The typed equivalent of the answer timer: about 140 words a minute spoken.
+  const most = extra.limit ? Math.round((extra.limit / 60) * 140) : TYPED_WORDS;
+  box.addEventListener("input", () => {
+    const n = (box.value.match(/[\p{L}\p{N}'’-]+/gu) || []).length;
+    if (!extra.limit) run.timeHint.textContent = n > most ? t("About {n} words: time to wrap up with the result.", { n }) : "";
+    else if (n > most) run.timeHint.textContent = t("About {n} words: more than a minute spoken.", { n });
+  });
   run.answerArea.replaceChildren(box);
   run.controls.replaceChildren(
     h("button", { type: "button", class: "btn", onClick: send }, t("Send my answer")),
@@ -731,6 +772,8 @@ function listenAnswer(run, resolve, extra = {}) {
     onStop: () => { clearTimeout(silentCheck); if (S === run && !finished) setState("thinking", t("Transcribing your answer…")); },
   });
   run.listener = listener;
+  // The pitch's minute: the answer stops 3 s after it, so the last sentence can end.
+  const limitStop = extra.limit ? setTimeout(() => { if (!finished && run.listener === listener) listener.stop(); }, (extra.limit + 3) * 1000) : null;
   const doneBtn = h("button", { type: "button", class: "btn", onClick: () => listener.stop() }, t("Done answering"));
   run.controls.replaceChildren(doneBtn,
     h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); live.textContent = ""; listenAnswer(run, resolve, extra); } }, t("Start the answer again")),
@@ -739,6 +782,7 @@ function listenAnswer(run, resolve, extra = {}) {
       resolve({ text: "", seconds: 0, pauses: 0, voice: true, skipped: true }); } }, extra.skipLabel) : null);
   listener.done.then((r) => {
     clearTimeout(silentCheck);
+    clearTimeout(limitStop);
     level.style.setProperty("--level", "0");
     if (finished || S !== run || run.ended) return;
     run.listener = null;
@@ -766,6 +810,7 @@ function listenAnswer(run, resolve, extra = {}) {
 async function conduct() {
   const run = S, { opts, p } = S;
   if (run.retry) return conductRetry(run);
+  if (run.pitch) return conductPitch(run);
   const n = S.questions.length;
   const level = { junior: t("junior"), mid: t("mid-level"), senior: t("senior") }[opts.level];
   if (S.ai) {
@@ -886,15 +931,36 @@ async function candidateQuestions(run, ack) {
   return asked;
 }
 
+// "⏱️ 60-second pitch": "Tell me about yourself" alone, a 60 s countdown, no follow-ups, then the report.
+async function conductPitch(run) {
+  const q = run.questions[0];
+  run.progress.textContent = t("60-second pitch");
+  await speak(t("Let's practise your pitch: tell me about yourself in one minute. Who you are today, what you have done, and what you want next. Your minute starts when I stop talking."));
+  if (S === run && run.voice && !engineReady()) await prepareSpeech(run);
+  if (S !== run || run.ended) return;
+  const item = { id: q.id, kind: q.kind, course: null, question: q.text, model: q.model, tips: q.tips, why: q.why, changed: false,
+    exchange: [{ who: "interviewer", text: q.text }], answers: [] };
+  run.items.push(item);
+  run.recorder?.mark(t("Your pitch"));
+  await speak(t("Go ahead: tell me about yourself."));
+  const ans = await getAnswer(run.voice, { limit: PITCH });
+  if (!ans || S !== run || run.ended) return;
+  item.exchange.push({ who: "candidate", text: ans.skipped ? "" : ans.text });
+  item.answers.push(ans);
+  await speak(run.opts.style === "challenging" ? t("Okay. Let's see how that went.") : t("Thank you. Let's see how that went."));
+  finish(run);
+}
+
 // "↻ Try this question again": one question, no follow-ups, then back to the report with the new answer.
 async function conductRetry(run) {
   const q = run.questions[0];
-  run.progress.textContent = t("Second try");
+  const pitch = run.retry.rec.mode === "pitch";
+  run.progress.textContent = pitch ? t("60-second pitch") : t("Second try");
   await speak(t("Let's try this question again."));
   if (S === run && run.voice && !engineReady()) await prepareSpeech(run);
   if (S !== run || run.ended) return;
   await speak(q.text);
-  const ans = await getAnswer(run.voice);
+  const ans = await getAnswer(run.voice, pitch ? { limit: PITCH } : {});
   if (!ans || S !== run || run.ended) return;
   await speak(run.opts.style === "challenging" ? t("Okay. Let's see how that went.") : t("Thank you. Let's see how that went."));
   finishRetry(run, ans);
@@ -922,7 +988,7 @@ function finish(run, quiet = false) {
   const items = run.items.filter((it) => it.answers.some((a) => a.text));
   const all = items.flatMap((it) => it.answers.filter((a) => a.text));
   const rec = { id: run.id, at: new Date().toISOString(), pathId: run.p.id, pathName: run.p.name, who: run.opts.who, level: run.opts.level,
-    focus: run.opts.focus, style: run.opts.style, target: run.target || "", qa: run.qa?.length > 1 ? run.qa : null,
+    focus: run.opts.focus, style: run.opts.style, target: run.target || "", qa: run.qa?.length > 1 ? run.qa : null, mode: run.pitch ? "pitch" : "",
     ai: run.ai, voice: all.some((a) => a.voice), offer: !!run.offer, offerText: run.ai ? String(run.offer || "") : "", notes: run.notes,
     body: body?.frames ? body : null,
     items: items.map(({ answers, ...it }) => ({ ...it, answers: answers.map(({ text, seconds, pauses, voice }) => ({ text, seconds, pauses, voice })) })),
@@ -984,7 +1050,7 @@ function deliveryOf(rec) {
 }
 // For the AI report: the delivery measures in a line of English (the report is written in the interface language).
 function deliveryLine(d) {
-  return [d.voice ? `Answered by voice; pace ${d.wpm} words a minute (comfortable: ${PACE.low}-${PACE.high}).` : "Answered in writing.",
+  return [d.voice ? `Answered by voice; pace ${d.wpm} words a minute (comfortable: ${PACE.low}-${PACE.high}); ${d.pauses} long pauses (1.5 s or more) inside answers.` : "Answered in writing.",
     `Filler words: ${d.fillers.per100} per 100 words${d.voice ? " (speech-to-text drops some, so a minimum)" : ""}.`,
     `Hedging phrases: ${d.hedges.n}. "I" ${d.i} times, "we" ${d.we} times.`,
     `${d.withNumbers} of ${d.answered} answers include a number or result.`,
@@ -995,6 +1061,9 @@ function checkText(c, d) {
   switch (c.id) {
     case "pace": return [t("Pace: {n} words a minute", { n: c.value }), c.level === "ok" ? t("Comfortable to follow.")
       : c.value < PACE.low ? t("A little slow: shorter sentences and fewer pauses keep the recruiter with you.") : t("Fast: slow down and pause after key points.")];
+    case "pauses": return [t("Long pauses mid-answer: {n} ({m} a minute)", { n: c.value[0], m: c.value[1] }), c.level === "ok"
+      ? t("A steady flow: pausing to think is fine when it does not cut your sentences.")
+      : t("Long silences inside an answer sound like hesitation: take your pause before you start, then speak in full sentences.")];
     case "fillers": return [t("Filler words: {n} per 100 words", { n: c.value }), (c.level === "ok" ? t("Good control.") : t("Replace them with a short silence: it sounds more confident."))
       + (d.fillers.top.length ? " " + t("Most used: {list}.", { list: d.fillers.top.map(([w, n]) => `“${w}” ×${n}`).join(", ") }) : "")
       + (d.voice ? " " + t("Speech-to-text drops some hesitations, so this is a minimum.") : "")];
@@ -1059,6 +1128,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
     const rep = rec.report;
     body.replaceChildren(...[
       reviewPanel(),
+      pitchPanel(),
       h("div", { class: "panel grid gap-2" },
         h("h2", { class: "!mb-1" }, t("How you came across")),
         h("ul", { class: "grid gap-2" }, d.checks.map((c) => {
@@ -1070,6 +1140,21 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
       bodyPanel(),
       ...rec.items.map((it, i) => questionCard(rec, it, i)),
       rec.qa ? qaPanel() : null].filter(Boolean));
+  }
+
+  // "Your pitch" (60-second pitch): the time used, spoken or estimated from the words typed (about 130 a minute).
+  function pitchPanel() {
+    if (rec.mode !== "pitch") return null;
+    const a = rec.items[0]?.answers.find((x) => x.text);
+    if (!a) return null;
+    const words = (a.text.match(/[\p{L}\p{N}'’-]+/gu) || []).length;
+    const secs = a.voice && a.seconds ? Math.round(a.seconds) : Math.round((words / 130) * 60);
+    const verdict = secs < 40 ? t("Too short: use the whole minute to show who you are and what you want.")
+      : secs <= 70 ? t("Right on time.") : t("Over the minute: cut the oldest details and end on what you want next.");
+    return h("div", { class: "panel grid gap-2", id: "mockPitch" },
+      h("h2", { class: "!mb-1" }, t("Your pitch")),
+      h("p", { class: "text-sm" }, h("b", {}, a.voice ? t("{s} s spoken", { s: secs }) : t("{n} words, about {s} s spoken", { n: words, s: secs })), " · ", verdict),
+      h("p", { class: "mute text-sm" }, t("A strong pitch: who you are today (role, skills), one or two results from your past, and why this job is your next step.")));
   }
 
   // "How you looked on camera" (camera on, enough frames): the body language checks, measured on the device.
@@ -1316,7 +1401,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
       h("h2", { class: "!mb-0 serif text-2xl", id: "mockReportTitle", tabindex: "-1" }, t("Your interview report")),
       h("span", { class: "mute text-sm" }, `${new Date(rec.at).toLocaleDateString(LOCALE, { day: "numeric", month: "long" })} · ${rec.pathName}`)),
     h("div", { class: "flex flex-wrap gap-2 text-xs" },
-      rec.focus ? h("span", { class: "chip" }, typeLabel(rec.focus)) : null,
+      rec.mode === "pitch" ? h("span", { class: "chip" }, t("60-second pitch")) : rec.focus ? h("span", { class: "chip" }, typeLabel(rec.focus)) : null,
       rec.style ? h("span", { class: "chip" }, styleLabel(rec.style)) : null,
       rec.target ? h("span", { class: "chip" }, `🎯 ${rec.target}`) : null),
 

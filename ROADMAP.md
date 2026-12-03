@@ -306,10 +306,22 @@ Improvements (owner's picks 2026-12-03, from the list "what can we enhance in th
 | 7 | "↻ Try this question again" from the report, before / after scores | Built 2026-12-03 |
 | 8 | STAR breakdown of each answer (missing part highlighted) | Built 2026-12-03 |
 | 9 | Progress across interviews, recurring weak points, links from weak technical answers to their course | Built 2026-12-03 |
-| 10 | Honest filler counts (Whisper prompt that keeps "um / euh"; to test) | Next |
-| 11 | Answer timer ("wrap up" at 2 minutes) and a 60-second "Tell me about yourself" pitch drill | Next |
+| 10 | Honest filler counts. Tested 2026-12-03 with synthetic speech (Piper): Whisper base already keeps clear "um / uh / euh"; the prompt trick changed nothing in English and lost one "euh" in French, so not shipped. Instead: "Long pauses mid-answer" measured from the audio | Built 2026-12-03 |
+| 11 | Answer timer ("wrap up" at 2 minutes) and a 60-second "Tell me about yourself" pitch drill | Built 2026-12-03 |
 | 12 | Step 2: body language from the camera on the device (MediaPipe), replay of a local recording by question | Built 2026-12-03 |
 | + | "Your review" on every report (what went well, points to work on, weak spots) and the AI review of a practice interview (owner: "a review that tells what was good, the points to work on and the weak spots") | Built 2026-12-03 |
+Still to do (proposed 2026-12-03, in the order recommended):
+| # | Improvement | Effort |
+|---|---|---|
+| 13 | Debrief a real interview: from a tracker card after the interview date, note the questions asked; AI comments; "Practise these questions" opens a mock interview with exactly them | Medium |
+| 14 | Technical round with a live exercise: in a technical interview, one question becomes a short SQL / Python / Excel task in the course runners (already in the site), scored with the answer | Medium |
+| 3 | Salary expectations question judged against the market range (pulse.js / Adzuna statistics, offer coach) | Small |
+| 15 | Weak answers come back in "Review today" (spaced repetition with the feedback and the stronger answer) | Small |
+| 16 | Interview language independent of the interface (an English interview with a French interface, for international jobs) | Small |
+| 17 | Panel interview: Sarah (HR) and Mehdi (team lead) take turns | Medium |
+| 18 | Voice delivery from the audio: monotone (pitch variation), volume too low | Medium |
+| 19 | Prompt caching on the AI turns (the system prompt and transcript repeat every turn): lower cost per interview | Small |
+| 20 | HelloKhedma's own interviewer voice (plan below) | Large, owner's choice |
 Interviewer voice: the browser's natural voice when it has one (owner's choice 2026-12-03, after "the voice is very robotic"
 with the old installed Windows voices), installed voices when the option is off or the online voice fails.
 Later, HelloKhedma's own voice (owner question 2026-12-03), suggested path:

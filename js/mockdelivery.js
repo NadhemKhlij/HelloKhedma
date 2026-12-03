@@ -3,7 +3,9 @@
 //   delivery(answers, lang) -> { voice, words, wpm, fillers: { n, per100, top: [[word, n]] }, hedges: { n, top }, i, we,
 //                                withNumbers, answered, avgSeconds, avgWords, pauses, short, long, checks: [{ id, level, value }] }
 //   answers: [{ text, seconds?, pauses?, voice? }]  (seconds: first to last word, voice answers only)
-//   checks: one line per measure for the report, level "ok" | "warn"; ids: pace, fillers, hedges, ownership, numbers, length
+//   checks: one line per measure for the report, level "ok" | "warn"; ids: pace, pauses (voice: long silences of 1.5 s or
+//   more inside answers, measured from the audio, so hesitations count even when speech-to-text drops "euh"), fillers,
+//   hedges, ownership, numbers, length
 // Fillers are a minimum for voice answers: speech-to-text tends to drop "euh" / "um" (the report says so).
 const FILLERS = {
   en: ["um", "uh", "er", "erm", "hmm", "you know", "i mean", "basically", "actually", "literally", "kind of", "sort of", ", like,"],
@@ -30,6 +32,8 @@ function tally(texts, list) {
   return { n: counts.reduce((a, [, n]) => a + n, 0), top: counts.sort((a, b) => b[1] - a[1]).slice(0, 3) };
 }
 
+const pausesOf = (list) => list.reduce((n, a) => n + (a.pauses || 0), 0);
+
 export function delivery(answers, lang = "en") {
   const L = lang === "fr" ? "fr" : "en";
   const given = answers.filter((a) => String(a.text || "").trim());
@@ -52,6 +56,10 @@ export function delivery(answers, lang = "en") {
 
   const checks = [];
   if (voice) checks.push({ id: "pace", level: wpm >= PACE.low && wpm <= PACE.high ? "ok" : "warn", value: wpm });
+  if (voice) {
+    const perMin = Math.round((pausesOf(voiced) / (voiceSeconds / 60)) * 10) / 10;
+    checks.push({ id: "pauses", level: perMin <= 2 ? "ok" : "warn", value: [pausesOf(voiced), perMin] });
+  }
   checks.push({ id: "fillers", level: per100 <= 3 ? "ok" : "warn", value: per100 });
   checks.push({ id: "hedges", level: hedges.n <= Math.max(2, given.length) ? "ok" : "warn", value: hedges.n });
   checks.push({ id: "ownership", level: we > i ? "warn" : "ok", value: [i, we] });

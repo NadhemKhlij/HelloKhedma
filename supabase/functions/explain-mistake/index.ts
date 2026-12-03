@@ -176,7 +176,7 @@ const MOCK_LIMIT = Number(Deno.env.get("MOCK_DAILY_LIMIT")) || 3;
 const MOCK_CALLS = Number(Deno.env.get("MOCK_DAILY_CALLS")) || 60;
 const MOCK_MAX = { role: 120, offer: 6000, cv: 8000, question: 600, text: 4500, delivery: 1500, questions: 8, exchange: 9 };
 const MOCK_LANGUAGE: Record<string, string> = { en: "English", fr: "French" };
-const INTERVIEWERS = new Set(["Sarah", "Mehdi"]);
+const INTERVIEWERS = new Set(["Sarah", "Nadhem", "Mehdi"]); // Nadhem replaced Mehdi in the app (2026-12-03); Mehdi kept for older pages
 const LEVELS: Record<string, string> = { junior: "junior (0-2 years)", mid: "mid-level (2-5 years)", senior: "senior (5+ years)" };
 const TYPES: Record<string, string> = {
   hr: "a first HR screening interview with a recruiter: motivation, fit with the company and the team, soft skills, career plans and practical points; technical depth is not the point",

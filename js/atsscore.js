@@ -13,6 +13,7 @@
 import { h } from "./lib.js";
 import { t } from "./i18n.js";
 import { extractSkills, matchSkills } from "./ats.js";
+import { findPhone } from "./cvparse.js";
 import { progressRing } from "./icons.js";
 import { fitColor } from "./state.js";
 
@@ -53,7 +54,8 @@ export const startsWithAction = (line) => {
   return ACTION.has(w) || (/^[a-z]{3,}ed$/.test(w) && !NOT_VERBS.has(w));
 };
 
-const BULLET = /^\s*([-•*▪●–◦]|\d+[.)])\s+/;
+// CV maker review 2026-12-03: the bullet symbols of Word and design templates (■ ➢ ► ✓ ○ · »…) count as bullets too.
+const BULLET = /^\s*([-•*▪●–—◦‣·■□▸►➢➤✓✔○»]|\d+[.)])\s+/;
 
 export function atsReport(text, { required = [], jobTitles = [], source = "offer" } = {}) {
   const fromPath = source === "path";
@@ -88,7 +90,8 @@ export function atsReport(text, { required = [], jobTitles = [], source = "offer
     t("Use plain headings an ATS knows: Summary, Experience, Education, Skills (or Profil, Expérience, Formation, Compétences)."), (15 * missing.length) / SECTIONS.length);
 
   // 4. Contact (10): email 4, phone 3, LinkedIn 3.
-  const email = /[\w.+-]+@[\w-]+\.[\w.-]+/.test(raw), phone = /(\+?\d[\d .()-]{7,}\d)/.test(raw), linkedin = /linkedin\.com\/in\//i.test(raw);
+  // CV maker review 2026-12-03: a date range ("2016 - 2019") no longer counts as a phone (findPhone, cvparse.js).
+  const email = /[\w.+-]+@[\w-]+\.[\w.-]+/.test(raw), phone = Boolean(findPhone(raw)), linkedin = /linkedin\.com\/in\//i.test(raw);
   part("contact", t("Contact details"), (email ? 4 : 0) + (phone ? 3 : 0) + (linkedin ? 3 : 0), 10);
   check(email && phone, email && phone ? t("Email and phone found") : t("Email or phone missing"), t("Write your email and phone as plain text at the top, not in an image or a header box."), (email ? 0 : 4) + (phone ? 0 : 3));
   check(linkedin, linkedin ? t("LinkedIn profile found") : t("No LinkedIn profile link"), t("Add your LinkedIn URL (linkedin.com/in/…); recruiters open it."), linkedin ? 0 : 3);

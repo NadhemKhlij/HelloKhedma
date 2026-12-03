@@ -3,7 +3,7 @@
 // parseCv(text) → { lang, name, headline, email, phone, location, links, summary, skills, experience: [{ role, company,
 //   location, start, end, context, bullets }], education: [{ degree, school, location, start, end, details }], projects:
 //   [{ name, link, bullets }], involvement: [{ org, role, start, end }], certifications, languages }
-// How: contact details by pattern (e-mail, phone, links); the name and headline from the first lines; sections by their
+// How: contact details by pattern (e-mail, phone: findPhone(), exported for atsscore.js, links); the name and headline from the first lines; sections by their
 // headings (English and French); in Experience / Education, an entry starts at a line with a date range ("2021 – 2024",
 // "03/2021 - Present", "janv. 2020 – aujourd’hui"), whose other text and the line before give the title and the company;
 // lines starting with a bullet (or long sentences) are the achievements. A best effort: the user checks every field.
@@ -28,9 +28,26 @@ const sectionOf = (line) => {
 };
 
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/;
-const PHONE = /(\+\d{1,3}[\s.-]?)?(\(?\d{1,4}\)?[\s.-]?){2,5}\d{2,4}/;
+// A phone number (CV maker review 2026-12-03: "2016 - 2019" and "03/2021 - 08/2026" were taken for phones): 8 to 15
+// digits in groups of 1 to 4 (spaces, dots, dashes, brackets; or one unbroken run), optionally after + or 00; not dates
+// (every group a year or a month), not an amount (a currency or "k" / "M" right after). Returns the number or "".
+const PHONE_RUN = /(?:\+|\b00)?\(?\d[\d\s.()\/-]{6,}\d/g;
+export function findPhone(text) {
+  for (const m of String(text || "").matchAll(PHONE_RUN)) {
+    const s = m[0].trim(), digits = s.replace(/\D/g, ""), groups = s.split(/[\s.()\/-]+/).filter(Boolean);
+    if (digits.length < 8 || digits.length > 15) continue;
+    if (groups.length > 1 && groups.some((g) => g.length > 4)) continue; // "27001 2022", "1121 words 2026"
+    if (groups.every((g) => /^(19|20)\d{2}$/.test(g) || /^(0?[1-9]|1[0-2]|[12]\d|3[01])$/.test(g))) continue; // dates
+    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 6);
+    if (/^\s*(€|\$|£|eur|usd|tnd|dt\b|k\b|m\b|million)/i.test(after) || /[€$£]\s*$/.test(text.slice(Math.max(0, m.index - 3), m.index))) continue;
+    // Without + / 00 / 0 / brackets, only the usual local groupings (Tunisia "22 123 456", US "555 123 4567").
+    if (!/^(\+|00|0|\()/.test(s) && !/^\d{2}[\s.]\d{3}[\s.]\d{3}$|^\d{3}[\s.-]\d{3}[\s.-]\d{4}$/.test(s)) continue;
+    return s;
+  }
+  return "";
+}
 const URL = /\b((https?:\/\/)?(www\.)?(linkedin\.com|github\.com|gitlab\.com|[\w-]+\.(dev|io|me|com|fr|net|org))\/[^\s,;|]*)/gi;
-const BULLET = /^\s*[-•*▪‣◦●–—>·]\s*/;
+const BULLET = /^\s*[-•*▪‣◦●–—>·■□▸►➢➤✓✔○»]\s*/;
 
 // Months, English and French (also abbreviated), to MM.
 const MONTHS = { jan: 1, janv: 1, january: 1, janvier: 1, feb: 2, fev: 2, fevr: 2, february: 2, fevrier: 2, mar: 3, march: 3, mars: 3,
@@ -157,10 +174,10 @@ export function parseCv(text) {
   URL.lastIndex = 0;
   cv.links = links.join("\n");
   for (const l of top) {
-    if (!cv.phone) { const p = l.replace(EMAIL, " ").match(PHONE); if (p && p[0].replace(/\D/g, "").length >= 8) cv.phone = p[0].trim(); }
+    if (!cv.phone) cv.phone = findPhone(l.replace(EMAIL, " "));
   }
   // Name: the first short line that is not contact; headline: the next short line that is not contact either.
-  const isContact = (l) => EMAIL.test(l) || /linkedin|github|https?:/i.test(l) || (PHONE.test(l) && l.replace(/\D/g, "").length >= 8 && l.split(/\s+/).length <= 6);
+  const isContact = (l) => EMAIL.test(l) || /linkedin|github|https?:/i.test(l) || (findPhone(l) && l.split(/\s+/).length <= 6);
   const plain = top.filter((l) => !isContact(l));
   const short = (l) => l.split(/\s+/).length <= 6 && !/[.!?]$/.test(l);
   // A short line with a comma or a well-known place near the top: the location (found before the headline).
@@ -172,7 +189,7 @@ export function parseCv(text) {
   if (rest[0] && rest[0].split(/\s+/).length <= 10 && !/[.!?]$/.test(rest[0])) cv.headline = rest.shift();
   if (loc) cv.location = loc;
   else {
-    const contactLine = top.find((l) => EMAIL.test(l) || PHONE.test(l));
+    const contactLine = top.find((l) => EMAIL.test(l) || findPhone(l));
     const piece = contactLine?.split(/\s*[|·•]\s*/).find((x) => x && !EMAIL.test(x) && !URL.test(x) && x.replace(/\D/g, "").length < 6 && x.split(/\s+/).length <= 4);
     URL.lastIndex = 0;
     if (piece) cv.location = piece.trim();

@@ -1797,6 +1797,25 @@ test("CV score: action verbs at the start of a line are recognised in English an
   expect(r.no).toEqual([]); // adjectives and descriptions are not
 });
 
+// CV maker review 2026-12-03 (D0): a phone number is found in its usual forms, never in a date range, a year list or an
+// amount; bullets drawn with the usual symbols of Word and design templates count as achievement lines.
+test("CV score: phone numbers and bullet symbols", async ({ page }) => {
+  await open(page, "#/cv");
+  const r = await page.evaluate(async () => {
+    const { findPhone } = await import("/js/cvparse.js");
+    const { atsReport } = await import("/js/atsscore.js");
+    const yes = ["+33 6 12 34 56 78", "06 12 34 56 78", "+216 22 123 456", "22 123 456", "(555) 123-4567", "+1 555 123 4567",
+      "0033 6 12 34 56 78", "Tél. : 06.12.34.56.78", "+33612345678", "0612345678"];
+    const no = ["2016 - 2019", "03/2021 - 08/2026", "2019 2020 2021", "12 000 €", "45 000 000 €", "1 200 users", "ISO 27001 2022",
+      "01.01.2020", "20 30 40 50 incidents"];
+    const cv = (b) => `Jane Doe\njane@example.com\nExperience\n${["Built 12 dashboards", "Cut the batch from 3 h to 1 h", "Led 4 releases"].map((x) => `${b} ${x}`).join("\n")}`;
+    const bullets = ["■", "➢", "►", "✓", "○", "·", "»", "—"].filter((b) => atsReport(cv(b)).checks.find((c) => /have a number/.test(c.text))?.text !== "3 of 3 achievement lines have a number");
+    return { missed: yes.filter((x) => !findPhone(x)), wrong: no.filter((x) => findPhone(x)), bullets,
+      dateRangeIsPhone: atsReport("Jane Doe\njane@example.com\n2016 - 2019 Analyst").checks.some((c) => c.text === "Email and phone found") };
+  });
+  expect(r).toEqual({ missed: [], wrong: [], bullets: [], dateRangeIsPhone: false });
+});
+
 // Training figures agree (audit 2026-11-23 P2): header weeks = study plan weeks, "Next up" hours = the step's hours,
 // week 1 is the current week; "Resume" shows a course of the active path, with lessons done, not another path's course.
 test("training: one source for hours and weeks, plan starts this week, resume stays on the path", async ({ page }) => {

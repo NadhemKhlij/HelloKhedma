@@ -21,8 +21,18 @@
 //   says when it hears the learner, when it transcribes, and when the microphone sends no sound.
 // - Camera (optional): its picture only (no sound: the tile is muted and gets the video tracks alone) in the "you"
 //   tile, never recorded. Microphone and camera stop when the page is left.
+// - Interview type (the "focus" setting: behavioral = HR screening, technical = technical interview, mixed = hiring
+//   manager) and interviewer style (friendly | challenging): they choose the questions, the intro and the acknowledgements,
+//   and go to the AI (type, style) for its follow-ups, answers and report (2026-12-03).
+// - "Do you have any questions for us?" after the last question: up to 3 questions from the learner; the AI answers in
+//   role (step "qa"), practice mode takes note; the report rates them (AI) or lists good questions (common.json "ask").
+// - "↻ Try this question again" on each question of the report: a one-question room (last feedback shown), the new
+//   answer kept under item.retries (newest 3) and scored by the AI (step "retry", compared with the first answer).
+// - "🎙️ Practise" on an interview in the tracker (offerpick.js practiseFor / takePractice): the set-up opens on that job,
+//   its offer text in the offer box; the record keeps the target ("title · company").
 // - History: the last HISTORY interviews in this browser ("hk.mock"; answers included, never synced), settings in
-//   "hk.mock.prefs". countFeature("mock") once a day. Smoke test: practice mode with typed answers to the report.
+//   "hk.mock.prefs". countFeature("mock") once a day. Smoke tests: practice mode with typed answers to the report (with
+//   the learner's questions and a retry), the microphone check, the voice choice, the tracker's "Practise".
 import { $, h, ls, toast, download } from "./lib.js";
 import { t, tn, lang, LOCALE, fetchContent } from "./i18n.js";
 import { sb } from "./supabase.js";
@@ -31,7 +41,7 @@ import { courseInterviewQuestions } from "./catalog.js";
 import { countFeature } from "./usage.js";
 import { delivery, PACE } from "./mockdelivery.js";
 import { voiceSupported, engineReady, loadEngine, openMic, onEngineProgress } from "./speech.js";
-import { recentOffers, offerAsText } from "./offerpick.js";
+import { recentOffers, offerAsText, takePractice } from "./offerpick.js";
 
 const PREFS_KEY = "hk.mock.prefs", HISTORY_KEY = "hk.mock", NOTICE_KEY = "hk.mockOk", HISTORY = 10;
 const AI_LIMIT = 3, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
@@ -49,8 +59,11 @@ const ERRORS = {
   busy: "The AI service is busy. Try again in a minute.",
 };
 const read = (k, d) => { try { return JSON.parse(ls.get(k) || "null") ?? d; } catch { return d; } };
-const DEFAULTS = { who: "Sarah", length: 5, focus: "mixed", level: "junior", answer: "voice", voiceOn: true, naturalVoice: true,
-  handsFree: true, camera: false, ai: true };
+const DEFAULTS = { who: "Sarah", length: 5, focus: "mixed", level: "junior", style: "friendly", answer: "voice", voiceOn: true,
+  naturalVoice: true, handsFree: true, camera: false, ai: true };
+const TYPE_OF = { behavioral: "hr", technical: "technical", mixed: "manager" }; // the AI's interview type for each "focus"
+// Said instead of a question at the end ("Do you have any questions for us?" → "No, that's all"): no AI call.
+const NO_QUESTION = /^\W*(no|non|nope|nothing|rien|aucune?|pas de questions?|no questions?|that'?s all|c'?est tout|i'?m good|ça ira|ca ira|non merci|no thanks?)\b/i;
 const prefs = () => ({ ...DEFAULTS, ...read(PREFS_KEY, {}) });
 const savePrefs = (p) => ls.set(PREFS_KEY, JSON.stringify(p));
 const history = () => read(HISTORY_KEY, []);
@@ -174,6 +187,41 @@ window.addEventListener("hashchange", () => {
 
 // The microphone check of the set-up page ({ media, mic, stream, m, mon }); "Start" hands its microphone to the room.
 let test = null, engineWatch = null;
+let target = null; // the job to practise for ("🎙️ Practise" in the tracker): { title, company, offer }
+const targetName = (x) => [x.title, x.company].filter(Boolean).join(" · ");
+
+// The microphone and camera of a room, asked inside the click (iPhone: the audio context and the first spoken word need
+// a tap). The microphone checked on the set-up page goes on into the room (the room stops it at the end).
+function acquire(opts) {
+  if (opts.voiceOn && synth) { synth.cancel(); synth.speak(new SpeechSynthesisUtterance(" ")); }
+  let media = null, mic = null, reused = null;
+  if (opts.answer === "voice" && test?.m && test.stream?.getAudioTracks().some((tr) => tr.readyState === "live")) {
+    const tt = test;
+    test = null;
+    tt.mon?.stop();
+    reused = tt.stream;
+    mic = Promise.resolve(tt.m);
+    media = opts.camera
+      ? navigator.mediaDevices.getUserMedia({ video: VIDEO }).then((v) => new MediaStream([...tt.stream.getAudioTracks(), ...v.getVideoTracks()]))
+      : Promise.resolve(tt.stream);
+    loadEngine().catch(() => {});
+  } else {
+    closeTest();
+    if (opts.answer === "voice" || opts.camera) {
+      media = navigator.mediaDevices.getUserMedia({ audio: opts.answer === "voice" ? AUDIO : false, video: opts.camera ? VIDEO : false });
+      if (opts.answer === "voice") { mic = openMic(media); loadEngine().catch(() => {}); }
+    }
+  }
+  return { media, mic, reused };
+}
+function release({ media, mic, reused }) {
+  mic?.then((m) => m.close()).catch(() => {});
+  media?.then((st) => st.getTracks().forEach((tr) => tr.stop())).catch(() => {});
+  reused?.getTracks().forEach((tr) => tr.stop());
+}
+const mediaError = (err) => (err?.name === "NotAllowedError"
+  ? t("The browser blocked the microphone or the camera. Allow it in the site settings, or choose typed answers without the camera.")
+  : t("The microphone or camera could not start: {msg}", { msg: err?.message || err }));
 function closeTest() {
   if (!test) return;
   const tt = test;
@@ -195,6 +243,8 @@ function renderSetup(root, p) {
     h("input", { type: "checkbox", name, checked: !!pr[name], class: "mt-1", ...extra }), h("span", {}, label));
   const group = (title, ...kids) => h("fieldset", { class: "grid gap-2" }, h("legend", { class: "font-semibold text-sm mb-1" }, title), h("div", { class: "flex flex-wrap gap-2" }, ...kids));
 
+  // "🎙️ Practise" from the tracker: the job to prepare for (read once; kept for this set-up page).
+  target = takePractice() || target;
   const offers = recentOffers(p.id).slice(0, 20);
   const offerBox = h("textarea", { class: "input w-full text-sm", rows: 4, maxlength: MAX_OFFER, id: "mockOffer",
     placeholder: t("Paste the job offer you are preparing for (optional): the AI interviewer adapts its questions to it.") });
@@ -284,6 +334,9 @@ function renderSetup(root, p) {
     h("div", { class: "grid gap-1" },
       h("h2", { class: "!mb-0" }, t("Set up your interview")),
       h("p", { class: "mute text-sm" }, t("{path} · questions recruiters ask for this role", { path: p.name }))),
+    target ? h("div", { class: "flex flex-wrap items-center gap-2 rounded-lg p-3 text-sm", style: "background:var(--soft)", id: "mockTarget" },
+      h("span", {}, "🎯 ", t("Practising for: {job}", { job: targetName(target) })),
+      h("button", { type: "button", class: "underline mute text-xs ml-auto", onClick: () => { target = null; renderSetup(root, p); } }, t("Not for this job"))) : null,
     h("fieldset", { class: "grid gap-2" }, h("legend", { class: "font-semibold text-sm mb-1" }, t("Your interviewer")),
       h("div", { class: "flex flex-wrap gap-3" }, Object.keys(INTERVIEWERS).map((who) => h("label", { class: "mock-person" },
         h("input", { type: "radio", name: "who", value: who, checked: pr.who === who }),
@@ -294,7 +347,9 @@ function renderSetup(root, p) {
       radio("ai", "false", t("📋 Practice without AI"))),
     aiNote,
     group(t("Length"), radio("length", 3, t("3 questions · about 10 min")), radio("length", 5, t("5 questions · about 20 min")), radio("length", 7, t("7 questions · about 30 min"))),
-    group(t("Questions"), radio("focus", "mixed", t("Mixed")), radio("focus", "behavioral", t("Behavioral")), radio("focus", "technical", t("Role & technical"))),
+    group(t("Interview type"), radio("focus", "behavioral", t("HR screening")), radio("focus", "technical", t("Technical interview")),
+      radio("focus", "mixed", t("Hiring manager"))),
+    group(t("Interviewer style"), radio("style", "friendly", t("😊 Friendly")), radio("style", "challenging", t("🧐 Challenging"))),
     group(t("Level"), radio("level", "junior", t("Junior")), radio("level", "mid", t("Mid-level")), radio("level", "senior", t("Senior"))),
     group(t("How you answer"),
       radio("answer", "voice", t("🎙️ Speak"), { disabled: !canVoice, onChange: () => showEngineNote(true) }),
@@ -314,11 +369,17 @@ function renderSetup(root, p) {
       h("span", { class: "mute text-xs" }, t("Find a quiet place. You can end the interview at any time."))),
     msg);
   if (!signedIn) form.querySelector('input[name="ai"][value="false"]').checked = true;
+  if (target) { // the job from the tracker: its offer in the offer box, the AI interviewer when signed in
+    offerBox.value = String(target.offer || "").slice(0, MAX_OFFER);
+    form.querySelector("details")?.setAttribute("open", "");
+    if (signedIn) form.querySelector('input[name="ai"][value="true"]').checked = true;
+  }
 
   function read() {
     const f = new FormData(form);
     return { who: f.get("who") || "Sarah", ai: signedIn && f.get("ai") !== "false", length: Number(f.get("length")) || 5,
-      focus: f.get("focus") || "mixed", level: f.get("level") || "junior", answer: canVoice && f.get("answer") === "voice" ? "voice" : "type",
+      focus: f.get("focus") || "mixed", level: f.get("level") || "junior", style: f.get("style") === "challenging" ? "challenging" : "friendly",
+      answer: canVoice && f.get("answer") === "voice" ? "voice" : "type",
       voiceOn: !!f.get("voiceOn"), naturalVoice: !!f.get("naturalVoice"), handsFree: !!f.get("handsFree"), camera: !!f.get("camera") };
   }
 
@@ -341,37 +402,17 @@ function renderSetup(root, p) {
   function launch(opts, offer) {
     const questions = chooseQuestions(content, opts.length, opts.focus);
     if (!questions.length) { msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("No questions for this path yet."))); return; }
-    if (opts.voiceOn && synth) { synth.cancel(); synth.speak(new SpeechSynthesisUtterance(" ")); }
-    let media = null, mic = null, reused = null;
-    if (opts.answer === "voice" && test?.m && test.stream?.getAudioTracks().some((tr) => tr.readyState === "live")) {
-      const tt = test; // the checked microphone goes on into the room (the room stops it at the end)
-      test = null;
-      tt.mon?.stop();
-      reused = tt.stream;
-      mic = Promise.resolve(tt.m);
-      media = opts.camera
-        ? navigator.mediaDevices.getUserMedia({ video: VIDEO }).then((v) => new MediaStream([...tt.stream.getAudioTracks(), ...v.getVideoTracks()]))
-        : Promise.resolve(tt.stream);
-      loadEngine().catch(() => {});
-    } else {
-      closeTest();
-      if (opts.answer === "voice" || opts.camera) {
-        media = navigator.mediaDevices.getUserMedia({ audio: opts.answer === "voice" ? AUDIO : false, video: opts.camera ? VIDEO : false });
-        if (opts.answer === "voice") { mic = openMic(media); loadEngine().catch(() => {}); }
-      }
-    }
+    const got = acquire(opts);
     $("#mockStart").disabled = true;
     msg.replaceChildren(h("p", { class: "mute text-sm" }, t("Connecting…")));
-    Promise.all([media, mic]).then(([stream, m]) => {
-      openRoom(p, opts, questions, offer, stream, m);
+    const job = target ? targetName(target) : "";
+    Promise.all([got.media, got.mic]).then(([stream, m]) => {
+      target = null;
+      openRoom(p, opts, questions, offer, stream, m, { target: job });
     }).catch((err) => {
       $("#mockStart").disabled = false;
-      mic?.then((m) => m.close()).catch(() => {});
-      media?.then((s) => s.getTracks().forEach((tr) => tr.stop())).catch(() => {});
-      reused?.getTracks().forEach((tr) => tr.stop());
-      msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, err?.name === "NotAllowedError"
-        ? t("The browser blocked the microphone or the camera. Allow it in the site settings, or choose typed answers without the camera.")
-        : t("The microphone or camera could not start: {msg}", { msg: err?.message || err })));
+      release(got);
+      msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, mediaError(err)));
     });
   }
 
@@ -385,6 +426,7 @@ function historyPanel(root, p, past) {
     h("ul", { class: "grid gap-2" }, past.map((r) => h("li", { class: "flex flex-wrap items-center gap-2 text-sm" },
       h("span", {}, new Date(r.at).toLocaleDateString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })),
       h("span", { class: "chip" }, r.pathName),
+      r.target ? h("span", { class: "mute" }, `🎯 ${r.target}`) : null,
       h("span", { class: "mute" }, r.ai ? t("AI interviewer") : t("Practice")),
       r.report ? h("b", {}, t("{n}/100", { n: overallScore(r.report) })) : null,
       h("button", { type: "button", class: "btn-ghost !py-1 ml-auto", onClick: () => renderReport(root, r) }, t("Open the report"))))),
@@ -393,9 +435,14 @@ function historyPanel(root, p, past) {
 }
 
 /* ---------- the room ---------- */
-const acks = () => [t("Thank you."), t("Okay, thank you."), t("Thanks, that's clear."), t("All right, thank you.")];
+const acks = (style) => (style === "challenging" ? [t("Okay."), t("Noted."), t("All right."), t("Understood.")]
+  : [t("Thank you."), t("Okay, thank you."), t("Thanks, that's clear."), t("All right, thank you.")]);
+// What every AI step gets about the interview.
+const aiCtx = (run) => ({ interviewer: run.opts.who, role: run.p.name, level: run.opts.level, offer: run.offer,
+  type: TYPE_OF[run.opts.focus] || "manager", style: run.opts.style || "friendly" });
 
-function openRoom(p, opts, questions, offer, stream, mic) {
+// extra: { target: "title · company", retry: { rec, index }, note: "last time's feedback" }
+function openRoom(p, opts, questions, offer, stream, mic, extra = {}) {
   const root = $("#mockBody");
   const me = state.user?.email?.[0]?.toUpperCase() || t("You").slice(0, 1);
   const them = h("div", { class: "mock-tile mock-them", "data-state": "idle" },
@@ -423,12 +470,14 @@ function openRoom(p, opts, questions, offer, stream, mic) {
   root.replaceChildren(h("div", { class: "mock-room grid gap-3" },
     h("div", { class: "flex flex-wrap items-center gap-2" }, progress, timer, h("span", { class: "ml-auto flex flex-wrap gap-2" }, muteBtn, endBtn)),
     h("div", { class: "mock-stage" }, them, meTile),
+    extra.note ? h("details", { class: "text-sm rounded-lg p-3", style: "background:var(--soft)", open: true },
+      h("summary", { class: "cursor-pointer font-medium" }, t("What to improve this time")), h("p", { class: "mt-2 whitespace-pre-wrap" }, extra.note)) : null,
     status, caption, answerArea, controls));
   $("#h-mock").scrollIntoView({ block: "start" });
 
   S = { p, opts, questions, offer, stream, mic, them, meTile, status, caption, answerArea, controls, progress, timer,
     items: [], ended: false, pending: null, listener: null, tick: null, ai: opts.ai, voice: opts.answer === "voice",
-    id: Date.now(), notes: [] };
+    id: Date.now(), notes: [], target: extra.target || "", retry: extra.retry || null, qa: null };
   conduct().catch((err) => { console.error(err); toast(t("Something went wrong.")); stopRoom(); renderMock(); });
 }
 
@@ -516,17 +565,18 @@ async function prepareSpeech(run) {
   if (S === run) run.controls.replaceChildren();
 }
 
-function getAnswer(byVoice) {
+// extra.skipLabel: the skip button's text ("I have no questions" at the end).
+function getAnswer(byVoice, extra = {}) {
   return new Promise((resolve) => {
     const run = S;
     S.pending = resolve;
     startTimer();
-    if (byVoice && S.mic) listenAnswer(run, resolve);
-    else typeAnswer(run, resolve);
+    if (byVoice && S.mic) listenAnswer(run, resolve, extra);
+    else typeAnswer(run, resolve, extra);
   });
 }
 
-function typeAnswer(run, resolve) {
+function typeAnswer(run, resolve, extra = {}) {
   setState("listening", t("Type your answer, then send it."));
   const box = h("textarea", { class: "input w-full", rows: 6, maxlength: MAX_ANSWER, id: "mockAnswer", "aria-label": t("Your answer") });
   const t0 = Date.now();
@@ -540,12 +590,12 @@ function typeAnswer(run, resolve) {
   run.answerArea.replaceChildren(box);
   run.controls.replaceChildren(
     h("button", { type: "button", class: "btn", onClick: send }, t("Send my answer")),
-    h("button", { type: "button", class: "btn-ghost", onClick: () => { run.answerArea.replaceChildren(); resolve({ text: "", seconds: 0, pauses: 0, voice: false, skipped: true }); } }, t("Skip this question")),
+    h("button", { type: "button", class: "btn-ghost", onClick: () => { run.answerArea.replaceChildren(); resolve({ text: "", seconds: 0, pauses: 0, voice: false, skipped: true }); } }, extra.skipLabel || t("Skip this question")),
     h("span", { class: "mute text-xs" }, t("Ctrl + Enter to send")));
   box.focus({ preventScroll: true });
 }
 
-function listenAnswer(run, resolve) {
+function listenAnswer(run, resolve, extra = {}) {
   const live = h("p", { class: "mock-live", "aria-live": "off" });
   const hint = h("p", { class: "mute text-xs", "aria-live": "polite" });
   const meter = h("span", { class: "mock-meter", "aria-hidden": "true" }, h("span"));
@@ -576,8 +626,10 @@ function listenAnswer(run, resolve) {
   run.listener = listener;
   const doneBtn = h("button", { type: "button", class: "btn", onClick: () => listener.stop() }, t("Done answering"));
   run.controls.replaceChildren(doneBtn,
-    h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); live.textContent = ""; listenAnswer(run, resolve); } }, t("Start the answer again")),
-    h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); typeAnswer(run, resolve); } }, t("Type instead")));
+    h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); live.textContent = ""; listenAnswer(run, resolve, extra); } }, t("Start the answer again")),
+    h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); typeAnswer(run, resolve, extra); } }, t("Type instead")),
+    extra.skipLabel ? h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); run.answerArea.replaceChildren();
+      resolve({ text: "", seconds: 0, pauses: 0, voice: true, skipped: true }); } }, extra.skipLabel) : null);
   listener.done.then((r) => {
     clearTimeout(silentCheck);
     level.style.setProperty("--level", "0");
@@ -587,15 +639,15 @@ function listenAnswer(run, resolve) {
       run.notes.push("voice-failed");
       toast(t("Your answer could not be turned into text on this device. Type it instead."));
       run.voice = false;
-      typeAnswer(run, resolve);
+      typeAnswer(run, resolve, extra);
       return;
     }
     if (!r.text) {
       setState("idle");
       hint.textContent = t("I didn't catch anything. Try again, or type your answer.");
       run.controls.replaceChildren(
-        h("button", { type: "button", class: "btn", onClick: () => listenAnswer(run, resolve) }, t("Answer again")),
-        h("button", { type: "button", class: "btn-ghost", onClick: () => typeAnswer(run, resolve) }, t("Type instead")));
+        h("button", { type: "button", class: "btn", onClick: () => listenAnswer(run, resolve, extra) }, t("Answer again")),
+        h("button", { type: "button", class: "btn-ghost", onClick: () => typeAnswer(run, resolve, extra) }, t("Type instead")));
       return;
     }
     run.answerArea.replaceChildren();
@@ -606,12 +658,13 @@ function listenAnswer(run, resolve) {
 // The interview: greeting, each question with the AI's follow-ups, closing words, then the report.
 async function conduct() {
   const run = S, { opts, p } = S;
+  if (run.retry) return conductRetry(run);
   const n = S.questions.length;
   const level = { junior: t("junior"), mid: t("mid-level"), senior: t("senior") }[opts.level];
   if (S.ai) {
     setState("thinking", t("{name} is joining…", { name: opts.who }));
     try {
-      const r = await ai({ step: "start", interviewer: opts.who, role: p.name, level: opts.level, offer: S.offer, questions: S.questions.map((q) => q.text) });
+      const r = await ai({ step: "start", ...aiCtx(run), questions: S.questions.map((q) => q.text) });
       if (S !== run) return;
       (r.questions || []).forEach((q, i) => { if (S.questions[i] && q.changed) { S.questions[i] = { ...S.questions[i], text: q.text, model: "", tips: [], changed: true }; } });
     } catch (err) {
@@ -621,9 +674,14 @@ async function conduct() {
       toast(aiError(err));
     }
   }
-  const intro = S.ai
-    ? t("Hi, I'm {name}. Thanks for your time today. This is an interview for a {level} {role} position: I'll ask you {n} questions, and I may ask you to go deeper on some answers. Answer as you would in a real interview. Let's start.", { name: opts.who, level, role: p.name, n })
-    : t("Hi, I'm {name}. Thanks for your time today. This is a practice interview for a {level} {role} position, with {n} questions. Answer as you would in a real interview. Let's start.", { name: opts.who, level, role: p.name, n });
+  const v = { level, role: p.name, n };
+  const intro = [t("Hi, I'm {name}. Thanks for your time today.", { name: opts.who }),
+    opts.focus === "behavioral" ? t("This is a first HR interview for a {level} {role} position, with {n} questions.", v)
+      : opts.focus === "technical" ? t("This is a technical interview for a {level} {role} position, with {n} questions.", v)
+      : t("This is an interview with the hiring manager for a {level} {role} position, with {n} questions.", v),
+    S.ai ? t("I may ask you to go deeper on some answers.") : "",
+    opts.style === "challenging" ? t("I'll challenge your answers, as a demanding recruiter would.") : "",
+    t("Answer as you would in a real interview. Let's start.")].filter(Boolean).join(" ");
   await speak(intro);
   if (S === run && S.voice && !engineReady()) await prepareSpeech(run);
   let ack = "";
@@ -649,8 +707,7 @@ async function conduct() {
       S.controls.replaceChildren();
       let r;
       try {
-        r = await ai({ step: "turn", interviewer: opts.who, role: p.name, level: opts.level, offer: S.offer,
-          questions: S.questions.map((x) => x.text), index: i, exchange: item.exchange, followupsLeft });
+        r = await ai({ step: "turn", ...aiCtx(run), questions: S.questions.map((x) => x.text), index: i, exchange: item.exchange, followupsLeft });
       } catch (err) {
         if (S !== run) return;
         if (["signed_out", "limit", "not_configured", "unreachable"].includes(err.code)) { S.ai = false; S.notes.push("ai-off"); toast(aiError(err)); }
@@ -667,11 +724,69 @@ async function conduct() {
       ack = r.say || "";
       break;
     }
-    if (!ack) ack = acks()[i % 4];
+    if (!ack) ack = acks(opts.style)[i % 4];
   }
   if (S !== run) return;
-  await speak(t("{ack} That's the end of the interview. Thank you! I'm preparing your feedback.", { ack }));
+  const asked = await candidateQuestions(run, ack);
+  if (S !== run || run.ended) return;
+  await speak(asked ? t("Thank you for your questions. That's the end of the interview. I'm preparing your feedback.")
+    : t("That's the end of the interview. Thank you! I'm preparing your feedback."));
   finish(run);
+}
+
+// "Do you have any questions for us?": up to 3 questions. The AI answers in role (step "qa"); in practice mode the
+// interviewer takes note. Returns whether the learner asked something.
+async function candidateQuestions(run, ack) {
+  const qa = [{ who: "interviewer", text: t("Before we finish: do you have any questions for us?") }];
+  run.qa = qa;
+  run.progress.textContent = t("Your questions");
+  await speak([ack, qa[0].text].filter(Boolean).join(" "));
+  let asked = false;
+  for (let i = 0; i < 3; i++) {
+    if (S !== run || run.ended) return asked;
+    const ans = await getAnswer(run.voice, { skipLabel: i ? t("No more questions") : t("I have no questions") });
+    if (!ans || S !== run || run.ended) return asked;
+    const words = String(ans.text || "").trim().split(/\s+/).filter(Boolean).length;
+    if (ans.skipped || !ans.text || (NO_QUESTION.test(ans.text) && words <= 6 && !ans.text.includes("?"))) {
+      if (!asked) qa.push({ who: "candidate", text: "" });
+      break;
+    }
+    asked = true;
+    qa.push({ who: "candidate", text: ans.text.slice(0, MAX_ANSWER) });
+    let say = "", end = false;
+    if (run.ai) {
+      setState("thinking", t("{name} is thinking…", { name: run.opts.who }));
+      run.controls.replaceChildren();
+      try {
+        const r = await ai({ step: "qa", ...aiCtx(run), questions: run.questions.map((x) => x.text), exchange: qa });
+        if (S !== run || run.ended) return asked;
+        end = r?.action === "end";
+        say = String(r?.say || "");
+      } catch (err) {
+        if (S !== run) return asked;
+        if (["signed_out", "limit", "not_configured", "unreachable"].includes(err.code)) { run.ai = false; run.notes.push("ai-off"); toast(aiError(err)); }
+      }
+    }
+    if (!say) say = i < 2 ? t("Good question, noted. Do you have another one?") : t("Good question, noted.");
+    qa.push({ who: "interviewer", text: say });
+    await speak(say);
+    if (end) break;
+  }
+  return asked;
+}
+
+// "↻ Try this question again": one question, no follow-ups, then back to the report with the new answer.
+async function conductRetry(run) {
+  const q = run.questions[0];
+  run.progress.textContent = t("Second try");
+  await speak(t("Let's try this question again."));
+  if (S === run && run.voice && !engineReady()) await prepareSpeech(run);
+  if (S !== run || run.ended) return;
+  await speak(q.text);
+  const ans = await getAnswer(run.voice);
+  if (!ans || S !== run || run.ended) return;
+  await speak(run.opts.style === "challenging" ? t("Okay. Let's see how that went.") : t("Thank you. Let's see how that went."));
+  finishRetry(run, ans);
 }
 
 function endInterview() {
@@ -687,12 +802,14 @@ function endInterview() {
 
 // Saves the interview, closes the room and shows the report (the AI report is fetched there; quiet: page left, no report).
 function finish(run, quiet = false) {
+  if (run.retry) { finishRetry(run, null, quiet); return; }
   if (run.finished) return;
   run.finished = true;
   const items = run.items.filter((it) => it.answers.some((a) => a.text));
   const all = items.flatMap((it) => it.answers.filter((a) => a.text));
   const rec = { id: run.id, at: new Date().toISOString(), pathId: run.p.id, pathName: run.p.name, who: run.opts.who, level: run.opts.level,
-    ai: run.ai, voice: all.some((a) => a.voice), offer: !!run.offer, notes: run.notes,
+    focus: run.opts.focus, style: run.opts.style, target: run.target || "", qa: run.qa?.length > 1 ? run.qa : null,
+    ai: run.ai, voice: all.some((a) => a.voice), offer: !!run.offer, offerText: run.ai ? String(run.offer || "") : "", notes: run.notes,
     items: items.map(({ answers, ...it }) => ({ ...it, answers: answers.map(({ text, seconds, pauses, voice }) => ({ text, seconds, pauses, voice })) })),
     report: null };
   const p = run.p;
@@ -702,6 +819,24 @@ function finish(run, quiet = false) {
   if (!items.length) { toast(t("No answers yet: nothing to review.")); renderSetup(root, p); return; }
   saveRecord(rec);
   renderReport(root, rec, rec.ai);
+}
+
+// The end of a retry: the new answer is kept on the question (item.retries, newest 3) and the report opens on it, where
+// the AI scores it (ai), compared with the first answer. Ended without an answer: back to the report.
+function finishRetry(run, ans, quiet = false) {
+  if (run.finished) return;
+  run.finished = true;
+  const { rec, index } = run.retry;
+  S = run; stopRoom();
+  const item = rec.items[index];
+  let attempt = null;
+  if (ans?.text) {
+    attempt = { at: new Date().toISOString(), answer: { text: ans.text, seconds: ans.seconds, pauses: ans.pauses, voice: !!ans.voice },
+      ai: !!run.ai, score: null };
+    item.retries = [...(item.retries || []), attempt].slice(-3);
+    saveRecord(rec);
+  }
+  if (!quiet) renderReport($("#mockBody"), rec, false, { focus: index, scoreAttempt: attempt?.ai ? attempt : null });
 }
 
 /* ---------- report ---------- */
@@ -745,25 +880,42 @@ function checkText(c, d) {
   }
 }
 
+const typeLabel = (focus) => ({ behavioral: t("HR screening"), technical: t("Technical interview"), mixed: t("Hiring manager") })[focus] || t("Hiring manager");
+const styleLabel = (style) => (style === "challenging" ? t("🧐 Challenging") : t("😊 Friendly"));
+const candidateText = (it) => it.exchange.filter((e) => e.who === "candidate" && e.text).map((e) => e.text).join("\n");
+
 function transcriptText(rec) {
   const name = rec.who;
-  const lines = [t("Mock interview · {path}", { path: rec.pathName }), new Date(rec.at).toLocaleString(LOCALE), ""];
+  const lines = [t("Mock interview · {path}", { path: rec.pathName }), new Date(rec.at).toLocaleString(LOCALE),
+    [rec.focus ? typeLabel(rec.focus) : "", rec.target ? t("Practising for: {job}", { job: rec.target }) : ""].filter(Boolean).join(" · "), ""];
   rec.items.forEach((it, i) => {
     lines.push(t("Question {i}", { i: i + 1 }));
     for (const e of it.exchange) lines.push(`${e.who === "candidate" ? t("You") : name}: ${e.text || "-"}`);
     const a = rec.report?.answers?.[i];
     if (a) lines.push("", `${t("Feedback")}: ${a.feedback}`, "", `${t("A stronger answer")}: ${a.better}`);
     else if (it.model) lines.push("", `${t("Model answer")}: ${it.model}`);
+    (it.retries || []).forEach((r, k) => {
+      lines.push("", `${k ? t("Try {n}", { n: k + 2 }) : t("Second try")}: ${r.answer.text}`);
+      if (r.score) lines.push(`${t("Feedback")}: ${r.score.feedback}`);
+    });
     lines.push("");
   });
+  if (rec.qa) {
+    lines.push(t("Your questions for the recruiter"));
+    for (const e of rec.qa) lines.push(`${e.who === "candidate" ? t("You") : name}: ${e.text || "-"}`);
+    if (rec.report?.qa?.feedback) lines.push("", `${t("Feedback")}: ${rec.report.qa.feedback}`);
+    lines.push("");
+  }
   if (rec.report) lines.push(t("Verdict"), rec.report.overall.verdict, "", ...rec.report.overall.improve.map((x) => `- ${x}`));
   return lines.join("\n");
 }
 
-function renderReport(root, rec, fetchAi = false) {
+// view: { focus: question index to show (after a retry), scoreAttempt: the new attempt to have scored by the AI }
+function renderReport(root, rec, fetchAi = false, view = {}) {
   const d = deliveryOf(rec);
   const aiBox = h("div", { class: "grid gap-3", "aria-live": "polite" });
   const body = h("div", { class: "grid gap-4" });
+  const scoring = new Set(), scoreErrors = new Map();
 
   function draw() {
     const rep = rec.report;
@@ -785,13 +937,86 @@ function renderReport(root, rec, fetchAi = false) {
             h("span", { "aria-hidden": "true", style: `color:var(--${c.level === "ok" ? "ok" : "warn"})` }, c.level === "ok" ? "●" : "▲"),
             h("span", {}, h("b", {}, title), h("span", { class: "sr-only" }, c.level === "ok" ? t(" (good)") : t(" (to improve)")), " · ", h("span", { class: "mute" }, tip)));
         }))),
-      ...rec.items.map((it, i) => questionCard(rec, it, i))].filter(Boolean));
+      ...rec.items.map((it, i) => questionCard(rec, it, i)),
+      rec.qa ? qaPanel() : null].filter(Boolean));
+  }
+
+  // "Your questions for the recruiter": the exchange, the AI's opinion and questions to ask (or good questions from
+  // Interview prep in practice mode).
+  function qaPanel() {
+    const rq = rec.report?.qa;
+    const asked = rec.qa.some((e) => e.who === "candidate" && e.text);
+    const list = rq?.suggestions?.length ? rq.suggestions : (content?.common?.ask || []).slice(0, 4);
+    return h("article", { class: "panel grid gap-3", id: "mockQa" },
+      h("h3", { class: "font-semibold" }, t("Your questions for the recruiter")),
+      asked ? h("div", { class: "grid gap-1 text-sm" }, rec.qa.slice(1).filter((e) => e.text).map((e) => h("p", { class: e.who === "candidate" ? "mock-you" : "mute" },
+        h("b", {}, e.who === "candidate" ? t("You") : rec.who), ": ", e.text)))
+        : h("p", { class: "text-sm" }, t("You had no questions. Recruiters notice it: prepare two or three about the role, the team or the next steps.")),
+      rq?.feedback ? h("p", { class: "text-sm" }, rq.feedback)
+        : h("p", { class: "mute text-sm" }, t("Two or three thoughtful questions show real interest. Avoid salary and holidays in a first interview, and anything the offer already answers.")),
+      list.length ? h("div", {}, h("p", { class: "text-sm font-medium mb-1" }, rq?.suggestions?.length ? t("Questions you could ask") : t("Good questions to ask")),
+        h("ul", { class: "list-disc pl-5 text-sm grid gap-1" }, list.map((x) => h("li", {}, x)))) : null);
+  }
+
+  // The latest retry of a question: the new answer, and its scores next to the previous ones (AI) or a comparison of
+  // length, numbers and filler words with the first answer (practice).
+  function attemptBlock(it, i) {
+    const tries = it.retries, at = tries[tries.length - 1], n = tries.length;
+    const before = n > 1 ? tries[n - 2].score : rec.report?.answers?.[i];
+    const sc = at.score;
+    let detail;
+    if (sc) {
+      detail = h("div", { class: "grid gap-2" },
+        h("div", { class: "grid grid-cols-2 sm:grid-cols-4 gap-2" }, CRITERIA.map(([k]) => h("div", { class: "text-xs" },
+          h("div", { class: "flex justify-between gap-1" }, h("span", {}, criterionLabel(k)), h("b", {}, before ? `${before[k]} → ${sc[k]}/5` : `${sc[k]}/5`)),
+          h("div", { class: "mock-bar", role: "img", "aria-label": t("{label}: {n} out of 5", { label: criterionLabel(k), n: sc[k] }) }, h("span", { style: `width:${sc[k] * 20}%` }))))),
+        h("p", { class: "text-sm" }, sc.feedback),
+        h("details", {}, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("A stronger answer")),
+          h("p", { class: "text-sm whitespace-pre-wrap rounded-lg p-3 mt-2", style: "background:var(--panel)" }, sc.better)));
+    } else if (at.ai && state.user) {
+      detail = scoring.has(at) ? h("p", { class: "mute text-sm" }, t("Scoring your new answer…"))
+        : h("div", { class: "grid gap-1" },
+          scoreErrors.has(at) ? h("p", { class: "text-sm", style: "color:var(--bad)" }, scoreErrors.get(at)) : null,
+          h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: () => scoreAttempt(it, i, at) }, t("Score my new answer")));
+    } else {
+      const first = delivery([{ text: candidateText(it) }], L), now = delivery([{ text: at.answer.text }], L);
+      const yes = (x) => (x.withNumbers ? t("yes") : t("no"));
+      detail = h("ul", { class: "text-sm grid gap-1" },
+        h("li", {}, t("Length: {a} → {b} words", { a: first.words, b: now.words })),
+        h("li", {}, t("A number or a result: {a} → {b}", { a: yes(first), b: yes(now) })),
+        h("li", {}, t("Filler words: {a} → {b} per 100 words", { a: first.fillers.per100, b: now.fillers.per100 })));
+    }
+    return h("div", { class: "grid gap-2 rounded-lg p-3", style: "background:var(--soft)", "data-attempt": String(n) },
+      h("h4", { class: "font-semibold text-sm" }, n > 1 ? t("Try {n}", { n: n + 1 }) : t("Second try")),
+      h("p", { class: "text-sm mock-you" }, at.answer.text),
+      detail);
+  }
+
+  async function scoreAttempt(it, i, at) {
+    scoring.add(at); scoreErrors.delete(at); draw();
+    const n = it.retries.indexOf(at), prev = n > 0 ? it.retries[n - 1] : null;
+    try {
+      const r = await ai({ step: "retry", interviewer: rec.who, role: rec.pathName, level: rec.level, offer: rec.offerText || "",
+        type: TYPE_OF[rec.focus] || "manager", style: rec.style || "friendly", question: it.question,
+        exchange: [{ who: "candidate", text: at.answer.text }],
+        previous: prev ? { answer: prev.answer.text, feedback: prev.score?.feedback || "" }
+          : { answer: candidateText(it), feedback: rec.report?.answers?.[i]?.feedback || "" } });
+      const a = r?.answer;
+      if (!a || typeof a !== "object") throw Object.assign(new Error(t("The AI report was incomplete.")), { code: "" });
+      at.score = { ...Object.fromEntries(CRITERIA.map(([k]) => [k, Math.min(5, Math.max(1, Math.round(Number(a[k]) || 1)))])),
+        feedback: String(a.feedback || ""), better: String(a.better || "") };
+      saveRecord(rec);
+    } catch (err) {
+      scoreErrors.set(at, aiError(err));
+    }
+    scoring.delete(at);
+    draw();
   }
 
   function questionCard(rec, it, i) {
     const a = rec.report?.answers?.[i];
-    return h("article", { class: "panel grid gap-3" },
-      h("h3", { class: "font-semibold" }, t("Question {i}", { i: i + 1 }), h("span", { class: "mute font-normal" }, ` · ${it.question}`)),
+    return h("article", { class: "panel grid gap-3", id: `mockQ${i}` },
+      h("h3", { class: "font-semibold", tabindex: "-1" }, t("Question {i}", { i: i + 1 }), h("span", { class: "mute font-normal" }, ` · ${it.question}`)),
       h("div", { class: "grid gap-1 text-sm" }, it.exchange.slice(1).map((e) => h("p", { class: e.who === "candidate" ? "mock-you" : "mute" },
         h("b", {}, e.who === "candidate" ? t("You") : rec.who), ": ", e.text || t("(skipped)")))),
       a ? h("div", { class: "grid gap-2" },
@@ -805,18 +1030,24 @@ function renderReport(root, rec, fetchAi = false) {
           h("div", { class: "grid gap-2 mt-2 text-sm" },
             it.tips?.length ? h("ul", { class: "list-disc pl-5" }, it.tips.map((x) => h("li", {}, x))) : null,
             h("p", { class: "whitespace-pre-wrap rounded-lg p-3", style: "background:var(--soft)" }, it.model)))
-          : null);
+          : null,
+      it.retries?.length ? attemptBlock(it, i) : null,
+      h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: () => retryQuestion(rec, i) }, t("↻ Try this question again")));
   }
 
   async function fetchReport() {
     aiBox.replaceChildren(h("p", { class: "mute text-sm" }, t("{name} is writing your report… (about a minute)", { name: rec.who })));
     try {
-      const r = await ai({ step: "report", interviewer: rec.who, role: rec.pathName, level: rec.level,
-        items: rec.items.map((it) => ({ question: it.question, exchange: it.exchange.slice(1) })), delivery: deliveryLine(d) });
+      const r = await ai({ step: "report", interviewer: rec.who, role: rec.pathName, level: rec.level, offer: rec.offerText || "",
+        type: TYPE_OF[rec.focus] || "manager", style: rec.style || "friendly",
+        items: rec.items.map((it) => ({ question: it.question, exchange: it.exchange.slice(1) })),
+        ...(rec.qa ? { closing: rec.qa } : {}), delivery: deliveryLine(d) });
       if (!Array.isArray(r?.answers) || r.answers.length !== rec.items.length) throw Object.assign(new Error(t("The AI report was incomplete.")), { code: "" });
       rec.report = { overall: { verdict: String(r.overall?.verdict || ""), strengths: (r.overall?.strengths || []).map(String), improve: (r.overall?.improve || []).map(String) },
         answers: r.answers.map((a) => ({ ...Object.fromEntries(CRITERIA.map(([k]) => [k, Math.min(5, Math.max(1, Math.round(Number(a[k]) || 1)))])),
-          feedback: String(a.feedback || ""), better: String(a.better || "") })) };
+          feedback: String(a.feedback || ""), better: String(a.better || "") })),
+        qa: r.questions_asked ? { asked: !!r.questions_asked.asked, feedback: String(r.questions_asked.feedback || ""),
+          suggestions: (r.questions_asked.suggestions || []).map(String).slice(0, 4) } : null };
       saveRecord(rec);
       aiBox.replaceChildren();
       draw();
@@ -832,6 +1063,10 @@ function renderReport(root, rec, fetchAi = false) {
     h("div", { class: "flex flex-wrap items-center gap-2" },
       h("h2", { class: "!mb-0 serif text-2xl", id: "mockReportTitle", tabindex: "-1" }, t("Your interview report")),
       h("span", { class: "mute text-sm" }, `${new Date(rec.at).toLocaleDateString(LOCALE, { day: "numeric", month: "long" })} · ${rec.pathName}`)),
+    h("div", { class: "flex flex-wrap gap-2 text-xs" },
+      rec.focus ? h("span", { class: "chip" }, typeLabel(rec.focus)) : null,
+      rec.style ? h("span", { class: "chip" }, styleLabel(rec.style)) : null,
+      rec.target ? h("span", { class: "chip" }, `🎯 ${rec.target}`) : null),
     !rec.ai ? h("p", { class: "mute text-sm" }, state.user ? t("Practice interview: compare your answers with the model answers below.")
       : t("Practice interview: compare your answers with the model answers below. Sign in for the AI interviewer: follow-up questions, scores and a stronger version of each answer.")) : null,
     rec.notes?.includes("ai-off") ? h("p", { class: "mute text-sm" }, t("The AI interviewer stopped during this interview: the rest went on without it.")) : null,
@@ -841,7 +1076,25 @@ function renderReport(root, rec, fetchAi = false) {
       h("button", { type: "button", class: "btn-ghost", onClick: () => download(`interview-${rec.at.slice(0, 10)}.txt`, transcriptText(rec)) }, t("Download the transcript")),
       h("a", { href: "#/interview", class: "btn-ghost" }, t("Back to Interview prep")))));
   draw();
-  $("#mockReportTitle").focus({ preventScroll: false });
+  const card = view.focus != null ? document.getElementById(`mockQ${view.focus}`) : null;
+  if (card) { card.scrollIntoView({ block: "start" }); card.querySelector("h3")?.focus({ preventScroll: true }); }
+  else $("#mockReportTitle").focus({ preventScroll: false });
+  if (view.scoreAttempt) { const it = rec.items[view.focus]; if (it) scoreAttempt(it, view.focus, view.scoreAttempt); }
   if (fetchAi && !rec.report) fetchReport();
   else if (rec.ai && !rec.report) aiBox.replaceChildren(h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: fetchReport }, t("Get the AI report")));
+}
+
+// "↻ Try this question again" (report): the same interviewer, level, type and style, today's answer settings; asked in
+// the click (microphone). The room shows what to improve (the last feedback, or the model answer's tips).
+function retryQuestion(rec, i) {
+  const pr = prefs(), it = rec.items[i];
+  const opts = { ...pr, who: rec.who, level: rec.level, focus: rec.focus || pr.focus, style: rec.style || pr.style,
+    ai: !!(rec.ai && state.user), answer: voiceSupported() && pr.answer === "voice" ? "voice" : "type" };
+  const last = it.retries?.[it.retries.length - 1];
+  const note = last?.score?.feedback || rec.report?.answers?.[i]?.feedback || (it.tips || []).join("\n");
+  const got = acquire(opts);
+  Promise.all([got.media, got.mic]).then(([stream, m]) => {
+    openRoom({ id: rec.pathId, name: rec.pathName }, opts, [{ id: it.id, kind: it.kind, text: it.question, model: it.model, tips: it.tips, why: it.why }],
+      rec.offerText || "", stream, m, { retry: { rec, index: i }, note, target: rec.target });
+  }).catch((err) => { release(got); toast(mediaError(err)); });
 }

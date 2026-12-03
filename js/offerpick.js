@@ -8,10 +8,13 @@
 // - recentOffers(pathId) -> [{ key, title, company, location, text, at }]
 // - trackedOffer(card) -> { title, company, text } | null   (card: a tracker card, store.js shape)
 // - offerAsText(o): the text put in the offer box: title on the first line (cvpage.js reads it as the job title).
+// - practiseFor(card): "🎙️ Practise" on an interview-stage tracker card or an upcoming interview (#/interview): keeps the
+//   job (title, company, the tracked offer text when there is one) under "hk.mock.for" and opens #/mock;
+//   takePractice() (js/mock.js set-up) reads it once, within an hour.
 import { ls } from "./lib.js";
 
 const MAX = 60, MAX_TRACKED = 200, KEEP_DAYS = 30, TEXT_MAX = 5000, DAY = 86_400_000;
-const RECENT = (pathId) => `hk.recentOffers.${pathId}`, TRACKED = "hk.trackedOffers";
+const RECENT = (pathId) => `hk.recentOffers.${pathId}`, TRACKED = "hk.trackedOffers", PRACTICE = "hk.mock.for";
 const read = (k, empty) => { try { return JSON.parse(ls.get(k) || "null") ?? empty; } catch { return empty; } };
 const clip = (s, n) => String(s || "").trim().slice(0, n);
 const slim = (j) => ({ title: clip(j.title, 200), company: clip(j.company, 120), location: clip(j.location, 120),
@@ -50,3 +53,15 @@ export function trackedOffer(card) {
 
 export const offerAsText = (o) => [o.title, [o.company, o.location].filter(Boolean).join(" · "), "", o.text]
   .filter((l, i) => l || i === 2).join("\n").trim();
+
+export function practiseFor(card) {
+  const o = trackedOffer(card);
+  const offer = o ? offerAsText(o) : [card.title, card.company].filter(Boolean).join(" · ");
+  ls.set(PRACTICE, JSON.stringify({ title: clip(card.title, 200), company: clip(card.company, 120), offer: clip(offer, 6000), at: Date.now() }));
+  location.hash = "#/mock";
+}
+export function takePractice() {
+  const v = read(PRACTICE, null);
+  if (v) ls.del(PRACTICE);
+  return v && Date.now() - v.at < 3_600_000 ? v : null;
+}

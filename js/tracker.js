@@ -1,6 +1,7 @@
 // Application tracker UI: Kanban board, details dialog, stats, follow-ups, CSV and calendar files.
 // - Board: drag and drop + arrow buttons; "Details" opens #appDialog (fields read via form.elements, since
-//   form.title is the form's own attribute). Interview-stage cards get a "Prepare" link to #/interview; applied and
+//   form.title is the form's own attribute). Interview-stage cards get "🎙️ Practise" (a mock interview on this job,
+//   offerpick.js practiseFor) and a "Prepare" link to #/interview; applied and
 //   interview cards an "✉ Email" button (thank-you / follow-up email, letters.js).
 // - Stage changes append to `history` (timeline, stats). nextActions() feeds Home: due follow-ups, interviews in 7 days.
 // - Offer-stage cards get "💼 Negotiate" (offercoach.js), also in the details dialog and in Next actions (14 days).
@@ -16,6 +17,7 @@ import { STAGES } from "./store.js";
 // Dialogs opened by a button are loaded on the click (audit 2026-11-23 P3).
 const letters = () => import("./letters.js");
 const coach = () => import("./offercoach.js");
+const picker = () => import("./offerpick.js");
 
 const DAY = 86_400_000;
 const stageLabel = (id) => STAGES.find((s) => s.id === id)?.label || id;
@@ -99,6 +101,7 @@ function card(c, stageIndex, { onMove, onOpen, colorOf }) {
       btn("←", t("Move back"), stageIndex === 0, () => move(-1)),
       btn("→", t("Move forward"), stageIndex === STAGES.length - 1, () => move(1)),
       btn(t("Details"), t("Edit details, notes, follow-up and interview"), false, () => onOpen(c)),
+      c.stage === "interview" ? btn(t("🎙️ Practise"), t("Mock interview for this job"), false, () => picker().then((m) => m.practiseFor(c))) : null,
       c.stage === "interview" ? h("a", { href: "#/interview", class: "btn-ghost !px-2 !py-0", title: t("Practise for this interview") }, t("Prepare")) : null,
       c.stage === "offer" ? btn(t("💼 Negotiate"), t("Compare the salary with the market and prepare the negotiation"), false, () => coach().then((m) => m.openOfferCoach(c))) : null,
       c.stage === "applied" || c.stage === "interview"

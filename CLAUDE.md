@@ -299,8 +299,13 @@ Read the header comment of any file before modifying it; update the header if be
   chooseVoice() is pure and tested; mouth open / closed while speaking, captions, the learner's camera tile with the picture only, never recorded or sent; the first
   time the speech engine finishes downloading before the first question, with its progress; status "I'm hearing you",
   "Transcribing", "No sound comes from <microphone>"), questions from content/interview/ (+ the path's course interview questions), and the report.
+  Interview type ("focus": HR screening / technical / hiring manager) and interviewer style (friendly / challenging);
+  "Do you have any questions for us?" at the end (up to 3; AI answers in role, report rates them); "↻ Try this question
+  again" on each report card (one-question room, item.retries, AI score compared with the first answer); "🎙️ Practise"
+  on interview cards in the tracker and on #/interview (offerpick.js practiseFor → "hk.mock.for", the job's offer prefilled).
   AI (signed-in users, notice once "hk.mockOk"): explain-mistake mode "interview" (steps start: questions adapted to an
-  offer; turn: follow-up / clarify / next; report: 1-5 scores, feedback, a stronger answer), MOCK_DAILY_LIMIT (default 3
+  offer; turn: follow-up / clarify / next; qa: answers the learner's questions; report: 1-5 scores, feedback, a stronger
+  answer, the questions asked; retry: one answer scored again; type and style shape them all), MOCK_DAILY_LIMIT (default 3
   interviews a day) and MOCK_DAILY_CALLS (60 calls), usage kind "mock_interview"; only text goes out. Practice mode (guests):
   model answers and tips. History on the device ("hk.mock", newest 10), settings "hk.mock.prefs"
 - js/mockdelivery.js — the report's delivery measures (pace, filler words, hedging, I / we, numbers, length), no DOM

@@ -1291,10 +1291,11 @@ test("offer coach: an offer is placed on the market range, and the negotiation p
   await expect(page.locator("#remindersPanel")).toContainText("Sign in to get them");
 });
 
-// Mock interview (#/mock, js/mock.js): a guest practises without AI and without a microphone (typed answers) through
-// to the report: delivery checks, one card per question with its model answer, kept in this browser. The room and the
-// report pass axe in both themes (the set-up page is in the axe test above).
-test("mock interview: a guest practises with typed answers and gets the report", async ({ page }) => {
+// Mock interview (#/mock, js/mock.js): a guest practises without AI and without a microphone (typed answers), as an HR
+// screening with a challenging interviewer, asks a question at the end, gets the report (delivery checks, one card per
+// question with its model answer, the questions asked with good questions to ask), then tries question 1 again (before /
+// after). Kept in this browser. The room and the report pass axe in both themes (the set-up page is in the axe test above).
+test("mock interview: a guest practises with typed answers, asks a question, gets the report and tries again", async ({ page }) => {
   const axe = async (where) => {
     const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     return r.violations.filter((x) => ["serious", "critical"].includes(x.impact)).map((v) => `${where} ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
@@ -1306,7 +1307,10 @@ test("mock interview: a guest practises with typed answers and gets the report",
   await expect(page.locator('input[name="ai"][value="true"]')).toBeDisabled(); // the AI interviewer needs an account
   await page.locator('input[name="answer"][value="type"]').check();
   await page.locator('input[name="length"][value="3"]').check();
+  await page.locator('input[name="focus"][value="behavioral"]').check(); // HR screening
+  await page.locator('input[name="style"][value="challenging"]').check();
   await page.locator("#mockStart").click();
+  await expect(page.locator(".mock-caption")).toContainText("first HR interview");
   const problems = [];
   for (let i = 0; i < 3; i++) {
     await expect(page.locator("#mockAnswer")).toBeVisible();
@@ -1316,16 +1320,40 @@ test("mock interview: a guest practises with typed answers and gets the report",
     await page.locator("#mockAnswer").fill(`I led the move of 3 reports to a new pipeline and cut the refresh time by 40%. Answer ${i + 1}.`);
     await page.getByRole("button", { name: "Send my answer" }).click();
   }
+  // "Do you have any questions for us?": one question, then no more.
+  await expect(page.locator(".mock-room .chip")).toHaveText("Your questions");
+  await expect(page.locator(".mock-caption")).toContainText("do you have any questions for us?");
+  await page.locator("#mockAnswer").fill("How is the data team organised?");
+  await page.getByRole("button", { name: "Send my answer" }).click();
+  await expect(page.locator(".mock-caption")).toContainText("Good question, noted.");
+  await page.getByRole("button", { name: "No more questions" }).click();
   await expect(page.locator("#mockReportTitle")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("How you came across")).toBeVisible();
-  await expect(page.locator("#mockBody article")).toHaveCount(3);
+  await expect(page.locator("#mockBody article")).toHaveCount(4); // 3 questions + the questions asked
   await expect(page.locator("#mockBody article").first()).toContainText("Answer 1.");
   await expect(page.locator("#mockBody summary", { hasText: "Model answer" }).first()).toBeVisible();
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.mock") || "[]"));
+  await expect(page.locator("#mockQa")).toContainText("How is the data team organised?");
+  await expect(page.locator("#mockQa")).toContainText("Good questions to ask");
+  await expect(page.locator("#mockBody .chip", { hasText: "HR screening" })).toBeVisible();
+  let saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.mock") || "[]"));
   expect(saved).toHaveLength(1);
   expect(saved[0].items).toHaveLength(3);
-  expect(saved[0].ai).toBe(false);
+  expect(saved[0]).toMatchObject({ ai: false, focus: "behavioral", style: "challenging" });
+  expect(saved[0].qa.map((e) => e.who)).toEqual(["interviewer", "candidate", "interviewer"]);
   problems.push(...await axe("report"));
+  // Second try at question 1: what to improve is shown, then before / after on its card.
+  await page.locator("#mockQ0").getByRole("button", { name: "↻ Try this question again" }).click();
+  await expect(page.locator(".mock-room .chip")).toHaveText("Second try");
+  await expect(page.getByText("What to improve this time")).toBeVisible();
+  await expect(page.locator("#mockAnswer")).toBeVisible();
+  await page.locator("#mockAnswer").fill("Today I build data pipelines for 2 teams; before that I automated 12 weekly reports, saving 6 hours a week, and I want to grow as a Data Engineer here.");
+  await page.getByRole("button", { name: "Send my answer" }).click();
+  await expect(page.locator("#mockQ0 [data-attempt]")).toContainText("Second try", { timeout: 10_000 });
+  await expect(page.locator("#mockQ0 [data-attempt]")).toContainText("Length:");
+  saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.mock") || "[]"));
+  expect(saved).toHaveLength(1);
+  expect(saved[0].items[0].retries).toHaveLength(1);
+  problems.push(...await axe("report after a retry"));
   // Colours fade for .15s after a theme switch: no transitions, so axe reads the final colours.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator("#themeToggle").click();
@@ -1334,6 +1362,30 @@ test("mock interview: a guest practises with typed answers and gets the report",
   // The interview is in the history of the set-up page.
   await page.getByRole("button", { name: "New interview" }).click();
   await expect(page.getByRole("button", { name: "Open the report" })).toHaveCount(1);
+});
+
+// "🎙️ Practise" on an interview in the tracker and in "Your interviews" (#/interview): the mock interview opens on that
+// job (offerpick.js practiseFor / takePractice); "Not for this job" drops it.
+test("tracker: an interview opens the mock interview on that job", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("seeded")) return;
+    localStorage.setItem("seeded", "1");
+    localStorage.setItem("hk.path", "de");
+    const now = new Date().toISOString();
+    localStorage.setItem("hk.applications.v1", JSON.stringify([{ id: "a1", path_id: "de", title: "Data Engineer", company: "Acme", stage: "interview",
+      source: "adzuna", external_id: "42", history: [{ stage: "interview", at: now }], created_at: now }]));
+    localStorage.setItem("hk.trackedOffers", JSON.stringify({ "adzuna:42": { title: "Data Engineer", company: "Acme", location: "Paris",
+      text: "We build Airflow pipelines on GCP.", at: Date.now() } }));
+  });
+  await open(page, "#/applications");
+  await page.locator("#board button", { hasText: "🎙️ Practise" }).click();
+  await expect(page.locator("#mockTarget")).toContainText("Practising for: Data Engineer · Acme");
+  expect(await page.evaluate(() => localStorage.getItem("hk.mock.for"))).toBeNull(); // read once
+  await page.locator("#mockTarget").getByRole("button", { name: "Not for this job" }).click();
+  await expect(page.locator("#mockTarget")).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#/interview"; });
+  await page.locator("#ivUpcoming").getByRole("button", { name: "🎙️ Practise" }).click();
+  await expect(page.locator("#mockTarget")).toContainText("Data Engineer · Acme");
 });
 
 // Interviewer voice (js/mock.js chooseVoice, owner's choice 2026-12-03): the browser's natural voice when allowed (Edge's

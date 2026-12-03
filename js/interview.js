@@ -1,4 +1,5 @@
-// Interview prep page (#/interview): practice decks, STAR stories, checklist, upcoming interviews.
+// Interview prep page (#/interview): practice decks, STAR stories, checklist, upcoming interviews ("🎙️ Practise": a mock
+// interview on that job, offerpick.js practiseFor).
 // Content: content/interview/common.json (behavioral questions, themes, checklist, questions to ask, salary tips)
 // and content/interview/<path id>.json (role questions). Technical questions come from the path's courses.
 // Practice ratings, stories and checklist ticks are kept in this browser ("hk.iv.ratings", "hk.iv.stories",
@@ -61,6 +62,8 @@ function renderUpcoming(cards) {
       h("span", { class: "mute" }, c.interview_at
         ? new Date(c.interview_at).toLocaleString(LOCALE, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
         : t("date not set")),
+      h("button", { type: "button", class: "btn-ghost !py-0 text-xs", title: t("Mock interview for this job"),
+        onClick: () => import("./offerpick.js").then((m) => m.practiseFor(c)) }, t("🎙️ Practise")),
       h("a", { href: "#/applications", class: "underline mute text-xs" }, t("Open in tracker"))))),
     h("p", { class: "mute text-xs mt-2" }, t("Tip: research the company and go through the checklist the day before.")))] : []));
 }

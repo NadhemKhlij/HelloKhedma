@@ -294,6 +294,21 @@ A video-call style interview room (#/mock), built in two steps. Claude reads tex
 |---|---|---|
 | 1 | Room with an illustrated interviewer who speaks (local voices), voice answers transcribed on the device (Whisper base, self-hosted, ~100 MB once; pieces transcribed at pauses so the wait at the end is short) or typed, optional camera tile, AI follow-up questions and questions adapted to a job offer (signed in, 3 a day), report: 1-5 scores (structure, relevance, evidence, clarity), feedback, a stronger version of each answer, delivery measures (pace, filler words, hedging, I/we, numbers, length); practice mode without AI for guests | Built 2026-12-02 (CHECKLIST O66) |
 | 2 | Body language from the camera on the device (eye contact, posture, smiles: MediaPipe face landmarks, nothing uploaded), replay of the answers with the transcript, progress across interviews | Later, after the owner tries step 1 |
+Improvements (owner's picks 2026-12-03, from the list "what can we enhance in the AI mock interview"):
+| # | Improvement | Status |
+|---|---|---|
+| 1 | "🎙️ Practise" on an interview in the tracker / Interview prep: the mock interview opens on that job, offer prefilled | Built 2026-12-03 |
+| 2 | "Do you have any questions for us?" at the end: AI answers in role, the report rates the questions | Built 2026-12-03 |
+| 3 | Salary expectations question judged against the market range (pulse.js / Adzuna statistics) | Next |
+| 4 | Interview type (HR screening, technical, hiring manager) and interviewer style (friendly, challenging) | Built 2026-12-03 |
+| 5 | Faster turn-taking: an instant "mm-hmm" while the AI prepares its follow-up | Next |
+| 6 | Questions about the learner's CV (needs the owner's decision: a third case where CV text leaves the browser) | Owner's decision |
+| 7 | "↻ Try this question again" from the report, before / after scores | Built 2026-12-03 |
+| 8 | STAR breakdown of each answer (missing part highlighted) | Next |
+| 9 | Progress across interviews, recurring weak points, links from weak technical answers to the course lesson | Next |
+| 10 | Honest filler counts (Whisper prompt that keeps "um / euh"; to test) | Next |
+| 11 | Answer timer ("wrap up" at 2 minutes) and a 60-second "Tell me about yourself" pitch drill | Next |
+| 12 | Step 2: body language from the camera on the device, replay with the transcript | Next |
 Interviewer voice: the browser's natural voice when it has one (owner's choice 2026-12-03, after "the voice is very robotic"
 with the old installed Windows voices), installed voices when the option is off or the online voice fails.
 Later, HelloKhedma's own voice (owner question 2026-12-03), suggested path:

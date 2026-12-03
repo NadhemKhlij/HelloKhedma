@@ -20,7 +20,8 @@
 //     pauses, error? }: seconds = from the first word to the last, pauses = silences of LONG_PAUSE_MS or more inside the
 //     answer. A quiet voice that never reached the speech level is still transcribed when the person stops by hand.
 //   monitor({ onLevel, onHeard }) -> { stop() }: the microphone check (level and "heard"), nothing transcribed.
-// Speech = louder than both a small fixed level and 2.5 x the background noise learned from the quiet moments.
+// Speech = louder than both a small fixed level and 2.5 x the background noise learned from the quiet moments
+// (nextFloor, isSpeech: pure, exported for the smoke test).
 // Nothing of the microphone is ever played: the tap goes to the output through a gain of 0 (js/mock.js gives the camera
 // tile the video tracks only).
 // Whisper tends to drop hesitations ("euh", "um"), so filler counts made from its text are a minimum (said in the report).
@@ -101,9 +102,11 @@ function resample(chunks, rate) {
 
 // Loudness on a decibel scale for the meters: -60 dB (silence) -> 0, -10 dB (loud) -> 1, so a quiet microphone shows too.
 const levelOf = (rms) => Math.max(0, Math.min(1, (20 * Math.log10(rms + 1e-6) + 60) / 50));
-// Background noise, learned from the quiet frames (follows a drop fast, a rise slowly).
-const nextFloor = (floor, rms) => floor === null ? rms : rms < floor * 2 ? floor * 0.95 + rms * 0.05 : floor * 0.999 + rms * 0.001;
-const isSpeech = (rms, floor) => rms > Math.max(SPEECH_MIN, floor * 2.5);
+// Background noise, learned from the quiet frames: it falls fast to the quiet moments (so a person already talking when
+// the microphone opens is not taken for background noise for long), follows small changes, and rises slowly.
+export const nextFloor = (floor, rms) => floor === null ? rms : rms < floor ? floor * 0.7 + rms * 0.3
+  : rms < floor * 2 ? floor * 0.95 + rms * 0.05 : floor * 0.999 + rms * 0.001;
+export const isSpeech = (rms, floor) => rms > Math.max(SPEECH_MIN, floor * 2.5);
 const isSoft = (rms, floor) => rms > Math.max(SOFT_MIN, floor * 1.8);
 
 export async function openMic(streamOrPromise) {

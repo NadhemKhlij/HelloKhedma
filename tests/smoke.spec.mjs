@@ -1336,6 +1336,25 @@ test("mock interview: a guest practises with typed answers and gets the report",
   await expect(page.getByRole("button", { name: "Open the report" })).toHaveCount(1);
 });
 
+// Speech detection (js/speech.js): a person already talking when the microphone opens (the first sound sets the
+// background level) is heard within a second, at the first word after a short gap. Frames of ~43 ms: words at 0.1 and
+// gaps at 0.002, 250 ms each, loud first. A steady sound (a fan) is never taken for speech.
+test("mock interview: speech is detected even when the person talks as the microphone opens", async ({ page }) => {
+  await open(page, "#/mock");
+  const r = await page.evaluate(async () => {
+    const { nextFloor, isSpeech } = await import("./js/speech.js");
+    const firstSpeech = (rmsAt) => {
+      let floor = null;
+      for (let i = 0; i < 70; i++) { const rms = rmsAt(i); floor = nextFloor(floor, rms); if (isSpeech(rms, floor)) return i; }
+      return -1;
+    };
+    return { talking: firstSpeech((i) => (Math.floor(i / 6) % 2 === 0 ? 0.1 : 0.002)), fan: firstSpeech(() => 0.03) };
+  });
+  expect(r.talking).toBeGreaterThan(0);
+  expect(r.talking).toBeLessThan(24);
+  expect(r.fan).toBe(-1);
+});
+
 // The microphone is never played back (owner's echo, 2026-12-03): with voice answers and the camera on (a stand-in
 // microphone and camera), the camera tile has no sound (muted, video tracks only) and the microphone tap reaches the
 // speakers only through a gain of 0. "Check my microphone" hears the stand-in microphone, and Start keeps that same
@@ -1359,9 +1378,12 @@ test("mock interview: microphone check, voice and camera, the microphone is neve
         cv.getContext("2d").fillRect(0, 0, 64, 48);
         tracks.push(...cv.captureStream(5).getVideoTracks());
       }
-      if (c.audio) {
-        const ac = new AudioContext(), d = ac.createMediaStreamDestination(), o = ac.createOscillator();
-        o.connect(d); o.start();
+      if (c.audio) { // a tone switched on and off 4 times a second, loud first, like words and the gaps between them
+        const ac = new AudioContext(), d = ac.createMediaStreamDestination(), o = ac.createOscillator(), g = ac.createGain();
+        const lfo = Object.assign(ac.createOscillator(), { type: "square" }), depth = ac.createGain(), base = ac.createConstantSource();
+        lfo.frequency.value = 2; depth.gain.value = 0.5; base.offset.value = 0.5; g.gain.value = 0;
+        lfo.connect(depth).connect(g.gain); base.connect(g.gain);
+        o.connect(g).connect(d); o.start(); lfo.start(); base.start();
         tracks.push(...d.stream.getAudioTracks());
       }
       return new MediaStream(tracks);

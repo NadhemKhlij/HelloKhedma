@@ -27,9 +27,10 @@ The AI Engineer courses form the **AI engineer track**, in English, French or Tu
 
 - **Guests** need no account: everything is saved in the browser (localStorage).
 - **Signed-in users** are saved in Supabase, with Row Level Security on every table; guest data is imported on first sign-in.
-- **CV texts stay in the browser by default.** They leave it only in two opt-in cases: "Save my CVs to my account"
-  (off by default) and the AI rewrite (signed-in only, after a notice shown before every send; the function stores
-  and logs nothing). "Explain my mistake" and "Ask about this lesson" send only the exercise or lesson and the
+- **CV texts stay in the browser by default.** They leave it only in three opt-in cases: "Save my CVs to my account"
+  (off by default), the AI rewrite (signed-in only, after a notice shown before every send; the function stores
+  and logs nothing, and checks the AI's answer against the CV without storing either) and "Ask me about my CV" in the
+  mock interview (a tick-box, never remembered). "Explain my mistake" and "Ask about this lesson" send only the exercise or lesson and the
   learner's answer or question, after a notice. The mock interview sends only text (never audio or video).
 - **Statistics are numbers only:** anonymous daily counters (day + feature + count, no account, no IP), anonymous
   skill / course statistics only for visitors who said yes, and cookie-free Cloudflare Web Analytics.

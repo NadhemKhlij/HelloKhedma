@@ -445,5 +445,10 @@ vary by device (no voice installed = captions only); the first voice interview d
 - 2026-12-03: CV text may leave the browser in a third opt-in case: "Ask me about my CV" in the mock interview (owner's
   choice of improvement 6), signed-in users with the AI interviewer, a tick-box whose label is the notice, never
   remembered; sent with the interview's start only, to adapt up to two questions; the function stores nothing.
+- 2026-12-03: CV maker review (owner's real 3-page CV test): an AI-rewritten CV keeps the CV's own language in both
+  modes ("Correct, tailor and create my CV" used to write it in the offer's language), past tense for jobs that have
+  ended, a 2-page budget used in full (4-6 bullets on the two latest jobs), and lists what it left out for a one-click
+  Restore. The function checks the answer against the CV without AI and asks Claude once more, in the same request and
+  without counting it again, when a number, date, employer, school or certification is not in the CV.
 - 2026-12-03: Mock interview body language and replay stay on the device: the face tracker (MediaPipe, ~19 MB) is served
   by HelloKhedma and only percentages are kept; the recording (opt-in) is kept in IndexedDB, never uploaded.

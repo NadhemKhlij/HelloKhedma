@@ -340,11 +340,21 @@ Read the header comment of any file before modifying it; update the header if be
   tests), pyRunner in js/practice.js
 - js/sqlrun.js + js/sqlgrade.js — runnable SQL exercises: SQLite (sql.js, js/vendor) in a Web Worker with a 5 s limit on
   a fresh copy of content/sql/<db>.sql; the grader compares the learner's result with the course answer's result
-- js/ats.js — skills dictionary, extraction, CV/offer matching, CV file reading
+- js/ats.js — skills dictionary, extraction, CV/offer matching, CV file reading: readCvFile() → { text, columns };
+  pdfLayout() puts a PDF back in reading order (header band, main column, side column; columns = true), rejoins words cut
+  by a line-end hyphen (dehyphen: "appli-cation" joined, "post-trade" kept), wrapped lines and bullets drawn as shapes;
+  the CV version keeps `columns` for the score (CV maker review 2026-12-03). Tests: tests/fixtures/cv-two-columns.pdf, a
+  fictional two-column CV written by scripts/gen-test-cv.mjs (never a real CV); pdf.js comes from the devDependency
+  pdfjs-dist in tests (cdnjs routed to node_modules)
 - js/atsscore.js — ATS score /100 (skills, job title, sections, contact, impact, length, layout) with fixes, EN + FR CVs, and
-  "Lines to strengthen" (the achievement lines with no number or no action verb)
+  "Lines to strengthen" (the achievement lines with no number or no action verb); verbs in the past, present or base form,
+  headings with qualifiers (sectionOf), a summary paragraph with no heading (half its points), a PDF in columns fails
+  the layout check with a link to the CV maker (option `columns`), wrapped bullets scored whole
 - js/cvmaker.js — CV maker: form, one layout model (cvModel) for the preview, the PDF and the ATS text (centered header;
-  Summary, Skills, Experience…; bold title + dates on the right, bold company + place), live ATS score, CV version ("hk.cvmaker")
+  Summary, Skills, Experience…; bold title + dates on the right, bold company + place), live ATS score, CV version ("hk.cvmaker");
+  one date when an entry starts and ends on the same date, no issuer repeated in a certification, a hint under an empty
+  Phone field; "What was removed" by the AI (aiRemoved) with "↩ Restore" into its job (a smoke test checks that the
+  preview, the PDF read back and the text give the same words)
 - js/cvpdf.js — "Download PDF": real text PDF built in the browser with pdf-lib (js/vendor/, self-hosted, loaded on
   demand), A4, Helvetica, no browser header/footer, controlled page breaks; print is only the fallback
 - js/salary.js — salary of an offer (provider field or description, FR + EN wording), yearly amount, display
@@ -368,7 +378,9 @@ Read the header comment of any file before modifying it; update the header if be
 - js/tailor.js — "Tailor my CV" dialog: honest gap analysis, prompt to copy for the user's own AI, "Correct, tailor and
   create my CV" (one AI call: corrected + tailored CV opens in the CV maker with the changes and gaps) and "Rewrite
   only" (text) (cv-tailor function, signed-in users, after a notice); improveBox(): "✨ Improve my CV with AI" under the CV
-  score, no offer needed (cv-tailor mode "improve": corrected and improved for the path, opens in the CV maker)
+  score, no offer needed (cv-tailor mode "improve": corrected and improved for the path, opens in the CV maker). The AI
+  gets 12,000 characters of the CV at most (cvForAi: cut at a line end, the notice says what is not sent) and the CV's
+  own language (cvLang, ats.js cvLanguage): the new CV keeps it, in both modes
 - js/samplecv.js — "See an example score": a made-up junior CV for the path scored on the spot (guide step 2, empty CV page),
   nothing saved or sent
 - js/offercoach.js — offer coach: offered salary vs the path's market (pulse.js marketPay), verdict, tips, prompt
@@ -404,7 +416,10 @@ Read the header comment of any file before modifying it; update the header if be
 - supabase/migrations/ — schema and RLS
 - supabase/seed.sql — paths, tracks, steps, tools, tips, keywords (idempotent)
 - supabase/functions/job-search/, delete-account/, cv-tailor/, explain-mistake/, follow-up-reminders/, search-alerts/ — Edge Functions
-  (cv-tailor: AI CV rewrite with Claude; explain-mistake: why a course answer is wrong, "Ask about this lesson" (mode "ask") and the mock interview (mode "interview"), Claude Sonnet 5.5; follow-up-reminders: the opt-in daily e-mail, called by .github/workflows/reminders.yml; search-alerts: the opt-in offer
+  (cv-tailor: AI CV rewrite with Claude, today's date and faithfulness rules in the prompt, removed[] for what was left
+  out, then cv-tailor/checks.mjs checks the answer without AI (numbers, years, employers, schools, certifications,
+  contacts, language, tense, length; plain JS also tested in Node by the smoke tests) and asks Claude once more when
+  something is invented (same request, not counted again in the daily limit); explain-mistake: why a course answer is wrong, "Ask about this lesson" (mode "ask") and the mock interview (mode "interview"), Claude Sonnet 5.5; follow-up-reminders: the opt-in daily e-mail, called by .github/workflows/reminders.yml; search-alerts: the opt-in offer
   alerts e-mail, called by the same workflow until nothing remains)
 - scripts/gen-pages.mjs — static, indexable course and career pages (EN + FR, JSON-LD Course / FAQPage) + sitemap.xml at
   deploy time; js/i18n.js reads `?lang=`, js/app.js `?path=` (guide.js pathFromLink keeps the first-visit guide)

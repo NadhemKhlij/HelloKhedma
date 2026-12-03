@@ -316,6 +316,19 @@ export function matchSkills(required, cvNames) {
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs";
 const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";
 
+// The CV's own language, "fr" or "en", from its most common small words (CV maker review 2026-12-03, A7: sent with an AI
+// rewrite so the CV keeps its language). Same rule as cvLanguage() in supabase/functions/cv-tailor/checks.mjs.
+export function cvLanguage(text) {
+  const FR = new Set(["le", "la", "les", "des", "du", "et", "pour", "avec", "dans", "sur", "une", "aux", "est", "par", "au", "ete", "mes", "nos"]);
+  const EN = new Set(["the", "and", "of", "to", "for", "with", "on", "an", "is", "by", "at", "my", "our", "from", "as", "in"]);
+  let fr = 0, en = 0;
+  for (const w of String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]+/g) || []) {
+    if (FR.has(w)) fr++;
+    if (EN.has(w)) en++;
+  }
+  return fr > en ? "fr" : "en";
+}
+
 // readCvFile(file) → { text, columns }: the CV's text, and columns = true when a page was laid out in columns (the CV
 // score warns about it, atsscore.js). Every page is laid out by pdfLayout(); the words of the whole document help it
 // decide whether a line-end hyphen belongs to the word ("appli-cation") or not ("post-trade").

@@ -4,6 +4,7 @@
 // offers are injected into the page state instead. Each test starts with an empty browser (guest, no localStorage).
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { checkCv, finish, retryPrompt, cvLanguage, presentStart } from "../supabase/functions/cv-tailor/checks.mjs";
 
 // Uncaught errors fail the test. Console errors too, except failed network loads (a third-party hiccup is not a bug).
 let errors = [];
@@ -718,6 +719,33 @@ test("improve my CV with AI: sign-in for guests, the improved CV opens in the CV
   expect(calls[0]).toMatchObject({ mode: "improve", lang: "en" });
   expect(calls[0].offer).toBeUndefined();
   expect(calls[0].cv).toContain("Built 12 Python and SQL pipelines");
+});
+
+// CV maker review 2026-12-03 (A7, A8): in a French interface, an English CV is sent with cvLang "en" (the AI keeps the
+// CV's language); a CV longer than the AI reads is cut at a line end, and the notice before sending says what is not sent.
+test("improve my CV with AI: the CV's language is sent, and a cut CV is announced", async ({ page }) => {
+  const calls = [];
+  await page.route("**/functions/v1/cv-tailor", async (route) => { calls.push(route.request().postDataJSON()); await route.fulfill(fake({ error: "stop", code: "busy" }, "application/json")); });
+  await page.addInitScript(() => localStorage.setItem("hk.lang", "fr"));
+  await open(page, "#/cv");
+  const jobs = Array.from({ length: 75 }, (_, i) => `Support Engineer ${i}, Northwind Bank 2010 – 2011\n• Handled the incidents of the trading desks and the batch for the team, with the vendor and the risk managers of the bank`).join("\n");
+  const cvText = `Alex Martin\nalex@example.com\nEXPERIENCE\n${jobs}\nEDUCATION\nMSc Computer Science, Paris-Saclay University 2016\nCERTIFICATIONS\nITIL 4 Foundation (Axelos), 2021`;
+  expect(cvText.length).toBeGreaterThan(12000);
+  await page.fill("#cv", cvText);
+  await page.click("#cvSave");
+  await page.evaluate(async () => { (await import("/js/state.js")).state.user = { id: "test-user" }; });
+  await page.click("#cvSave");
+  const box = page.locator("[data-improve]");
+  await box.getByRole("button", { name: "✨ Améliorer mon CV" }).click();
+  const cut = box.locator("[data-cv-cut]");
+  await expect(cut).toContainText("Votre CV est trop long pour l’IA");
+  await expect(cut).toContainText("EDUCATION, CERTIFICATIONS"); // the headings that are not sent
+  await box.getByRole("button", { name: "Envoyer et améliorer mon CV" }).click();
+  await expect.poll(() => calls.length).toBe(1);
+  expect(calls[0]).toMatchObject({ mode: "improve", lang: "fr", cvLang: "en" });
+  expect(calls[0].cv.length).toBeLessThanOrEqual(12000);
+  expect(cvText.startsWith(calls[0].cv)).toBe(true);
+  expect(calls[0].cv.endsWith("bank")).toBe(true); // cut at the end of a line
 });
 
 // "Correct, tailor and create my CV" needs sign-in and the Claude API, so the function's answer is fed to the CV maker directly.
@@ -1919,6 +1947,49 @@ test("CV maker: same-year dates, issuer, phone hint, preview = PDF = text", asyn
   expect(r.pdfColumns).toBe(false); // the CV maker's one-column PDF, with dates on the right, is not "columns"
   await phone.fill("+33 6 12 34 56 78");
   await expect(hint).toBeHidden();
+});
+
+// CV maker review 2026-12-03 (A5): the cv-tailor function checks the AI's CV without AI (supabase/functions/cv-tailor/
+// checks.mjs, run here in Node): numbers, years, employers, certifications and contact details that the CV does not
+// have, the CV's language, present tense on a job that has ended, a CV cut to half its words; invented contact details
+// and certifications are removed, invented numbers become [number?], a missing phone is asked for. Fictional CV.
+test("CV AI rewrite: output checks find invented facts, wrong tense and lost words", () => {
+  const input = ["Alex Martin", "alex@example.com | linkedin.com/in/alex", "Application support engineer with 5 years in capital markets.",
+    "DETAILED EXPERIENCE", "Support Engineer, Northwind Bank 01/2025 – Present", "• Handle 20–30 incidents a week for a team of 5",
+    "• Consolidated three applications into one, retiring 2 servers", "Technical Account Manager, Contoso 03/2021 – 08/2025",
+    "• Ran weekly service reviews with 4 bank clients", "• Answered each complaint within a day", "EDUCATION", "MSc, Paris-Saclay University 2016",
+    "CERTIFICATIONS", "Microsoft Certified: Azure Fundamentals (Microsoft), 2023", ...Array(60).fill("• Wrote the runbooks of the trading platforms")].join("\n");
+  const job = (role, company, start, end, bullets) => ({ role, company, location: "", start, end, context: "", bullets });
+  const base = { lang: "en", name: "Alex Martin", headline: "Support Engineer", email: "alex@example.com", phone: "", location: "", links: "linkedin.com/in/alex",
+    summary: "Application support engineer with 7 years in capital markets.", skills: "Support: incidents",
+    experience: [job("Support Engineer", "Northwind Bank", "01/2025", "", "Handle 20-30 incidents a week for a team of 5\nConsolidated 3 applications into one, retiring 2 servers"),
+      job("Technical Account Manager", "Contoso", "03/2021", "08/2025", "Ran weekly service reviews with 4 bank clients")],
+    education: [{ degree: "MSc", school: "Paris-Saclay University", location: "", start: "2016", end: "2016", details: "" }], projects: [], involvement: [],
+    certifications: "Microsoft Certified: Azure Fundamentals, 2023", languages: "", changes: [], notes: [], removed: [] };
+  const kinds = (out) => checkCv(input, out, { today: "2026-12-03" }).problems.map((p) => `${p.kind}${p.severe ? "!" : ""}:${p.value}`);
+  // Faithful (a spelled-out number written as a digit, "7 years" from the dates, the issuer left out): no problem but length.
+  expect(kinds(base)).toEqual([`short:${checkCv(input, base, { today: "2026-12-03" }).outWords}/${checkCv(input, base, { today: "2026-12-03" }).inWords}`]);
+  const bad = { ...base, summary: "Leading a team of 12 engineers, 40% faster.", phone: "+33 6 11 22 33 44", links: "linkedin.com/in/alex\ngithub.com/alexm",
+    experience: [base.experience[0], job("Technical Account Manager", "Contoso", "03/2021", "08/2025", "Run weekly service reviews with 4 bank clients\nAnswers each complaint within a day\nPasses feedback to the product team"),
+      job("Analyst", "Fabrikam", "2014", "2015", "Built reports")],
+    certifications: "Microsoft Certified: Azure Fundamentals, 2023\nPMP (PMI), 2022" };
+  const problems = checkCv(input, bad, { today: "2026-12-03" }).problems;
+  expect(problems.filter((p) => p.kind !== "short").map((p) => `${p.kind}${p.severe ? "!" : ""}:${p.value}`)).toEqual(["number!:12", "number!:40", "year!:2014", "year!:2015",
+    "entity!:Fabrikam", "entity!:PMP (PMI)", "contact:+33 6 11 22 33 44", "contact:github.com/alexm",
+    "tense!:Run weekly service reviews with 4 bank clients", "tense!:Answers each complaint within a day", "tense!:Passes feedback to the product team"]);
+  expect(retryPrompt(problems.filter((p) => p.severe))).toContain('- The number "40" (summary) is not in the CV.');
+  const fixed = finish(input, bad, problems, "en");
+  expect(fixed.summary).toBe("Leading a team of [number?] engineers, [number?]% faster.");
+  expect([fixed.phone, fixed.links, fixed.certifications]).toEqual(["", "linkedin.com/in/alex", "Microsoft Certified: Azure Fundamentals, 2023"]);
+  expect(fixed.notes).toContain("Your CV has no phone number: add the one you answer (recruiters often call first).");
+  expect(finish(input.replace("linkedin.com/in/alex", ""), base, [], "fr").notes.some((n) => /LinkedIn/.test(n))).toBe(true);
+  // The CV's own language, and present tense detection (French present vs participle; English base and -s forms).
+  expect([cvLanguage(input), cvLanguage("Gestion des incidents et pilotage de la recette pour les équipes du support")]).toEqual(["en", "fr"]);
+  expect(checkCv(input, { ...base, lang: "fr" }).problems.some((p) => p.kind === "language" && p.severe)).toBe(true);
+  const fr = ["Gère les incidents", "Géré les incidents", "Assure le support", "Assuré le support", "Gestion des incidents", "Conçois les tableaux"];
+  expect(fr.map((x) => presentStart(x, "fr"))).toEqual([true, false, true, false, false, true]);
+  const en = ["Run the checks", "Runs the checks", "Ran the checks", "Handled 30 incidents", "Set up the alerts", "Root cause analysis"];
+  expect(en.map((x) => presentStart(x, "en"))).toEqual([true, true, false, false, false, false]);
 });
 
 // CV maker review 2026-12-03 (C): PDF reading. Pure functions on hand-made pdf.js items: line-end hyphens, two columns

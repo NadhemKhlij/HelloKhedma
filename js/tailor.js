@@ -10,11 +10,15 @@
 //   place where the CV text leaves the browser, and only on that explicit click. "Create my CV for this offer" (same
 //   notice, same limit) gets the whole CV back as structured data and opens it in the CV maker (cvmaker.js).
 // - improveBox(): "✨ Improve my CV with AI" under the CV score on #/cv, with no offer (mode "improve", same notice and limit).
+// - CV maker review 2026-12-03: the AI reads 12,000 characters of the CV at most (cvForAi): the cut falls at a line end
+//   and every notice before sending (and the prompt to copy) says what is not sent (A8); the CV's own language goes with
+//   it (cvLang, ats.js cvLanguage), so a French interface does not turn an English CV into French (A7).
 import { $, h, copyText, toast } from "./lib.js";
 import { t, lang, skillLabel } from "./i18n.js";
 import { sb } from "./supabase.js";
 import { state, path, fitColor, skillChip } from "./state.js";
-import { extractSkills, matchSkills } from "./ats.js";
+import { extractSkills, matchSkills, cvLanguage } from "./ats.js";
+import { sectionOf } from "./atsscore.js";
 // cvmaker.js is loaded when an AI CV arrives (audit 2026-11-23 P3); opening #/cv/maker sets it up (cvpage.js).
 import { gapTrainings } from "./gaps.js";
 import { countFeature } from "./usage.js";
@@ -99,6 +103,27 @@ const AI_ERRORS = {
 //   the user checks it there and prints it or saves it as a CV version;
 // - "Rewrite with AI": rewritten bullet points, gaps and questions as text only, with a copy button.
 // The CV and the offer go to the cv-tailor function (Claude API) only when the user confirms the notice.
+// The CV as the AI gets it: 12,000 characters at most (the cv-tailor function's limit), cut at the end of a line. cut:
+// null, or { chars, from, heads }: the CV's length, the first words not sent and the headings in the part not sent.
+const MAX_CV = 12000;
+export function cvForAi(text = state.cv.text) {
+  const all = String(text || "");
+  if (all.length <= MAX_CV) return { text: all, cut: null };
+  let end = all.lastIndexOf("\n", MAX_CV);
+  if (end < MAX_CV * 0.8) end = MAX_CV;
+  const rest = all.slice(end).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const heads = [...new Set(rest.filter((l) => sectionOf(l) || (l.length <= 40 && /\p{L}/u.test(l) && l === l.toUpperCase())))].slice(0, 4);
+  return { text: all.slice(0, end), cut: { chars: all.length, from: (rest[0] || "").slice(0, 60), heads } };
+}
+// Said before every send (and under the prompt to copy) when the CV is cut.
+function cutNotice(cut) {
+  if (!cut) return null;
+  return h("p", { class: "text-xs", style: "color:var(--warn)", "data-cv-cut": "" },
+    t("Your CV is too long for the AI ({n} characters, 12,000 at most): the end is not sent, from \"{from}…\".", { n: cut.chars.toLocaleString(lang), from: cut.from }),
+    cut.heads.length ? ` ${t("Not sent with it: {list}.", { list: cut.heads.join(", ") })}` : "",
+    ` ${t("Shorten your CV, or move what matters most higher, then send.")}`);
+}
+
 // One call to the cv-tailor function; throws an Error with a code (AI_ERRORS) on failure.
 async function callCvTailor(body) {
   const { data, error } = await sb.functions.invoke("cv-tailor", { body });
@@ -130,6 +155,7 @@ export function improveBox({ found = [], missing = [] } = {}) {
   const go = h("button", { type: "button", class: "btn justify-self-start", onClick: () => {
     out.replaceChildren(h("div", { class: "rounded-lg p-3 text-sm grid gap-2", style: "background:var(--bg);border:1px solid var(--accent)" },
       h("p", {}, t("Your CV will be sent to Claude, Anthropic's AI, to improve it. HelloKhedma does not store it. Up to 5 AI rewrites a day.")),
+      cutNotice(cvForAi().cut) || "",
       h("p", { class: "mute text-xs" }, t("The CV is opened in the CV maker, in place of the form's current content. Your saved CV versions are kept.")),
       h("div", { class: "flex flex-wrap gap-2" },
         h("button", { type: "button", class: "btn", onClick: run }, t("Send and improve my CV")),
@@ -139,7 +165,8 @@ export function improveBox({ found = [], missing = [] } = {}) {
     go.disabled = true;
     out.replaceChildren(h("p", { class: "mute text-sm" }, t("Improving your CV… this can take up to two minutes.")));
     try {
-      const data = await callCvTailor({ cv: state.cv.text.slice(0, 12000), matched: found, missing, role, lang, mode: "improve" });
+      const send = cvForAi().text;
+      const data = await callCvTailor({ cv: send, cvLang: cvLanguage(send), matched: found, missing, role, lang, mode: "improve" });
       if (!data?.cv) throw Object.assign(new Error(t("Update the cv-tailor function to use this.")), { code: "outdated" });
       const mk = await import("./cvmaker.js");
       if (!mk.loadAiCv(data.cv, t("the {path} path", { path: role }))) { out.replaceChildren(); return; }
@@ -170,6 +197,7 @@ function aiSection({ offer, r }) {
   function showNotice(mode) {
     out.replaceChildren(h("div", { class: "rounded-lg p-3 text-sm grid gap-2", style: "background:var(--bg);border:1px solid var(--accent)" },
       h("p", {}, t("Your CV and this offer will be sent to Claude, Anthropic's AI, to write the suggestions. HelloKhedma does not store them. Up to 5 rewrites a day.")),
+      cutNotice(cvForAi().cut),
       mode === "cv" ? h("p", { class: "mute text-xs" }, t("The CV is opened in the CV maker, in place of the form's current content. Your saved CV versions are kept.")) : null,
       h("div", { class: "flex flex-wrap gap-2" },
         h("button", { type: "button", class: "btn", onClick: () => run(mode) }, mode === "cv" ? t("Send and create the CV") : t("Send and rewrite")),
@@ -181,8 +209,9 @@ function aiSection({ offer, r }) {
     out.replaceChildren(h("p", { class: "mute text-sm" }, mode === "cv"
       ? t("Correcting and tailoring your CV for this offer… this can take up to two minutes.") : t("Rewriting… this can take up to a minute.")));
     try {
+      const send = cvForAi().text;
       const data = await callCvTailor({
-        cv: state.cv.text.slice(0, 12000), offer: { title: offer.title, company: offer.company, text: String(offer.text || "").slice(0, 6000) },
+        cv: send, cvLang: cvLanguage(send), offer: { title: offer.title, company: offer.company, text: String(offer.text || "").slice(0, 6000) },
         matched: r.matched, missing: r.missing, role: path()?.name || offer.title, lang, mode,
       });
       if (mode === "cv") {
@@ -234,7 +263,7 @@ export function openTailor(offer) {
   const forward = linesToPutForward(state.cv.text, r.matched);
   const prompt = PROMPTS[lang === "fr" ? "fr" : "en"]({
     role: path()?.name || offer.title, matched: r.matched.map(skillLabel).join(", "), missing: r.missing.map(skillLabel).join(", "),
-    title: offer.title, company: offer.company, offer: String(offer.text || "").slice(0, 6000), cv: state.cv.text.slice(0, 12000),
+    title: offer.title, company: offer.company, offer: String(offer.text || "").slice(0, 6000), cv: cvForAi().text,
   });
   const area = h("textarea", { class: "input w-full text-xs font-mono", rows: "7", readonly: true, "aria-label": t("Prompt for your AI assistant") }, prompt);
   const ext = (href, label) => h("a", { href, target: "_blank", rel: "noopener noreferrer", class: "btn-ghost" }, label);
@@ -260,6 +289,7 @@ export function openTailor(offer) {
       h("p", { class: "text-sm font-medium" }, t("Rewrite it with your AI assistant")),
       h("p", { class: "mute text-xs" }, t("This prompt contains your CV and the offer, with strict honesty rules. It only leaves this device if you paste it somewhere. Check every line the AI writes before using it.")),
       // Folded by default (it is long): Copy works without opening it.
+      cutNotice(cvForAi().cut),
       h("details", { class: "text-sm" }, h("summary", { class: "cursor-pointer", style: "color:var(--accent-ink)" }, t("Show the prompt")), h("div", { class: "mt-2" }, area)),
       h("div", { class: "flex flex-wrap gap-2" },
         h("button", { type: "button", class: "btn", onClick: () => copy(prompt, area) }, t("📋 Copy the prompt")),

@@ -120,8 +120,10 @@ function scoreChange(score) {
   return typeof before === "number" && before !== score ? score - before : 0;
 }
 
-// Panel 2: score, fixes, path keywords and skills of the active CV.
-function renderCvScore() {
+// Panel 2: score, fixes, path keywords and skills of the active CV. Drawn again on sign-in / sign-out (app.js onUser):
+// "✨ Improve my CV with AI" depends on it, and the score is first drawn before the session is known (2026-12-03 fix:
+// a signed-in user saw "Sign in to use it").
+export function renderCvScore() {
   const r = pathReport();
   $("#cvScoreSub").textContent = r
     ? t("Scored for the {path} path: its keywords and job titles. Fix the points below, save, and watch it go up.", { path: path()?.name || "" })

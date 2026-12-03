@@ -1981,3 +1981,32 @@ test("companies hiring in Tunisia: suggested with TN, only their Tunisian jobs",
   await expect(page.locator("#results > li")).toHaveCount(2);
   await expect(page.locator("#results")).not.toContainText("Algiers");
 });
+
+// Signed in from a saved session (as on the owner's phone, 2026-12-03): the CV score is drawn at start-up before the
+// session is known, and must be drawn again once it is: "Improve my CV with AI" offers the button, not "Sign in".
+test("a saved session: the CV page offers the AI improvement, not a sign-in", async ({ page }) => {
+  // Career content (paths, resources, tracks, steps) comes from the database as for a guest (the test's session token is
+  // not a real one, so the public key goes instead); account tables are answered by the test.
+  await page.route(/\/rest\/v1\/(career_paths|path_resources|training_tracks|training_steps)/, (route) => {
+    const hd = route.request().headers();
+    return route.continue({ headers: { ...hd, authorization: `Bearer ${hd.apikey}` } });
+  });
+  await page.route(/\/rest\/v1\/(?!career_paths|path_resources|training_tracks|training_steps)/, (route) => route.request().method() === "GET"
+    ? route.fulfill(fake([])) : route.fulfill({ status: 201, headers: { "Access-Control-Allow-Origin": "*" }, contentType: "application/json", body: "[]" }));
+  await page.route("**/auth/v1/**", (route) => route.fulfill(fake({ id: "00000000-0000-0000-0000-000000000002", email: "sami@example.com", aud: "authenticated" })));
+  await page.goto("/index.html#/cv");
+  const url = await page.evaluate(async () => (await import("/js/supabase.js")).CONFIG.SUPABASE_URL);
+  const ref = new URL(url).hostname.split(".")[0];
+  await page.evaluate(([k]) => {
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    localStorage.setItem(k, JSON.stringify({ access_token: "x.y.z", refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: exp,
+      user: { id: "00000000-0000-0000-0000-000000000002", email: "sami@example.com", aud: "authenticated" } }));
+    localStorage.setItem("hk.cvs", JSON.stringify([{ id: "c1", name: "My CV", text: "Sami Ben Ali\nsami@example.com\nApplication support engineer\nExperience\nManaged incidents with ITIL and ServiceNow, SQL, Linux\nEducation\nSkills: SQL, Linux, ITIL", path_id: null, updated_at: new Date().toISOString() }]));
+    localStorage.setItem("hk.cv.active", "c1");
+  }, [`sb-${ref}-auth-token`]);
+  await page.reload();
+  await expect(page.locator("html[data-ready]")).toBeAttached({ timeout: 15_000 });
+  const box = page.locator("[data-improve]");
+  await expect(box.getByRole("button", { name: "✨ Improve my CV" })).toBeVisible({ timeout: 10_000 });
+  await expect(box).not.toContainText("Sign in to use it");
+});

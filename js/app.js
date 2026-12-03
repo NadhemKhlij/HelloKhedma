@@ -26,7 +26,7 @@ import { showRoute, refreshInterview, refreshSkillCheck, refreshMock, coursesRea
 import { PROG_KEY, loadTracks, loadProgress, renderLearn, initTraining } from "./training.js";
 import { initGuide, markPathChosen, guideSeenOnAccount, pathFromLink } from "./guide.js";
 import { renderSearchControls, renderOffers, resetOffers, loadCompanyJobs, initOffers, renderSavedSearches, maybeAutoSearch } from "./offers.js";
-import { renderCvVersions, renderCvSkills, useCvForPath, initCvPage } from "./cvpage.js";
+import { renderCvVersions, renderCvSkills, renderCvScore, useCvForPath, initCvPage } from "./cvpage.js";
 import { refreshTracker, initApplications } from "./applications.js";
 import { renderStatus, initAccount } from "./account.js";
 import { countFeature, touchSeen } from "./usage.js";
@@ -164,6 +164,10 @@ async function onUser(user) {
   if (user && state.cards.length) guideSeenOnAccount(); // an existing account on a new device: no first-visit guide
   renderLearn(); renderStatus();
   state.alerts = undefined; renderSavedSearches(); // offer alerts (🔔) of this account
+  // Pages drawn before the session was known: the CV score's "Improve my CV with AI" (sign-in or the button) and Home's
+  // greeting with the first name.
+  renderCvScore();
+  if (/^#\/?$/.test(location.hash || "#/")) showRoute(false);
 }
 
 /* ---------- errors: friendly message + optional Sentry (CONFIG.SENTRY_DSN) ---------- */

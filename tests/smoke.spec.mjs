@@ -1865,6 +1865,62 @@ test("CV score: present tense, qualified headings, summary without heading, colu
   expect(r.wrappedWeak).toEqual([]);
 });
 
+// CV maker review 2026-12-03 (E): one date when an entry starts and ends on the same date, an issuer is not repeated in a
+// certification, a hint under the empty Phone field (never a number filled in), and the preview, the PDF and the plain
+// text give the same words in the same order (the PDF read back with pdf.js and ats.js pdfLayout: one column).
+test("CV maker: same-year dates, issuer, phone hint, preview = PDF = text", async ({ page }) => {
+  for (const f of ["pdf.min.mjs", "pdf.worker.min.mjs"]) {
+    await page.route(`https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/${f}`, (route) => route.fulfill({
+      path: `node_modules/pdfjs-dist/build/${f}`, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" } }));
+  }
+  await page.addInitScript(() => localStorage.setItem("hk.cvmaker", JSON.stringify({ lang: "en", name: "Alex Martin",
+    headline: "Application Support Engineer", email: "alex.martin@example.com", phone: "", location: "Paris, France",
+    links: "linkedin.com/in/alex-martin-example", summary: "Application support engineer with 5 years in capital markets.",
+    skills: "Support: incident management, Control-M\nData: SQL, Python",
+    experience: [{ role: "Application Support Engineer", company: "Northwind Bank", location: "Paris", start: "01/2025", end: "",
+      context: "", bullets: "Handle 20-30 incidents a week on the trading platforms\nAutomated the morning checks of the end-of-day batch in Python and Control-M, so failures are fixed before the desks open" },
+    { role: "Technical Account Manager", company: "Contoso", location: "London", start: "03/2021", end: "08/2025", context: "",
+      bullets: "Ran weekly service reviews with 4 bank clients" }],
+    education: [{ degree: "MSc Computer Science", school: "Paris-Saclay University", location: "", start: "2016", end: "2016", details: "" }],
+    certifications: "Microsoft Certified: Azure Fundamentals (Microsoft), 2023\nITIL 4 Foundation (Axelos), 2021", languages: "French: native\nEnglish: C1" })));
+  await open(page, "#/cv/maker");
+  await expect(page.locator("#cvPreview")).toContainText("Alex Martin");
+  const phone = page.locator("#cvmForm input[type=tel]");
+  const hint = page.getByText("Recruiters often call before they write");
+  await expect(hint).toBeVisible(); // empty phone: the hint
+  await expect(phone).toHaveValue(""); // never filled in for the user
+  const r = await page.evaluate(async () => {
+    const { cvModel, cvText, noRepeatedIssuer } = await import("/js/cvmaker.js");
+    const { cvPdf } = await import("/js/cvpdf.js");
+    const { pdfLayout } = await import("/js/ats.js");
+    const pdfjs = await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";
+    const doc = await pdfjs.getDocument({ data: await cvPdf(cvModel()) }).promise;
+    const laid = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      const pg = await doc.getPage(p);
+      laid.push(pdfLayout((await pg.getTextContent()).items, { width: pg.view[2] - pg.view[0] }));
+    }
+    const words = (s) => s.toLowerCase().match(/[\p{L}\d]+/gu) || [];
+    const text = cvText();
+    return { text, textWords: words(text), previewWords: words(document.querySelector("#cvPreview").innerText),
+      pdfWords: words(laid.map((x) => x.text).join("\n")), pdfColumns: laid.some((x) => x.columns),
+      issuer: ["Microsoft Certified: Azure Fundamentals (Microsoft), 2023", "ITIL 4 Foundation (Axelos), 2021", "AZ-900 (Microsoft)",
+        "Certification Google Analytics (google), 2024"].map(noRepeatedIssuer) };
+  });
+  expect(r.text).toContain("MSc Computer Science | 2016\n"); // not "2016 – 2016"
+  expect(r.text).not.toContain("2016 – 2016");
+  expect(r.text).toContain("• Microsoft Certified: Azure Fundamentals | 2023");
+  expect(r.text).toContain("Application Support Engineer | 01/2025 – Present");
+  expect(r.issuer).toEqual(["Microsoft Certified: Azure Fundamentals, 2023", "ITIL 4 Foundation (Axelos), 2021", "AZ-900 (Microsoft)",
+    "Certification Google Analytics, 2024"]);
+  expect(r.previewWords).toEqual(r.textWords);
+  expect(r.pdfWords).toEqual(r.textWords);
+  expect(r.pdfColumns).toBe(false); // the CV maker's one-column PDF, with dates on the right, is not "columns"
+  await phone.fill("+33 6 12 34 56 78");
+  await expect(hint).toBeHidden();
+});
+
 // CV maker review 2026-12-03 (C): PDF reading. Pure functions on hand-made pdf.js items: line-end hyphens, two columns
 // with a header band read in order, a one-column CV with dates on the right is not "columns", wrapped bullets become one
 // line each, bullets drawn as shapes get "• ".

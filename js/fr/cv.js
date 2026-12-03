@@ -240,4 +240,5 @@ export default {
   "Your CV uses columns: ATS often read them out of order": "Votre CV est en colonnes : les ATS les lisent souvent dans le désordre",
   "Rebuild it in one column: the CV maker fills its form from your CV (\"📄 Fill the form from my CV\") and makes a one-column PDF.": "Refaites-le sur une colonne : le créateur de CV remplit son formulaire avec votre CV (« 📄 Remplir le formulaire avec mon CV ») et produit un PDF sur une colonne.",
   "Open the CV maker": "Ouvrir le créateur de CV",
+  "Recruiters often call before they write: add the number you answer. HelloKhedma never fills it in for you.": "Les recruteurs appellent souvent avant d’écrire : ajoutez le numéro auquel vous répondez. HelloKhedma ne le remplit jamais à votre place.",
 };

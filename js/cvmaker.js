@@ -14,6 +14,8 @@
 // - "Download PDF" builds the PDF in the browser (cvpdf.js; falls back to printing the page if it cannot load).
 //   "Use as a CV version" saves the plain text as a CV version (cvs.js), linked to the draft so later saves update it;
 //   it then scores offers like any CV. "Download .txt" gives the same plain text.
+// - CV maker review 2026-12-03 (E): one date when an entry starts and ends on the same date, no issuer repeated in a
+//   certification, a hint under an empty Phone field; preview, PDF and text stay one model (checked by a smoke test).
 // - loadAiCv() fills the form with a CV corrected and tailored by AI for one offer ("Correct, tailor and create my CV" in
 //   tailor.js, via the cv-tailor function): what was changed and the AI's notes (gaps, [number?] to fill in) are shown
 //   above the form until hidden, and "Use as a CV version" then saves it as a new version named after the offer.
@@ -56,13 +58,24 @@ const save = () => { ls.set(KEY, JSON.stringify(cv)); localChange(); };
 window.addEventListener("hk:cvs-synced", () => { cv = load(); if (!$("#cvMakerTab")?.hidden) renderCvMaker(); });
 const lines = (s) => (s || "").split(/\r?\n/).map((x) => x.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
 const skillsOf = (s) => (s || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
-const dates = (e, H) => [e.start, e.end || (e.start ? H.present : "")].filter(Boolean).join(" – ");
+// CV maker review 2026-12-03 (E1): "2016 – 2016" reads like a mistake: one date when the start and the end are the same.
+const dates = (e, H) => {
+  const start = (e.start || "").trim(), end = (e.end || "").trim();
+  if (start && end && start.toLowerCase() === end.toLowerCase()) return start;
+  return [start, end || (start ? H.present : "")].filter(Boolean).join(" – ");
+};
 const join = (...xs) => xs.filter(Boolean).join(", ");
 // Skills: grouped ("Databases: SQL, Oracle", one group per line) or a plain comma-separated list.
 const skillLines = (s) => (s || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
 const grouped = (s) => skillLines(s).some((l) => /^[^:,]{2,40}:\s*\S/.test(l));
 // "2025 - Name" or "Name (2025)" / "Name - 2025" → { text: "Name", right: "2025" }; other lines stay as they are.
-const certLine = (l) => {
+// The issuer is dropped from the name when repeated (noRepeatedIssuer).
+// CV maker review 2026-12-03 (E2): "Microsoft Certified: Azure Fundamentals (Microsoft)": an issuer in brackets is left out
+// when the name before it already says it.
+const fold = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+export const noRepeatedIssuer = (l) => l.replace(/\s*\(([^()]{2,60})\)/g, (all, who, at, line) => (fold(line.slice(0, at)).includes(fold(who.trim())) ? "" : all));
+const certLine = (line) => {
+  const l = noRepeatedIssuer(line);
   let m = l.match(/^((?:19|20)\d{2})\s*[-–—:|]\s*(.+)$/);
   if (m) return { text: m[2].trim(), right: m[1] };
   m = l.match(/^(.+?)\s*(?:[-–—,|]\s*|\()((?:19|20)\d{2})\)?$/);
@@ -194,10 +207,15 @@ const later = () => { save(); clearTimeout(timer); timer = setTimeout(redraw, 15
 /* ---------- form ---------- */
 const field = (label, key, obj = cv, opts = {}) => {
   const tag = opts.rows ? "textarea" : "input";
+  // opts.hintIf(value): the hint shows only while it is true (the phone hint, while the field is empty).
+  const hint = opts.hint ? h("span", { class: "mute text-xs", hidden: opts.hintIf ? !opts.hintIf(obj[key] || "") : null }, opts.hint) : null;
   const el = h(tag, { class: "input w-full", value: opts.rows ? null : obj[key] || "", rows: opts.rows || null, placeholder: opts.ph || "",
-    type: opts.type || null, maxlength: opts.max || null, onInput: (e) => { obj[key] = e.target.value; later(); } });
+    type: opts.type || null, maxlength: opts.max || null, onInput: (e) => {
+      obj[key] = e.target.value; later();
+      if (hint && opts.hintIf) hint.hidden = !opts.hintIf(e.target.value);
+    } });
   if (opts.rows) el.value = obj[key] || "";
-  return h("label", { class: `grid gap-1 text-sm ${opts.wide ? "sm:col-span-2" : ""}` }, h("span", { class: "mute" }, label), el, opts.hint ? h("span", { class: "mute text-xs" }, opts.hint) : null);
+  return h("label", { class: `grid gap-1 text-sm ${opts.wide ? "sm:col-span-2" : ""}` }, h("span", { class: "mute" }, label), el, hint);
 };
 const group = (title, ...kids) => h("fieldset", { class: "grid gap-3 sm:grid-cols-2 rounded-xl p-4", style: "border:1px solid var(--line)" },
   h("legend", { class: "px-1 font-semibold text-sm" }, title), ...kids);
@@ -234,7 +252,9 @@ function drawForm() {
           h("option", { value: "en", selected: cv.lang === "en" }, "English"), h("option", { value: "fr", selected: cv.lang === "fr" }, "Français")))),
     group(t("Contact"),
       field(t("Full name"), "name"), field(t("Headline (target job title)"), "headline", cv, { ph: path()?.job_titles?.[0] || "" }),
-      field(t("Email"), "email", cv, { type: "email" }), field(t("Phone"), "phone", cv, { type: "tel" }),
+      // CV maker review 2026-12-03 (E3): a CV without a phone loses calls; a hint while it is empty, never a number filled in.
+      field(t("Email"), "email", cv, { type: "email" }), field(t("Phone"), "phone", cv, { type: "tel", hintIf: (v) => !v.trim(),
+        hint: t("Recruiters often call before they write: add the number you answer. HelloKhedma never fills it in for you.") }),
       field(t("City, country"), "location"), field(t("Links (one per line): LinkedIn, GitHub, portfolio"), "links", cv, { rows: 2 })),
     group(t("Summary"), field(t("2 or 3 lines: who you are, what you bring, what you look for"), "summary", cv, { rows: 3, wide: true })),
     group(t("Skills"), field(t("One group per line (\"Databases: SQL, Oracle\") or a comma-separated list, with the exact words recruiters use"), "skills", cv, { rows: 4, wide: true }), skillSuggestions()),

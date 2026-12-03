@@ -117,7 +117,6 @@ export default {
   "Speech engine ready.": "Moteur de reconnaissance vocale prêt.",
   "The first time, your browser downloads the speech engine from HelloKhedma (about 100 MB, kept for next time). It runs on your device: your voice is never uploaded.":
     "La première fois, votre navigateur télécharge le moteur de reconnaissance vocale depuis HelloKhedma (environ 100 Mo, gardés pour la suite). Il fonctionne sur votre appareil : votre voix n’est jamais envoyée.",
-  "The interviewer speaks aloud (a voice installed on your device)": "Le recruteur parle à voix haute (une voix installée sur votre appareil)",
   "Hands-free: stop recording when I pause for a few seconds": "Mains libres : arrêter l’enregistrement quand je marque une pause de quelques secondes",
   "Show my camera, like a video call (only you see it, nothing is recorded)": "Afficher ma caméra, comme en visio (vous seul la voyez, rien n’est enregistré)",
   "Prepare for a specific job offer (AI interviewer)": "Préparer une offre précise (recruteur IA)",
@@ -256,4 +255,10 @@ export default {
   "I'm hearing you… pause a few seconds when you have finished.": "Je vous entends… faites une pause de quelques secondes quand vous avez terminé.",
   "I'm hearing you… press Done answering when you have finished.": "Je vous entends… appuyez sur « J’ai terminé » quand vous avez fini.",
   "I can hear you only faintly: speak a little closer to the microphone, then press Done answering.": "Je vous entends à peine : parlez un peu plus près du micro, puis appuyez sur « J’ai terminé ».",
+  // Mock interview: the browser's natural voice (2026-12-03)
+  "The interviewer speaks aloud": "Le recruteur parle à voix haute",
+  "Natural voice from your browser when it has one (your browser sends the interviewer's lines, never your voice, to its speech service: Microsoft for Edge, Google for Chrome)": "Voix naturelle de votre navigateur quand il en a une (votre navigateur envoie les phrases du recruteur, jamais votre voix, à son service de synthèse vocale : Microsoft pour Edge, Google pour Chrome)",
+  "No voice is available in this browser: the questions will show as text.": "Aucune voix n’est disponible dans ce navigateur : les questions s’afficheront en texte.",
+  "Hi, I'm {name}. I'll be your interviewer today. Take your time with each answer.": "Bonjour, je suis {name}. Je serai votre recruteur aujourd’hui. Prenez votre temps pour chaque réponse.",
+  "▶ Hear the voice": "▶ Écouter la voix",
 };

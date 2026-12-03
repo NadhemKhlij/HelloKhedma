@@ -1336,6 +1336,31 @@ test("mock interview: a guest practises with typed answers and gets the report",
   await expect(page.getByRole("button", { name: "Open the report" })).toHaveCount(1);
 });
 
+// Interviewer voice (js/mock.js chooseVoice, owner's choice 2026-12-03): the browser's natural voice when allowed (Edge's
+// "Online (Natural)", Chrome's Google voices), with the interviewer's gender; installed voices only when "Natural voice"
+// is off; "Female" is never taken for "male".
+test("mock interview: the interviewer's voice is a natural one with the right gender", async ({ page }) => {
+  await open(page, "#/mock");
+  const r = await page.evaluate(async () => {
+    const { chooseVoice } = await import("./js/mock.js");
+    const v = (name, lang, localService, isDefault = false) => ({ name, lang, localService, default: isDefault });
+    const edge = [v("Microsoft David - English (United States)", "en-US", true, true), v("Microsoft Zira - English (United States)", "en-US", true),
+      v("Microsoft Ava Online (Natural) - English (United States)", "en-US", false), v("Microsoft Andrew Online (Natural) - English (United States)", "en-US", false),
+      v("Microsoft Denise Online (Natural) - French (France)", "fr-FR", false), v("Microsoft Henri Online (Natural) - French (France)", "fr-FR", false),
+      v("Microsoft Hortense - French (France)", "fr-FR", true)];
+    const chrome = [v("Google US English", "en-US", false), v("Google UK English Female", "en-GB", false), v("Google UK English Male", "en-GB", false)];
+    const name = (x) => x?.name || null;
+    return {
+      edgeSarah: name(chooseVoice(edge, "Sarah", "en", true)), edgeMehdi: name(chooseVoice(edge, "Mehdi", "en", true)),
+      edgeMehdiFr: name(chooseVoice(edge, "Mehdi", "fr", true)), edgeSarahInstalled: name(chooseVoice(edge, "Sarah", "en", false)),
+      chromeMehdi: name(chooseVoice(chrome, "Mehdi", "en", true)), chromeInstalled: name(chooseVoice(chrome, "Sarah", "en", false)),
+    };
+  });
+  expect(r).toEqual({ edgeSarah: "Microsoft Ava Online (Natural) - English (United States)",
+    edgeMehdi: "Microsoft Andrew Online (Natural) - English (United States)", edgeMehdiFr: "Microsoft Henri Online (Natural) - French (France)",
+    edgeSarahInstalled: "Microsoft Zira - English (United States)", chromeMehdi: "Google UK English Male", chromeInstalled: null });
+});
+
 // Speech detection (js/speech.js): a person already talking when the microphone opens (the first sound sets the
 // background level) is heard within a second, at the first word after a short gap. Frames of ~43 ms: words at 0.1 and
 // gaps at 0.002, 250 ms each, loud first. A steady sound (a fan) is never taken for speech.

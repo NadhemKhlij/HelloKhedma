@@ -1,5 +1,9 @@
 // Mock interview (#/mock, from Interview prep): a video-call style interview room. An illustrated interviewer (Sarah or
-// Mehdi: portraits in icons/interviewers/, scripts/gen-avatars.mjs, mouth open / closed while speaking) asks the questions aloud with the browser's own voices (local voices only: no text goes to a speech server),
+// Mehdi: portraits in icons/interviewers/, scripts/gen-avatars.mjs, mouth open / closed while speaking) asks the questions
+// aloud with the browser's own voices: its natural voice when it has one and "Natural voice" is on (owner's choice
+// 2026-12-03: Edge's "Online (Natural)" voices, Chrome's Google voices; the browser sends the interviewer's lines, never
+// the learner's voice, to its speech service; back to an installed voice if it fails), otherwise a voice installed on
+// the device (chooseVoice, exported for the smoke test),
 // the candidate answers by voice (turned into text on the device by js/speech.js, Whisper; the audio is never uploaded
 // or kept) or by typing, and gets a report at the end.
 // - Questions: content/interview/common.json (behavioral, "b-intro" first), content/interview/<path>.json (role) and the
@@ -45,7 +49,8 @@ const ERRORS = {
   busy: "The AI service is busy. Try again in a minute.",
 };
 const read = (k, d) => { try { return JSON.parse(ls.get(k) || "null") ?? d; } catch { return d; } };
-const DEFAULTS = { who: "Sarah", length: 5, focus: "mixed", level: "junior", answer: "voice", voiceOn: true, handsFree: true, camera: false, ai: true };
+const DEFAULTS = { who: "Sarah", length: 5, focus: "mixed", level: "junior", answer: "voice", voiceOn: true, naturalVoice: true,
+  handsFree: true, camera: false, ai: true };
 const prefs = () => ({ ...DEFAULTS, ...read(PREFS_KEY, {}) });
 const savePrefs = (p) => ls.set(PREFS_KEY, JSON.stringify(p));
 const history = () => read(HISTORY_KEY, []);
@@ -109,16 +114,28 @@ let voices = [];
 const loadVoices = () => { voices = synth?.getVoices() || []; };
 loadVoices();
 synth?.addEventListener?.("voiceschanged", loadVoices);
-const FEMALE = /samantha|victoria|karen|moira|tessa|serena|fiona|zira|hazel|susan|libby|sonia|amelie|amélie|audrey|aurelie|aurélie|marie|julie|hortense|denise|virginie|celine|céline|léa|lea|female|femme/i;
-const MALE = /daniel|alex\b|fred|tom\b|oliver|arthur|george|david|mark|rishi|thomas|nicolas|paul|henri|claude|male|homme/i;
-// A voice installed on the device (localService): a network voice would send the text to a speech server.
-function pickVoice(who) {
-  const mine = voices.filter((v) => v.localService && v.lang?.toLowerCase().startsWith(L));
-  if (!mine.length) return null;
+// Voice names (Windows, Edge "Online (Natural)", macOS / iOS, Android, Chrome's Google voices), whole words only.
+const FEMALE = /\b(samantha|victoria|karen|moira|tessa|serena|fiona|zira|hazel|susan|libby|sonia|maisie|amelie|amélie|audrey|aurelie|aurélie|marie|julie|hortense|denise|virginie|celine|céline|léa|lea|ava|emma|jenny|aria|michelle|ana|eloise|vivienne|coralie|brigitte|yvette|female|femme)\b/i;
+const MALE = /\b(daniel|alex|fred|tom|oliver|arthur|george|david|mark|rishi|thomas|nicolas|paul|henri|claude|andrew|brian|guy|christopher|eric|roger|steffan|ryan|remy|rémy|alain|jerome|jérôme|yves|male|homme)\b/i;
+const NATURAL = /natural|neural|premium|enhanced|google/i;
+// The interviewer's voice: a natural voice first (an online voice of the browser when allowed, then installed voices named
+// natural / premium / enhanced), then the interviewer's gender, then the main region (en-US, en-GB, fr-FR). Installed
+// voices only when `natural` is false. Pure: voices = [{ name, lang, localService, default }].
+export function chooseVoice(list, who, lang, natural) {
   const want = who === "Mehdi" ? MALE : FEMALE, avoid = who === "Mehdi" ? FEMALE : MALE;
-  return mine.find((v) => want.test(v.name)) || mine.find((v) => !avoid.test(v.name)) || mine[0];
+  let best = null, top = -Infinity;
+  for (const v of list) {
+    if (!String(v.lang || "").toLowerCase().replace("_", "-").startsWith(lang) || (!natural && !v.localService)) continue;
+    const score = (v.localService ? 0 : 100) + (NATURAL.test(v.name) ? 50 : 0) + (want.test(v.name) ? 10 : 0) - (avoid.test(v.name) ? 20 : 0)
+      + (/^(en-us|en-gb|fr-fr)$/i.test(String(v.lang).replace("_", "-")) ? 2 : 0) + (v.default ? 1 : 0);
+    if (score > top) { top = score; best = v; }
+  }
+  return best;
 }
-const hasLocalVoice = () => voices.some((v) => v.localService && v.lang?.toLowerCase().startsWith(L));
+const pickVoice = (who, natural) => chooseVoice(voices, who, L, natural);
+const hasNaturalVoice = () => voices.some((v) => !v.localService && String(v.lang || "").toLowerCase().startsWith(L));
+let onVoices = null; // the set-up page's refresh when the browser's voice list arrives
+synth?.addEventListener?.("voiceschanged", () => onVoices?.());
 
 /* ---------- AI calls ---------- */
 async function ai(body) {
@@ -244,6 +261,21 @@ function renderSetup(root, p) {
     });
   }
 
+  const naturalBox = check("naturalVoice", t("Natural voice from your browser when it has one (your browser sends the interviewer's lines, never your voice, to its speech service: Microsoft for Edge, Google for Chrome)"));
+  const syncNatural = () => { naturalBox.hidden = !hasNaturalVoice(); };
+  syncNatural();
+  onVoices = () => { if (naturalBox.isConnected) syncNatural(); };
+  // "Hear the voice": a short line in the chosen interviewer's voice, with the current setting.
+  function hearVoice() {
+    const f = new FormData(form), who = f.get("who") || "Sarah";
+    const voice = pickVoice(who, !!f.get("naturalVoice") && hasNaturalVoice());
+    if (!voice) { toast(t("No voice is available in this browser: the questions will show as text.")); return; }
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(t("Hi, I'm {name}. I'll be your interviewer today. Take your time with each answer.", { name: who }));
+    u.voice = voice; u.lang = voice.lang;
+    synth.speak(u);
+  }
+
   const aiNote = h("p", { class: "mute text-xs" }, signedIn
     ? t("The AI interviewer asks follow-up questions like a recruiter and writes a full report: scores, feedback and a stronger version of each answer. Up to {n} AI interviews a day.", { n: AI_LIMIT })
     : t("Sign in to get the AI interviewer (follow-up questions and a full report). Without signing in you can practise with fixed questions and model answers."));
@@ -255,7 +287,8 @@ function renderSetup(root, p) {
     h("fieldset", { class: "grid gap-2" }, h("legend", { class: "font-semibold text-sm mb-1" }, t("Your interviewer")),
       h("div", { class: "flex flex-wrap gap-3" }, Object.keys(INTERVIEWERS).map((who) => h("label", { class: "mock-person" },
         h("input", { type: "radio", name: "who", value: who, checked: pr.who === who }),
-        h("span", { class: "mock-person-pic" }, avatar(who)), h("span", { class: "font-medium" }, who))))),
+        h("span", { class: "mock-person-pic" }, avatar(who)), h("span", { class: "font-medium" }, who)))),
+      synth ? h("div", {}, h("button", { type: "button", class: "btn-ghost text-sm", onClick: () => hearVoice() }, t("▶ Hear the voice"))) : null),
     group(t("Interviewer"),
       radio("ai", "true", t("🤖 AI interviewer"), { disabled: !signedIn }),
       radio("ai", "false", t("📋 Practice without AI"))),
@@ -269,7 +302,8 @@ function renderSetup(root, p) {
     engineNote,
     micBox,
     h("div", { class: "grid gap-2" },
-      check("voiceOn", t("The interviewer speaks aloud (a voice installed on your device)")),
+      check("voiceOn", t("The interviewer speaks aloud")),
+      naturalBox,
       check("handsFree", t("Hands-free: stop recording when I pause for a few seconds")),
       check("camera", t("Show my camera, like a video call (only you see it, nothing is recorded)"), { disabled: !navigator.mediaDevices?.getUserMedia })),
     signedIn ? h("details", { class: "grid gap-2" }, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("Prepare for a specific job offer (AI interviewer)")),
@@ -285,7 +319,7 @@ function renderSetup(root, p) {
     const f = new FormData(form);
     return { who: f.get("who") || "Sarah", ai: signedIn && f.get("ai") !== "false", length: Number(f.get("length")) || 5,
       focus: f.get("focus") || "mixed", level: f.get("level") || "junior", answer: canVoice && f.get("answer") === "voice" ? "voice" : "type",
-      voiceOn: !!f.get("voiceOn"), handsFree: !!f.get("handsFree"), camera: !!f.get("camera") };
+      voiceOn: !!f.get("voiceOn"), naturalVoice: !!f.get("naturalVoice"), handsFree: !!f.get("handsFree"), camera: !!f.get("camera") };
   }
 
   function start() {
@@ -423,7 +457,7 @@ function speak(text) {
   const run = S;
   setState("speaking", t("{name} is speaking…", { name: S.opts.who }));
   S.caption.textContent = text;
-  const voice = S.opts.voiceOn && synth ? pickVoice(S.opts.who) : null;
+  const voice = S.opts.voiceOn && synth ? pickVoice(S.opts.who, S.opts.naturalVoice && !run.installedOnly) : null;
   if (!voice) return new Promise((ok) => setTimeout(ok, 600)).then(() => { if (S === run) setState("idle"); });
   synth.cancel();
   const parts = text.match(/[^.!?…]+[.!?…]*\s*/g) || [text];
@@ -433,8 +467,18 @@ function speak(text) {
     const guard = setTimeout(end, 4000 + text.split(/\s+/).length * 600);
     for (const part of parts) {
       const u = new SpeechSynthesisUtterance(part.trim());
-      u.voice = voice; u.lang = voice.lang; u.rate = 1; u.pitch = S.opts.who === "Mehdi" && !MALE.test(voice.name) ? 0.8 : 1;
-      u.onend = u.onerror = () => { if (--left <= 0) end(); };
+      u.voice = voice; u.lang = voice.lang; u.rate = 1;
+      u.pitch = voice.localService && S.opts.who === "Mehdi" && !MALE.test(voice.name) ? 0.8 : 1;
+      u.onend = () => { if (--left <= 0) end(); };
+      u.onerror = (e) => {
+        // An online voice that fails (offline, service down): the rest of the interview uses an installed voice.
+        if (!voice.localService && !done && !["interrupted", "canceled"].includes(e.error)) {
+          done = true; clearTimeout(guard); run.installedOnly = true; synth.cancel();
+          if (S === run) speak(text).then(resolve); else resolve();
+          return;
+        }
+        if (--left <= 0) end();
+      };
       synth.speak(u);
     }
     run.cancelSpeech = end;

@@ -293,8 +293,10 @@ Read the header comment of any file before modifying it; update the header if be
   question ("hk.askOk"), answer in the course's language; answers kept on the device only ("hk.askSaved", newest 100)
 - js/mock.js — mock interview (#/mock): setup (interviewer Sarah / Mehdi, AI or practice, length, focus, level, voice or
   typed, camera, "Check my microphone": level meter, "I can hear you", the microphone's name, starts the speech engine's
-  download; the room reuses that microphone), the room (interviewer portrait speaking with the device's local voices, mouth
-  open / closed while speaking, captions, the learner's camera tile with the picture only, never recorded or sent; the first
+  download; the room reuses that microphone; "▶ Hear the voice"), the room (interviewer portrait speaking with the browser's
+  natural voice when it has one, "Natural voice" ticked by default: Edge's Online (Natural), Chrome's Google voices, the
+  browser sends the interviewer's lines to its speech service, privacy policy; otherwise or on failure an installed voice;
+  chooseVoice() is pure and tested; mouth open / closed while speaking, captions, the learner's camera tile with the picture only, never recorded or sent; the first
   time the speech engine finishes downloading before the first question, with its progress; status "I'm hearing you",
   "Transcribing", "No sound comes from <microphone>"), questions from content/interview/ (+ the path's course interview questions), and the report.
   AI (signed-in users, notice once "hk.mockOk"): explain-mistake mode "interview" (steps start: questions adapted to an

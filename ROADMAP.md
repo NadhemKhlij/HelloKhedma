@@ -294,6 +294,19 @@ A video-call style interview room (#/mock), built in two steps. Claude reads tex
 |---|---|---|
 | 1 | Room with an illustrated interviewer who speaks (local voices), voice answers transcribed on the device (Whisper base, self-hosted, ~100 MB once; pieces transcribed at pauses so the wait at the end is short) or typed, optional camera tile, AI follow-up questions and questions adapted to a job offer (signed in, 3 a day), report: 1-5 scores (structure, relevance, evidence, clarity), feedback, a stronger version of each answer, delivery measures (pace, filler words, hedging, I/we, numbers, length); practice mode without AI for guests | Built 2026-12-02 (CHECKLIST O66) |
 | 2 | Body language from the camera on the device (eye contact, posture, smiles: MediaPipe face landmarks, nothing uploaded), replay of the answers with the transcript, progress across interviews | Later, after the owner tries step 1 |
+Interviewer voice: the browser's natural voice when it has one (owner's choice 2026-12-03, after "the voice is very robotic"
+with the old installed Windows voices), installed voices when the option is off or the online voice fails.
+Later, HelloKhedma's own voice (owner question 2026-12-03), suggested path:
+1. The voice: a voice actor (or the owner) records about 30 min to 2 h of clean speech, with a signed consent and a
+   contract for this use; French and English (a Derja voice would set the Tunisian AI track apart; test it first).
+2. A cloud voice service that clones a voice with consent (ElevenLabs professional voice cloning; Azure custom neural
+   voice needs Microsoft's approval). Compare quality in French and prices at that time.
+3. Fixed lines generated once as audio files served by the site (greetings, acknowledgements, every question of
+   content/interview/ in EN + FR): no cost per interview, cached offline. Only the AI follow-ups are voiced live, through
+   a new `tts` Supabase function (key in Supabase secrets, daily limit, cache by text hash), signed-in users.
+4. Say it is a synthetic voice (EU AI Act transparency), add the provider to the privacy policy (FR + EN).
+Fully on-device alternative: train an open voice (Piper) on the same recordings, run in the browser like Whisper:
+private and free per use, but less natural.
 Known limits: Whisper drops hesitations ("euh", "um"), so filler counts are a minimum (said in the report); browser voices
 vary by device (no voice installed = captions only); the first voice interview downloads ~100 MB (Wi-Fi advised).
 
@@ -397,3 +410,7 @@ vary by device (no voice installed = captions only); the first voice interview d
   speech API, so the learner's voice never leaves the browser and no new processor is needed; only the answers' text
   goes to Claude, for signed-in users who chose the AI interviewer. Interviewer voices: the device's own (local voices
   only). Body language analysis is step 2, on the device too.
+- 2026-12-03: Mock interview voice: the browser's natural voices (Edge "Online (Natural)", Chrome's Google voices), on by
+  default with a "Natural voice" switch and a note on the set-up page (the browser sends the interviewer's lines, never
+  the learner's voice, to Microsoft or Google), privacy policy updated; installed voices otherwise. Owner's choice over a
+  cloud voice through HelloKhedma (account and key, cost) and an on-device neural voice (another ~100 MB, French uncertain).

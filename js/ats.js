@@ -6,10 +6,10 @@
 // Course index entries (content/courses/index.json) must use these canonical names so missing skills link to a course.
 // The French labels of js/fr/skills.js (what a French page shows, i18n.js skillLabel) are matched as aliases too.
 //
-// CV files: readCvFile() reads PDF (pdf.js 4.4.168 from cdnjs, loaded only when needed; pdfPageText() rebuilds words
-// that the PDF splits into pieces) or plain text.
-// CV texts are stored by js/cvs.js in localStorage ("hk.cvs") only; never send them anywhere except the
-// confirmed "Rewrite with AI" in tailor.js.
+// CV files: readCvFile() reads PDF (pdf.js 4.4.168 from cdnjs, loaded only when needed; pdfLayout() puts columns in
+// reading order, rejoins words split at line ends and wrapped lines, and finds bullets drawn as shapes) or plain text.
+// CV texts are stored by js/cvs.js in localStorage ("hk.cvs") only; they leave the browser only in the opt-in cases of
+// CLAUDE.md (the user's confirmed AI rewrite in tailor.js, the opt-in account copy, the mock interview's CV questions).
 
 import SKILLS_FR from "./fr/skills.js";
 
@@ -316,32 +316,186 @@ export function matchSkills(required, cvNames) {
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs";
 const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";
 
+// readCvFile(file) → { text, columns }: the CV's text, and columns = true when a page was laid out in columns (the CV
+// score warns about it, atsscore.js). Every page is laid out by pdfLayout(); the words of the whole document help it
+// decide whether a line-end hyphen belongs to the word ("appli-cation") or not ("post-trade").
 export async function readCvFile(file) {
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-  if (!isPdf) return file.text();
+  if (!isPdf) return { text: await file.text(), columns: false };
   const pdfjs = await import(PDFJS);
   pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
   const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
   const pages = [];
-  for (let p = 1; p <= doc.numPages; p++) pages.push(pdfPageText((await (await doc.getPage(p)).getTextContent()).items));
-  return pages.join("\n");
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    pages.push({ items: (await page.getTextContent()).items, width: page.view[2] - page.view[0] });
+  }
+  const known = knownWords(pages.flatMap((pg) => pg.items.map((it) => it.str)).join(" "));
+  const laid = pages.map((pg) => pdfLayout(pg.items, { width: pg.width, known }));
+  return { text: laid.map((x) => x.text).join("\n"), columns: laid.some((x) => x.columns) };
 }
 
-// Rebuilds the text of a PDF page from pdf.js items. Many PDFs (Word, Canva exports) split words into small pieces:
-// a space is added only where there is a real gap between two pieces on the same line, a line break where the line
-// changes. Private-use glyphs (icon fonts, odd bullets or brackets) become spaces.
-export function pdfPageText(items) {
-  let out = "", prev = null;
-  for (const it of items) {
-    const [, , c, d, x, y] = it.transform, size = Math.hypot(c, d) || it.height || 10;
-    if (prev && out && !/\s$/.test(out)) {
-      const sameLine = Math.abs(y - prev.y) < size * 0.5, gap = x - prev.end;
-      if (!sameLine) out += "\n";
-      else if (gap > size * 0.15 || gap < -size) out += " ";
-    }
-    out += it.str.replace(/[\uE000-\uF8FF]/g, " ");
-    if (it.hasEOL && !out.endsWith("\n")) out += "\n";
-    prev = { y, end: x + (it.width || 0) };
-  }
-  return out;
+// The text of one PDF page from its pdf.js items (CV maker review 2026-12-03: a two-column CV came out scrambled, with
+// words split at line ends and no bullets; the scrambled text was what the AI rewrote and what was scored).
+// pdfLayout(items, { width, known }) → { text, columns }; pdfPageText(items, opts) → text only.
+// 1. Rows: items on the same baseline; a row is split into segments where there is a wide gap (a side column).
+// 2. Columns: a vertical gutter that no segment crosses below the header band (down to the last crossing row in the top
+//    40% of the page) and that has text on both sides on many rows.
+//    Reading order: the header band (the rows at the top that cross the gutter: name, contact, a summary), then the main
+//    column (the one with more text), then the side column; columns = true.
+// 3. Lines into paragraphs: a line is joined to the one above when it continues it (it starts in lowercase, the line
+//    above ends with a comma or a small word such as "and" / "et", or the line above is full and has no final
+//    punctuation), never across a bullet, a heading, a wider vertical gap or a change of indent; so each bullet is one line.
+// 4. Line-end hyphens (dehyphen): "appli-" + "cation" → "application", "es-" + "calations", "for-" + "wards" → joined; a
+//    compound stays: "post-" + "trade" → "post-trade", "front-" + "office". When unsure, the hyphen is kept.
+// 5. Bullets drawn as shapes (no bullet character on the page): an indented line that starts a new sentence gets "• ".
+// Items: pdf.js text items (str, transform [a, b, c, d, x, y], width, height). Private-use glyphs (icon fonts) are spaces.
+const BULLET_GLYPH = /^[•▪●◦‣■□▸►➢➤✓✔○·»*–—-]\s/;
+const SMALL_WORD = /(,|;|:|\/|&|\(|\b(and|or|of|to|the|a|an|with|for|in|on|at|by|from|into|et|ou|de|des|du|la|le|les|à|au|aux|pour|avec|en|sur|par|dans|sans|un|une))$/i;
+const KEEP_PREFIX = new Set(["post", "pre", "front", "back", "middle", "mid", "end", "real", "self", "co", "non", "multi", "cross", "full",
+  "part", "high", "low", "e", "x", "sub", "inter", "anti", "semi", "on", "off", "long", "short", "cash", "well", "follow", "top", "check",
+  "start", "set", "go", "in", "near", "know", "how", "day", "after", "sous", "auto", "micro", "macro", "quasi", "demi", "mi", "extra"]);
+const SUFFIX = /^(cation|cations|lation|lations|ation|ations|tion|tions|sion|sions|ment|ments|ing|ings|ed|ness|ity|ities|ance|ances|ence|ences|ical|ically|ally|ary|ure|ures|wards|ward|able|ible|ive|ives|ous|ful|less|ize|ise|ized|ised|ist|ists|ism|age|ages|ant|ants|ent|ents|ers|ies|ly|ty|tique|tiques|teur|teurs|trice|isation|eur|euse|ique|iques)\b/i;
+export const knownWords = (text) => new Set((String(text).toLowerCase().match(/[\p{L}][\p{L}'’-]*/gu) || []).filter((w) => !w.endsWith("-")));
+
+// head + "-" at the end of a line, tail at the start of the next: the joined text, with or without the hyphen.
+export function dehyphen(head, tail, known = new Set()) {
+  const a = (head.match(/[\p{L}]+$/u) || [""])[0], b = (tail.match(/^[\p{L}]+/u) || [""])[0];
+  const joined = `${head}${tail}`, kept = `${head}-${tail}`;
+  if (!a || !b) return kept;
+  const word = (a + b).toLowerCase();
+  if (known.has(`${a}-${b}`.toLowerCase())) return kept; // written with a hyphen elsewhere in the CV
+  if (known.has(word)) return joined; // written in one piece elsewhere
+  if (/^\p{Lu}/u.test(b)) return kept; // "Front-" + "Office"
+  if (KEEP_PREFIX.has(a.toLowerCase())) return kept; // "post-trade", "front-office", "end-of-day"
+  if (SUFFIX.test(b)) return joined; // "appli-cation", "for-wards", "déploie-ment"
+  if (a.length <= 3) return joined; // "es-calations", "pro-duction": not a word on its own
+  return kept; // unsure: keep the hyphen
 }
+
+function rowsOf(items) {
+  const parts = [];
+  for (const it of items) {
+    const str = String(it.str || "").replace(/[\uE000-\uF8FF]/g, " ");
+    if (!str.trim()) continue;
+    const [a, b, c, d, x, y] = it.transform || [1, 0, 0, 1, 0, 0];
+    if (Math.abs(b) > Math.abs(a)) continue; // rotated text (a side label): not part of the reading flow
+    parts.push({ str, x, y, w: it.width || str.length * 5, size: Math.hypot(c, d) || it.height || 10 });
+  }
+  parts.sort((p, q) => q.y - p.y || p.x - q.x);
+  const rows = [];
+  for (const p of parts) {
+    const row = rows.find((r) => Math.abs(r.y - p.y) < p.size * 0.5);
+    if (row) row.parts.push(p); else rows.push({ y: p.y, parts: [p] });
+  }
+  rows.sort((r, s) => s.y - r.y);
+  // Segments: pieces of a row closer than a few spaces; a wide gap starts a new segment (another column).
+  return rows.map((r) => {
+    r.parts.sort((p, q) => p.x - q.x);
+    const segs = [];
+    for (const p of r.parts) {
+      const last = segs[segs.length - 1];
+      if (last && p.x - last.x1 < p.size * 2.5) {
+        const gap = p.x - last.x1;
+        last.text += (gap > p.size * 0.15 && !/\s$/.test(last.text) && !/^\s/.test(p.str) ? " " : "") + p.str;
+        last.x1 = Math.max(last.x1, p.x + p.w);
+      } else segs.push({ x0: p.x, x1: p.x + p.w, y: r.y, size: p.size, text: p.str });
+    }
+    segs.forEach((g) => { g.text = g.text.replace(/\s+/g, " ").trim(); });
+    return { y: r.y, segs: segs.filter((g) => g.text) };
+  }).filter((r) => r.segs.length);
+}
+
+// The gutter between two columns, or null: an x that no segment crosses below the header band, with text (not just a
+// date) on both sides on at least 4 rows and a fifth of the rows each. The middle of the widest such band is kept.
+const DATE_ONLY = /^[\d\s/.–—-]*(present|now|current|today|aujourd.?hui|en cours)?$/i;
+function gutterOf(rows, width) {
+  const right = width || Math.max(...rows.flatMap((r) => r.segs.map((g) => g.x1)));
+  const cands = [];
+  for (let x = Math.round(right * 0.2); x <= right * 0.8; x += 2) {
+    const crossing = rows.map((r) => r.segs.some((g) => g.x0 < x - 1 && g.x1 > x + 1));
+    // The header band: down to the last row in the top 40% of the page that crosses (a centred name may not cross).
+    let top = 0;
+    for (let i = 0; i < Math.floor(rows.length * 0.4); i++) if (crossing[i]) top = i + 1;
+    // A short last line of the header (the end of a summary) is on one side only: it still belongs to the header when
+    // the other column starts more than two lines lower.
+    const sideOf = (r) => (r.segs.every((g) => g.x1 <= x) ? "L" : r.segs.every((g) => g.x0 >= x) ? "R" : "");
+    while (top < rows.length) {
+      const sd = sideOf(rows[top]), other = rows.slice(top + 1).find((r) => sideOf(r) && sideOf(r) !== sd);
+      if (!sd || !other || rows[top].y - other.y <= rows[top].segs[0].size * 2.5) break;
+      top++;
+    }
+    const body = rows.slice(top), cross = crossing.slice(top).filter(Boolean).length;
+    const words = (g) => !DATE_ONLY.test(g.text);
+    const l = body.filter((r) => r.segs.some((g) => g.x1 <= x && words(g))).length, rt = body.filter((r) => r.segs.some((g) => g.x0 >= x && words(g))).length;
+    if (body.length < 8 || l < 4 || rt < 4 || l < body.length / 5 || rt < body.length / 5 || cross > Math.max(1, body.length * 0.04)) continue;
+    cands.push({ x, top, cross });
+  }
+  if (!cands.length) return null;
+  const least = Math.min(...cands.map((c) => c.cross)), good = cands.filter((c) => c.cross === least);
+  const runs = [];
+  for (const c of good) { const run = runs[runs.length - 1]; if (run && c.x - run[run.length - 1].x <= 2) run.push(c); else runs.push([c]); }
+  const run = runs.sort((a, b) => b.length - a.length)[0];
+  return run[Math.floor(run.length / 2)];
+}
+
+function paragraphs(lines, known) {
+  if (!lines.length) return "";
+  const left = Math.min(...lines.map((l) => l.x0));
+  const ends = lines.map((l) => l.x1).sort((a, b) => a - b), right = ends[Math.floor(ends.length * 0.9)] || ends[ends.length - 1];
+  const glyphs = lines.some((l) => BULLET_GLYPH.test(l.text));
+  // Bullets drawn as shapes: their text starts a little right of the left edge (a centred name or a contact line far to
+  // the right is not an indent), on at least two lines.
+  const indents = lines.map((l) => Math.round(l.x0)).filter((x) => x > left + 4 && x <= left + 30);
+  const top = indents.length ? Object.entries(indents.reduce((m, x) => ((m[x] = (m[x] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1])[0] : null;
+  const indent = top && top[1] >= 2 ? Number(top[0]) : null;
+  const heading = (l) => l.text.length <= 40 && /\p{L}/u.test(l.text) && l.text === l.text.toUpperCase() && !/[.,;]$/.test(l.text);
+  const out = [];
+  let prev = null;
+  for (const l of lines) {
+    let cont = false;
+    if (prev && !BULLET_GLYPH.test(l.text) && !heading(l) && !heading(prev) && prev.y - l.y <= prev.size * 1.8
+      && l.x0 >= prev.x0 - 3 && l.x0 <= prev.x0 + (BULLET_GLYPH.test(prev.text) ? 20 : 8)) {
+      cont = /^[\p{Ll}(&,;)]/u.test(l.text) || /\p{L}-$/u.test(prev.text) || SMALL_WORD.test(prev.text)
+        || (prev.text.length >= 40 && prev.x1 >= right - (right - left) * 0.12 && !/[.!?]$/.test(prev.text)); // a full line (not a list item)
+    }
+    if (cont && out.length) {
+      const last = out[out.length - 1];
+      if (/\p{L}-$/u.test(last)) {
+        const cut = last.slice(0, -1), tail = l.text;
+        const head = cut.match(/[\p{L}]+$/u)?.[0] || "", rest = tail.slice((tail.match(/^[\p{L}]+/u)?.[0] || "").length);
+        const tw = tail.match(/^[\p{L}]+/u)?.[0] || "";
+        out[out.length - 1] = cut.slice(0, cut.length - head.length) + dehyphen(head, tw, known) + rest;
+      } else out[out.length - 1] = `${last} ${l.text}`;
+      // A joined line keeps the first line's place, and the new right end (so a full continuation joins the next too).
+      prev = { ...prev, x1: l.x1, y: l.y, text: l.text };
+      continue;
+    }
+    const shape = !glyphs && indent != null && Math.abs(l.x0 - indent) <= 2 && /^[\p{Lu}\d]/u.test(l.text) && !heading(l);
+    out.push(shape ? `• ${l.text}` : l.text);
+    prev = l;
+  }
+  return out.join("\n");
+}
+
+export function pdfLayout(items, { width = 0, known } = {}) {
+  const rows = rowsOf(items);
+  if (!rows.length) return { text: "", columns: false };
+  const words = known || knownWords(rows.flatMap((r) => r.segs.map((g) => g.text)).join(" "));
+  const g = gutterOf(rows, width);
+  if (!g) return { text: paragraphs(rows.map((r) => ({ ...r.segs[0], x1: r.segs[r.segs.length - 1].x1, text: r.segs.map((x) => x.text).join(" ") })), words), columns: false };
+  const header = rows.slice(0, g.top).map((r) => ({ ...r.segs[0], x1: r.segs[r.segs.length - 1].x1, text: r.segs.map((x) => x.text).join(" ") }));
+  // Each row's pieces go to their column; pieces of one row in the same column are one line (a title and its dates).
+  const cols = [[], []];
+  for (const r of rows.slice(g.top)) {
+    for (const k of [0, 1]) {
+      const mine = r.segs.filter((s) => ((s.x0 + s.x1) / 2 < g.x ? 0 : 1) === k);
+      if (mine.length) cols[k].push({ ...mine[0], x1: mine[mine.length - 1].x1, text: mine.map((s) => s.text).join(" ") });
+    }
+  }
+  const size = (c) => c.reduce((n, s) => n + s.text.length, 0);
+  const [main, side] = size(cols[0]) >= size(cols[1]) ? cols : [cols[1], cols[0]];
+  const text = [paragraphs(header, words), paragraphs(main, words), paragraphs(side, words)].filter(Boolean).join("\n");
+  return { text, columns: true };
+}
+export const pdfPageText = (items, opts) => pdfLayout(items, opts).text;

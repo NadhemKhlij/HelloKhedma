@@ -41,7 +41,8 @@ import { offerFit, fitRank } from "./fit.js";
 // Loads the active CV version into state.cv. Skills are re-extracted each time: path keywords may have changed.
 export function loadActiveCv() {
   const cv = activeCv(), text = cv?.text || "", skills = extractSkills(text);
-  state.cv = { id: cv?.id || null, name: cv?.name || "", text, skills, names: new Set(skills.map((s) => s.name)) };
+  // columns: the version was read from a PDF laid out in columns (ats.js readCvFile; CV maker review 2026-12-03).
+  state.cv = { id: cv?.id || null, name: cv?.name || "", text, skills, names: new Set(skills.map((s) => s.name)), columns: !!cv?.columns };
 }
 // Redraws everything that depends on the active CV; fillEditor also puts its text in the CV box.
 function refreshCv({ fillEditor = false } = {}) {
@@ -94,8 +95,9 @@ export function cvSwitcher() {
       list.map((c) => h("option", { value: c.id, selected: c.id === state.cv.id }, c.name))));
 }
 
-function saveCv(text) {
-  if (state.cv.id) updateCv(state.cv.id, { text }); else addCv({ name: t("My CV"), text });
+// extra: { columns } after a PDF upload (a new upload sets it again; editing the text keeps it: the file still has columns).
+function saveCv(text, extra = {}) {
+  if (state.cv.id) updateCv(state.cv.id, { text, ...extra }); else addCv({ name: t("My CV"), text, ...extra });
   refreshCv();
   // Bring the new score into view (on a phone it is below the CV box).
   const panel = $("#cvScorePanel");
@@ -108,7 +110,7 @@ const pathSkills = () => extractSkills(byKind("keyword").map((k) => k.title).joi
 // ATS report of the active CV for the selected path (no offer needed), or null without a CV.
 export function pathReport() {
   if (!state.cv.text.trim()) return null;
-  return atsReport(state.cv.text, { required: pathSkills(), jobTitles: path()?.job_titles || [], source: "path" });
+  return atsReport(state.cv.text, { required: pathSkills(), jobTitles: path()?.job_titles || [], source: "path", columns: state.cv.columns });
 }
 // Last score per CV version and path, to show the change after an edit (this browser only, a number per key).
 const SCORES = "hk.cvscore";
@@ -177,10 +179,10 @@ async function onCvFile(e) {
   const msg = $("#cvFileMsg");
   msg.textContent = t("Reading {file}…", { file: file.name });
   try {
-    const text = (await readCvFile(file)).trim();
+    const read = await readCvFile(file), text = read.text.trim();
     if (!text) throw new Error(t("no text found. If it is a scanned PDF, paste the text instead."));
     $("#cv").value = text;
-    saveCv(text);
+    saveCv(text, { columns: read.columns });
     msg.textContent = t("{file} read.", { file: file.name });
   } catch (err) { msg.textContent = t("Could not read {file}: {msg}", { file: file.name, msg: err.message }); }
   e.target.value = "";
@@ -202,7 +204,7 @@ function onCvClear() {
 
 // A new version starts as a copy of the current one, ready to be tailored.
 function onCvNew() {
-  addCv(state.cv.id ? { name: copyName(state.cv.name), text: state.cv.text } : {});
+  addCv(state.cv.id ? { name: copyName(state.cv.name), text: state.cv.text, columns: state.cv.columns } : {});
   refreshCv({ fillEditor: true });
   $("#cvName").focus(); $("#cvName").select();
   toast(t("New version created from a copy. Rename it and edit the text."));
@@ -244,7 +246,7 @@ function onAts({ quiet = false } = {}) {
   const titles = path()?.job_titles || [], first = jd.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
   const shortFirst = first.split(/\s+/).length <= 8 ? first : "";
   const jobTitles = [...new Set(titles.filter((x) => jd.toLowerCase().includes(x.toLowerCase())).slice(0, 1).concat(shortFirst ? [shortFirst] : []))].filter(Boolean);
-  const report = atsReport(state.cv.text, { required, jobTitles });
+  const report = atsReport(state.cv.text, { required, jobTitles, columns: state.cv.columns });
   const chosen = picked && picked.jd === jd ? picked : null;
   // Text pasted for a tracked offer that had none: kept for next time (this browser only).
   if (chosen?.paste && chosen.card?.external_id && jd.trim().length > 80) {

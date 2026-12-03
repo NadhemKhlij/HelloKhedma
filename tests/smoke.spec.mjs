@@ -1816,6 +1816,74 @@ test("CV score: phone numbers and bullet symbols", async ({ page }) => {
   expect(r).toEqual({ missed: [], wrong: [], bullets: [], dateRangeIsPhone: false });
 });
 
+// CV maker review 2026-12-03 (C): PDF reading. Pure functions on hand-made pdf.js items: line-end hyphens, two columns
+// with a header band read in order, a one-column CV with dates on the right is not "columns", wrapped bullets become one
+// line each, bullets drawn as shapes get "• ".
+test("CV reading: hyphens, columns, wrapped lines and shape bullets", async ({ page }) => {
+  await open(page, "#/cv");
+  const r = await page.evaluate(async () => {
+    const { dehyphen, pdfLayout } = await import("/js/ats.js");
+    const hy = [["appli", "cation"], ["es", "calations"], ["for", "wards"], ["post", "trade"], ["front", "office"], ["dé", "ploiement"],
+      ["market", "data"], ["end", "of"]].map(([a, b]) => dehyphen(a, b));
+    const it = (str, x, y, w = str.length * 5, size = 10) => ({ str, transform: [size, 0, 0, size, x, y], width: w, height: size });
+    // Two columns drawn side column first, header last.
+    const two = [
+      ...["SKILLS", "SQL, Unix", "Control-M", "LANGUAGES", "French: native", "English: C1", "Spanish: B1", "Italian: A2", "German: A1"]
+        .map((t, i) => it(t, 420, 640 - i * 14)),
+      it("EXPERIENCE", 40, 640), it("Support Engineer, Acme", 40, 626),
+      ...["Handled 25 incidents a week across the trading desks and the", "middle office", "Automated 12 checks", "Led 3 releases",
+        "Cut the batch by 2 hours", "Trained 4 analysts"].map((t, i) => it(t, 54, 612 - i * 13, t.length * 5)),
+      it("Jane Doe", 240, 800, 60, 20), it("jane@example.com | Paris | linkedin.com/in/jane", 120, 776, 360),
+    ];
+    const lay2 = pdfLayout(two, { width: 595 });
+    // One column: dates on the right of each entry title, bullets with a glyph and wrapped lines.
+    const one = [it("Jane Doe", 40, 800, 60, 20), it("EXPERIENCE", 40, 770),
+      ...[0, 1, 2, 3, 4].flatMap((k) => [it(`Analyst ${k}, Firm ${k}`, 40, 750 - k * 60), it(`0${k + 1}/2020 – 0${k + 2}/2021`, 480, 750 - k * 60, 70),
+        it("• Built the monthly report for the finance team and the risk managers of the", 40, 736 - k * 60, 380),
+        it("bank, from 2 days to 2 hours", 50, 723 - k * 60, 150), it("• Ran the close", 40, 710 - k * 60, 80)])];
+    const lay1 = pdfLayout(one, { width: 595 });
+    // Bullets drawn as shapes: indented lines that start a sentence get "• ", wrapped lines are joined.
+    const shapes = pdfLayout([it("EXPERIENCE", 40, 700), it("Analyst, Firm", 40, 686),
+      it("Reconciled the trades of the credit and rates desks every evening with the", 54, 672, 330),
+      it("back office", 54, 660, 60), it("Wrote 8 SQL controls", 54, 648, 100), it("Trained the new joiners", 54, 636, 110)], { width: 595 });
+    return { hy, cols: lay2.columns, lines2: lay2.text.split("\n"), cols1: lay1.columns, bullets1: lay1.text.split("\n").filter((l) => l.startsWith("• ")),
+      shapes: shapes.text.split("\n") };
+  });
+  expect(r.hy).toEqual(["application", "escalations", "forwards", "post-trade", "front-office", "déploiement", "market-data", "end-of"]);
+  expect(r.cols).toBe(true);
+  expect(r.lines2.slice(0, 2)).toEqual(["Jane Doe", "jane@example.com | Paris | linkedin.com/in/jane"]); // the header band first
+  expect(r.lines2.indexOf("EXPERIENCE")).toBeLessThan(r.lines2.indexOf("SKILLS")); // then the main column, then the side one
+  expect(r.lines2).toContain("• Handled 25 incidents a week across the trading desks and the middle office"); // shape bullets, wrapped line joined
+  expect(r.cols1).toBe(false); // dates on the right are not a second column
+  expect(r.bullets1).toHaveLength(10);
+  expect(r.bullets1[0]).toBe("• Built the monthly report for the finance team and the risk managers of the bank, from 2 days to 2 hours");
+  expect(r.shapes).toEqual(["EXPERIENCE", "Analyst, Firm",
+    "• Reconciled the trades of the credit and rates desks every evening with the back office", "• Wrote 8 SQL controls", "• Trained the new joiners"]);
+});
+
+// The synthetic two-column CV (tests/fixtures/cv-two-columns.pdf, scripts/gen-test-cv.mjs; fictional) uploaded on the CV
+// page: read in order, words rejoined, shape bullets found, and the version remembers it came from a PDF with columns.
+// pdf.js is served from the devDependency pdfjs-dist (the same 4.4.168 the site loads from cdnjs), so the test is local.
+test("CV reading: a two-column PDF CV is read in order", async ({ page }) => {
+  for (const f of ["pdf.min.mjs", "pdf.worker.min.mjs"]) {
+    await page.route(`https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/${f}`, (route) => route.fulfill({
+      path: `node_modules/pdfjs-dist/build/${f}`, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" } }));
+  }
+  await open(page, "#/cv");
+  await page.locator("#cvFile").setInputFiles("tests/fixtures/cv-two-columns.pdf");
+  await expect(page.locator("#cvFileMsg")).toContainText("read", { timeout: 20_000 });
+  const text = await page.locator("#cv").inputValue();
+  const lines = text.split("\n");
+  expect(lines[0]).toBe("Alex Martin");
+  expect(lines.findIndex((l) => l.startsWith("Application support engineer with 5 years"))).toBeLessThan(lines.indexOf("DETAILED EXPERIENCE"));
+  expect(lines.indexOf("DETAILED EXPERIENCE")).toBeLessThan(lines.indexOf("SKILLS"));
+  for (const w of ["trading application", "escalations to", "front-office trading", "post-trade reconciliations", "feedback forwards", "in Python and Control-M, so failures"]) {
+    expect(text).toContain(w);
+  }
+  expect(lines.filter((l) => l.startsWith("• "))).toHaveLength(8);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("hk.cvs"))[0].columns)).toBe(true);
+});
+
 // Training figures agree (audit 2026-11-23 P2): header weeks = study plan weeks, "Next up" hours = the step's hours,
 // week 1 is the current week; "Resume" shows a course of the active path, with lessons done, not another path's course.
 test("training: one source for hours and weeks, plan starts this week, resume stays on the path", async ({ page }) => {

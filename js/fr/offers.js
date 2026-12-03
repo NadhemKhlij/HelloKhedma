@@ -233,6 +233,7 @@ export default {
   "Open to Europe": "Ouvert à l’Europe",
   "Open to France": "Ouvert à la France",
   "Open to Tunisia": "Ouvert à la Tunisie",
+  "rarely published in this country": "rarement publié dans ce pays",
   "Find remote jobs": "Trouver des offres en télétravail",
   "Find remote {path} jobs": "Trouver des offres {path} en télétravail",
   "Searching remote job boards…": "Recherche sur les sites de télétravail…",

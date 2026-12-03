@@ -1769,6 +1769,8 @@ test("offers in Tunisia: French titles, sources that cover it, Tunisian boards, 
   for (const src of ["adzuna", "arbeitnow", "lba"]) await expect(page.locator(`#provider option[value="${src}"]`)).toBeDisabled();
   await expect(page.locator('#provider option[value="careerjet"]')).toBeEnabled(); // optioncarriere.tn
   await expect(page.locator('#provider option[value="jooble"]')).toBeEnabled();
+  // No pay reference in Tunisia (salaries rarely published): no market figure for the offer coach.
+  expect(await page.evaluate(async () => { const m = await import("/js/pulse.js"); return [m.payReferenceHere(), await m.marketPay()]; })).toEqual([false, null]);
   const boards = await page.evaluate(async () => (await import("/js/boards.js")).boardLinks("data engineer", "Tunis", "tn").map(([n]) => n));
   expect(boards).toEqual(expect.arrayContaining(["LinkedIn", "Keejob", "Farojob", "Bayt", "Tanitjobs"]));
   expect(boards).not.toContain("Indeed");

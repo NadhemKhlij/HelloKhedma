@@ -121,6 +121,7 @@ export default {
   "The offer and the market are in different currencies: compare them yourself.": "L’offre et le marché sont dans des devises différentes : comparez-les vous-même.",
   "Source: {n} salaries advertised on Adzuna for this title. Advertised pay, not what people finally signed.": "Source : {n} salaires annoncés sur Adzuna pour cet intitulé. Des salaires annoncés, pas ce qui a été finalement signé.",
   "Source: {n} salaries given in the offers you looked at on HelloKhedma.": "Source : {n} salaires indiqués dans les offres que vous avez consultées sur HelloKhedma.",
+  "Salaries are rarely published in this country, so HelloKhedma shows no market figure: it would rest on a handful of offers. Ask for the range early in the process, and compare with people in the same role and city.": "Les salaires sont rarement publiés dans ce pays : HelloKhedma n’affiche donc pas de chiffre du marché, il reposerait sur une poignée d’offres. Demandez la fourchette tôt dans le processus, et comparez avec des personnes au même poste dans la même ville.",
   "Not enough salary data for this path yet. Run a few searches on the Offers page: the salaries they give build your reference.": "Pas encore assez de données de salaire pour ce parcours. Lancez quelques recherches sur la page Offres : les salaires indiqués construisent votre référence.",
   "Negotiate": "Négocier",
   "Prepare it with your AI assistant": "Préparez-la avec votre assistant IA",

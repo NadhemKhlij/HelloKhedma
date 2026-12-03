@@ -107,10 +107,15 @@ async function loadSalary(title, country) {
   ls.set(SAL_KEY, JSON.stringify({ k, at: Date.now(), d }));
   return d;
 }
+// Countries where HelloKhedma shows no pay reference (owner 2026-12-03: "the salaries in Tunisia won't be accurate as
+// lack of info"): few offers state a salary there and Adzuna has no statistics, so a figure would rest on a handful of
+// offers, or on euro salaries from other countries. The offer cards still show the pay an offer states.
+const NO_PAY_REFERENCE = new Set(["tn"]);
+export const payReferenceHere = () => !NO_PAY_REFERENCE.has($("#country")?.value || CONFIG.DEFAULT_COUNTRY || "fr");
 // Pay reference for the selected path: { low, median, high (yearly), currency, n, source: "adzuna" | "seen", title }
 // or null when there is not enough data.
 export async function marketPay(p = path()) {
-  if (!p) return null;
+  if (!p || !payReferenceHere()) return null;
   const title = p.job_titles?.[0] || p.name, country = $("#country")?.value || CONFIG.DEFAULT_COUNTRY || "fr";
   if (sb && !LOCAL.test(location.hostname)) {
     try {
@@ -208,7 +213,8 @@ export function renderPulse(root = $("#homePulse")) {
   const half = Math.ceil(m.skills.length / 2);
   root.replaceChildren(h("div", { class: "panel" }, head,
     h("div", { class: "grid gap-2 sm:grid-cols-3" },
-      tile(t("Typical salary"), m.pay ? formatSalary({ min: m.pay.low, max: m.pay.high, currency: "EUR", period: "year", estimated: false }) : "–",
+      !payReferenceHere() ? tile(t("Typical salary"), "–", t("rarely published in this country"))
+      : tile(t("Typical salary"), m.pay ? formatSalary({ min: m.pay.low, max: m.pay.high, currency: "EUR", period: "year", estimated: false }) : "–",
         m.pay ? tn(m.pay.n, "middle half of {n} salary given in euros", "middle half of {n} salaries given in euros")
           : t("not enough salaries yet ({n})", { n: m.payN })),
       tile(t("Remote"), t("{n}%", { n: m.remote + m.hybrid }), t("{full}% full remote · {hybrid}% hybrid", { full: m.remote, hybrid: m.hybrid })),

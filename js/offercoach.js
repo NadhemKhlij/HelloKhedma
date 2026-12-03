@@ -5,14 +5,15 @@
 //   read by salary.js; "Save to the application" writes it back to the card.
 // - The market: marketPay() (pulse.js): Adzuna's advertised salaries for the path's main title (middle half and
 //   median), or the euro salaries of the offers seen on the Offers page. A bar places the offer on that range, with a
-//   verdict (below, lower half, upper half, above) when both are in the same currency.
+//   verdict (below, lower half, upper half, above) when both are in the same currency. No market figure in a country
+//   where salaries are rarely published (Tunisia: pulse.js payReferenceHere), only a note.
 // - Negotiation tips, and a prompt to copy into the user's own AI (role, company, offer, market range, [brackets] for
 //   their priorities and arguments; no CV text).
 import { $, h, toast, copyText } from "./lib.js";
 import { t, lang } from "./i18n.js";
 import { state } from "./state.js";
 import { parseSalary, formatSalary } from "./salary.js";
-import { marketPay } from "./pulse.js";
+import { marketPay, payReferenceHere } from "./pulse.js";
 
 const yearly = (x) => ({ ...x, min: x.yearMin, max: x.yearMax, period: "year" });
 const money = (min, max = min, currency = "EUR") => formatSalary({ min: Math.round(min / 500) * 500, max: Math.round(max / 500) * 500, currency, period: "year", estimated: false });
@@ -103,7 +104,8 @@ export async function openOfferCoach(c) {
       h("p", { class: "mute text-xs" }, m.source === "adzuna"
         ? t("Source: {n} salaries advertised on Adzuna for this title. Advertised pay, not what people finally signed.", { n: m.n })
         : t("Source: {n} salaries given in the offers you looked at on HelloKhedma.", { n: m.n })),
-    ] : [h("p", { class: "mute text-sm" }, t("Not enough salary data for this path yet. Run a few searches on the Offers page: the salaries they give build your reference."))]));
+    ] : !payReferenceHere() ? [h("p", { class: "mute text-sm", "data-no-pay-reference": "" }, t("Salaries are rarely published in this country, so HelloKhedma shows no market figure: it would rest on a handful of offers. Ask for the range early in the process, and compare with people in the same role and city."))]
+      : [h("p", { class: "mute text-sm" }, t("Not enough salary data for this path yet. Run a few searches on the Offers page: the salaries they give build your reference."))]));
     promptBox.value = promptFor(c, input.value.trim(), m);
   };
   input.addEventListener("input", draw);

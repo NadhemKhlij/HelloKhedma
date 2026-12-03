@@ -19,6 +19,7 @@
 // - loadAiCv() fills the form with a CV corrected and tailored by AI for one offer ("Correct, tailor and create my CV" in
 //   tailor.js, via the cv-tailor function): what was changed and the AI's notes (gaps, [number?] to fill in) are shown
 //   above the form until hidden, and "Use as a CV version" then saves it as a new version named after the offer.
+//   "What was removed" (aiRemoved, CV maker review 2026-12-03): what the AI left out, grouped by job, with "↩ Restore".
 import { $, h, ls, toast, download } from "./lib.js";
 import { t, skillLabel } from "./i18n.js";
 import { state, path, byKind } from "./state.js";
@@ -43,7 +44,7 @@ const EMPTY = { experience: { role: "", company: "", location: "", start: "", en
   involvement: { org: "", role: "", start: "", end: "" } };
 const blank = () => ({ lang: "en", name: "", headline: "", email: "", phone: "", location: "", links: "", summary: "", skills: "",
   experience: [{ ...EMPTY.experience }], education: [{ ...EMPTY.education }], projects: [], involvement: [], certifications: "", languages: "", cvId: null,
-  aiFor: "", aiChanges: [], aiNotes: [] });
+  aiFor: "", aiChanges: [], aiNotes: [], aiRemoved: [] });
 
 let cv = load(), onSaved = () => {}, timer = 0;
 function load() {
@@ -91,7 +92,7 @@ function fillFromCv() {
   const saved = cv.cvId && loadCvs().some((c) => c.id === cv.cvId);
   if (hasDraft && !saved && !confirm(t("Replace the CV maker form with your CV? The current form is not saved as a CV version."))) return;
   const p = parseCv(text);
-  const next = { ...blank(), ...p, aiFor: "", aiChanges: [], aiNotes: [] };
+  const next = { ...blank(), ...p, aiFor: "", aiChanges: [], aiNotes: [], aiRemoved: [] };
   if (!next.experience.length) next.experience = [{ ...EMPTY.experience }];
   if (!next.education.length) next.education = [{ ...EMPTY.education }];
   next.cvId = state.cv.id || null; // "Use as a CV version" then updates this version
@@ -128,6 +129,11 @@ export function loadAiCv(data, forOffer) {
   const notes = (a) => (Array.isArray(a) ? a : []).slice(0, 20).map((n) => text(n, 600)).filter(Boolean);
   next.aiChanges = notes(data?.changes);
   next.aiNotes = notes(data?.notes);
+  // CV maker review 2026-12-03 (B): what the AI left out, restored in one click (an older function sends none).
+  const SECTIONS = ["experience", "projects", "skills", "certifications", "other"];
+  next.aiRemoved = (Array.isArray(data?.removed) ? data.removed : []).slice(0, 40).map((x) => ({
+    section: SECTIONS.includes(x?.section) ? x.section : "other", entry: text(x?.entry, 200), text: text(x?.text, 600).replace(/^\s*[-•*]\s*/, "").trim(), reason: text(x?.reason, 200),
+  })).filter((x) => x.text);
   cv = next; save();
   return true;
 }
@@ -274,9 +280,65 @@ function drawForm() {
   ].filter(Boolean));
 }
 
+// "What was removed" (CV maker review 2026-12-03, B): the AI's removed[] grouped by job, each with "↩ Restore", which adds
+// it back as a bullet in its job (or project, skills, certifications); the preview and the score update, the item leaves
+// the list. The job is found by "role, company" (the AI's own entry), else by its company or its title; with no match the
+// item says to add it by hand. The list stays until "Hide these notes".
+const tidy = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export function restoreTarget(item, c = cv) {
+  const key = tidy(item.entry);
+  if (item.section === "experience") {
+    const jobs = c.experience.filter((e) => e.role || e.company);
+    return jobs.find((e) => tidy([e.role, e.company].filter(Boolean).join(", ")) === key)
+      || jobs.find((e) => e.company && key.includes(tidy(e.company)) && e.role && key.includes(tidy(e.role)))
+      || jobs.find((e) => e.company && key.includes(tidy(e.company)))
+      || jobs.find((e) => e.role && key.includes(tidy(e.role))) || null;
+  }
+  if (item.section === "projects") return c.projects.find((p) => tidy(p.name) === key) || (key ? "new" : null);
+  return item.section === "skills" || item.section === "certifications" ? item.section : null;
+}
+const addLine = (s, line) => (String(s || "").trim() ? `${String(s).replace(/\s+$/, "")}\n${line}` : line);
+export function restoreRemoved(i, c = cv) {
+  const item = c.aiRemoved?.[i], target = item && restoreTarget(item, c);
+  if (!target) return false;
+  if (target === "skills") c.skills = grouped(c.skills) || !c.skills.trim() ? addLine(c.skills, item.text) : `${c.skills.trim()}, ${item.text}`;
+  else if (target === "certifications") c.certifications = addLine(c.certifications, item.text);
+  else if (target === "new") c.projects.push({ ...EMPTY.projects, name: item.entry, bullets: item.text });
+  else target.bullets = addLine(target.bullets, item.text);
+  c.aiRemoved.splice(i, 1);
+  return true;
+}
+function removedList() {
+  const items = cv.aiRemoved || [];
+  if (!items.length) return null;
+  const groups = new Map();
+  items.forEach((x, i) => {
+    const title = x.section === "experience" ? x.entry || t("Experience") : x.section === "projects" ? t("Project: {name}", { name: x.entry || "…" })
+      : x.section === "skills" ? t("Skills") : x.section === "certifications" ? t("Certifications") : t("Other");
+    if (!groups.has(title)) groups.set(title, []);
+    groups.get(title).push([x, i]);
+  });
+  const restore = (i) => {
+    if (!restoreRemoved(i)) return;
+    save(); drawForm(); redraw();
+    toast(t("Restored. Check where it sits and adjust its wording."));
+    // The button is gone: focus the next one, or the list.
+    const next = document.querySelectorAll("[data-restore]");
+    (next[Math.min(i, next.length - 1)] || document.querySelector("[data-removed-title]"))?.focus();
+  };
+  return h("div", { class: "grid gap-2", "data-removed": "" },
+    h("p", { class: "font-medium", tabindex: "-1", "data-removed-title": "" }, t("What was removed ({n})", { n: items.length })),
+    h("p", { class: "mute text-xs" }, t("Left out to fit the page budget. Restore what matters for you: it goes back as a bullet in its job.")),
+    [...groups].map(([title, list]) => h("div", { class: "grid gap-1" }, h("p", { class: "text-xs font-semibold" }, title),
+      h("ul", { class: "grid gap-1" }, list.map(([x, i]) => h("li", { class: "rounded-lg p-2 flex flex-wrap items-start gap-2", style: "background:var(--bg);border:1px solid var(--line)" },
+        h("span", { class: "flex-1 min-w-[12rem]" }, x.text, x.reason ? h("span", { class: "mute text-xs block" }, x.reason) : null),
+        restoreTarget(x) ? h("button", { type: "button", class: "btn-ghost !py-1 text-xs shrink-0", "data-restore": "", onClick: () => restore(i) }, t("↩ Restore"))
+          : h("span", { class: "mute text-xs shrink-0" }, t("Add it by hand where it fits"))))))));
+}
+
 // Shown after "Create my CV for this offer": what to check before using the CV.
 function aiPanel() {
-  if (!cv.aiFor && !cv.aiNotes?.length && !cv.aiChanges?.length) return null;
+  if (!cv.aiFor && !cv.aiNotes?.length && !cv.aiChanges?.length && !cv.aiRemoved?.length) return null;
   const list = (title, items) => (items?.length ? h("div", {}, h("p", { class: "font-medium" }, title),
     h("ul", { class: "grid gap-1 list-disc pl-5" }, items.map((n) => h("li", {}, n)))) : null);
   const todo = cvText().includes("[number?]");
@@ -286,8 +348,9 @@ function aiPanel() {
     todo ? h("p", { class: "text-xs font-medium" }, t("Replace each [number?] with a real number, or delete it, before printing.")) : null,
     list(t("What was corrected and tailored"), cv.aiChanges),
     list(t("Gaps and questions"), cv.aiNotes),
+    removedList(),
     h("button", { type: "button", class: "btn-ghost justify-self-start !py-1 text-xs",
-      onClick: () => { cv.aiFor = ""; cv.aiChanges = []; cv.aiNotes = []; save(); drawForm(); } }, t("Hide these notes")));
+      onClick: () => { cv.aiFor = ""; cv.aiChanges = []; cv.aiNotes = []; cv.aiRemoved = []; save(); drawForm(); } }, t("Hide these notes")));
 }
 
 /* ---------- actions ---------- */

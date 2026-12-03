@@ -775,6 +775,53 @@ test("CV for an offer: an AI CV fills the CV maker with its notes and saves as a
   await expect(page.locator("#cvVersions")).toContainText("CV · Support Engineer · LSEG");
 });
 
+// CV maker review 2026-12-03 (B): what the AI left out is listed by job under the AI notes; "↩ Restore" puts it back as a
+// bullet in its job (found by "role, company", else by company or title), a new project or the skills; the item leaves
+// the list, the preview and the score update; an item with no place says to add it by hand; "Hide these notes" clears it.
+test("CV maker: what the AI removed is listed by job and restored in one click", async ({ page }) => {
+  await open(page, "#/cv/maker");
+  await page.evaluate(async () => {
+    const { loadAiCv, renderCvMaker } = await import("./js/cvmaker.js");
+    loadAiCv({ lang: "en", name: "Alex Martin", headline: "Application Support Engineer", email: "alex@example.com", phone: "", location: "Paris",
+      links: "", summary: "Application support engineer.", skills: "Support: incident management\nData: SQL",
+      experience: [{ role: "Application Support Engineer", company: "Northwind Bank", location: "", start: "01/2025", end: "", context: "", bullets: "Handle 20-30 incidents a week" },
+        { role: "Technical Account Manager", company: "Contoso", location: "London", start: "03/2021", end: "08/2025", context: "", bullets: "Ran weekly service reviews with 4 bank clients" }],
+      education: [], projects: [], involvement: [], certifications: "", languages: "", changes: ["Cut 2 bullets"], notes: [],
+      removed: [{ section: "experience", entry: "Technical Account Manager, Contoso", text: "Answered each client complaint within a day", reason: "client-facing, kept short" },
+        { section: "experience", entry: "Contoso", text: "Passed the client feedback to the product team", reason: "repeats" },
+        { section: "projects", entry: "Risk dashboard", text: "Built a risk dashboard used by 3 desks", reason: "page budget" },
+        { section: "skills", entry: "", text: "Generative AI: Claude for incident summaries", reason: "page budget" },
+        { section: "other", entry: "", text: "Speaker at a support meetup", reason: "not related" },
+        { section: "experience", entry: "Globex", text: "Wrote runbooks", reason: "older" }] }, "the Application Support path");
+    renderCvMaker();
+  });
+  const removed = page.locator("[data-removed]");
+  await expect(removed).toContainText("What was removed (6)");
+  await expect(removed).toContainText("Technical Account Manager, Contoso");
+  await expect(removed).toContainText("Project: Risk dashboard");
+  await expect(removed.getByRole("button", { name: "↩ Restore" })).toHaveCount(4); // "other" and the unknown Globex job: by hand
+  await expect(removed).toContainText("Add it by hand where it fits");
+  const preview = page.locator("#cvPreview");
+  await expect(preview).not.toContainText("Answered each client complaint within a day");
+  await removed.getByRole("button", { name: "↩ Restore" }).first().click();
+  await expect(preview.locator(".cvp-entry", { hasText: "Contoso" })).toContainText("Answered each client complaint within a day");
+  await expect(removed).toContainText("What was removed (5)");
+  await expect(page.locator("[data-restore]").first()).toBeFocused(); // focus moves to the next Restore
+  await removed.getByRole("button", { name: "↩ Restore" }).first().click(); // matched by its company alone
+  await expect(preview.locator(".cvp-entry", { hasText: "Contoso" })).toContainText("Passed the client feedback to the product team");
+  await removed.getByRole("button", { name: "↩ Restore" }).first().click(); // a new project
+  await expect(preview).toContainText("Risk dashboard");
+  await expect(preview).toContainText("Built a risk dashboard used by 3 desks");
+  await removed.getByRole("button", { name: "↩ Restore" }).first().click(); // a skill group
+  await expect(preview).toContainText("Generative AI: Claude for incident summaries");
+  await expect(removed).toContainText("What was removed (2)");
+  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.cvmaker")));
+  expect(draft.aiRemoved.map((x) => x.text)).toEqual(["Speaker at a support meetup", "Wrote runbooks"]);
+  expect(draft.experience[1].bullets.split("\n")).toHaveLength(3);
+  await page.getByRole("button", { name: "Hide these notes" }).click();
+  await expect(page.locator("[data-removed]")).toHaveCount(0);
+});
+
 test("AI track projects: the four languages match and a project page works", async ({ page }) => {
   await open(page, "#/ai");
   const problems = await page.evaluate(async () => {

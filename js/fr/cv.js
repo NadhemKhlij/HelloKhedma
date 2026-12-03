@@ -243,5 +243,13 @@ export default {
   "Your CV is too long for the AI ({n} characters, 12,000 at most): the end is not sent, from \"{from}…\".": "Votre CV est trop long pour l’IA ({n} caractères, 12 000 au plus) : la fin n’est pas envoyée, à partir de « {from}… ».",
   "Not sent with it: {list}.": "Non envoyé avec elle : {list}.",
   "Shorten your CV, or move what matters most higher, then send.": "Raccourcissez votre CV, ou remontez ce qui compte le plus, puis envoyez.",
+  "What was removed ({n})": "Ce qui a été retiré ({n})",
+  "Left out to fit the page budget. Restore what matters for you: it goes back as a bullet in its job.": "Retiré pour tenir dans le nombre de pages. Rétablissez ce qui compte pour vous : il revient en puce dans son poste.",
+  "Project: {name}": "Projet : {name}",
+  "Other": "Autre",
+  "Certifications": "Certifications",
+  "↩ Restore": "↩ Rétablir",
+  "Add it by hand where it fits": "Ajoutez-le à la main là où il convient",
+  "Restored. Check where it sits and adjust its wording.": "Rétabli. Vérifiez sa place et ajustez sa formulation.",
   "Recruiters often call before they write: add the number you answer. HelloKhedma never fills it in for you.": "Les recruteurs appellent souvent avant d’écrire : ajoutez le numéro auquel vous répondez. HelloKhedma ne le remplit jamais à votre place.",
 };

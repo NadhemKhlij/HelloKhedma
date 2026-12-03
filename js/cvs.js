@@ -1,5 +1,6 @@
 // CV versions, kept in this browser. They leave it only when the user asks: "Save my CVs to my account" (opt-in,
-// cvsync.js, the user's own RLS row) and the confirmed AI rewrite (tailor.js). Every change calls localChange().
+// cvsync.js, the user's own RLS row), the confirmed AI rewrite (tailor.js) and "Ask me about my CV" in the mock
+// interview (mock.js, ticked for one interview). Every change calls localChange().
 // - "hk.cvs": [{ id, name, text, path_id (career path that uses this version automatically, or null), updated_at }]
 // - "hk.cv.active": id of the version that scores offers, the CV match and the study plan.
 // - The single CV of earlier versions ("hk.cv.text") is moved into a first version named "My CV" on first load.

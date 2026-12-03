@@ -20,7 +20,11 @@
 //   question with its progress (or the learner types instead), so the words show while the learner speaks. The room
 //   says when it hears the learner, when it transcribes, and when the microphone sends no sound.
 // - Camera (optional): its picture only (no sound: the tile is muted and gets the video tracks alone) in the "you"
-//   tile, never recorded. Microphone and camera stop when the page is left.
+//   tile. Body language (js/bodylang.js, on the device: face visible, eye contact, smile, head movement, framing) is
+//   measured while the learner answers; only the counts are kept (rec.body), shown in "How you looked on camera", in the
+//   review and, as one line of text, in the AI report. Microphone and camera stop when the page is left.
+// - "Record the interview to watch it again" (opt-in, js/mockrecord.js): the learner's microphone and camera are
+//   recorded in this browser (IndexedDB, the last 2 interviews), with a chapter per question; the report plays it back.
 // - Interview type (the "focus" setting: behavioral = HR screening, technical = technical interview, mixed = hiring
 //   manager) and interviewer style (friendly | challenging): they choose the questions, the intro and the acknowledgements,
 //   and go to the AI (type, style) for its follow-ups, answers and report (2026-12-03).
@@ -30,6 +34,12 @@
 //   answer kept under item.retries (newest 3) and scored by the AI (step "retry", compared with the first answer).
 // - "🎙️ Practise" on an interview in the tracker (offerpick.js practiseFor / takePractice): the set-up opens on that job,
 //   its offer text in the offer box; the record keeps the target ("title · company").
+// - The report starts with "Your review" (what went well, points to work on, weak spots); a practice interview can get
+//   the AI review afterwards (signed in). The AI also returns the STAR parts of each answer (shown for behavioural ones).
+//   "Your progress" on the set-up page (2+ interviews): score trend, criterion averages, weak spots that come back, the
+//   courses behind weak technical answers. While the AI prepares its reply, the interviewer says "Mm-hmm." after 0.7 s.
+// - "Ask me about my CV" (signed in, AI): the active CV's text goes with the start step only, for that interview only
+//   (never remembered): the third opt-in case where CV text leaves the browser (CLAUDE.md, privacy policy).
 // - History: the last HISTORY interviews in this browser ("hk.mock"; answers included, never synced), settings in
 //   "hk.mock.prefs". countFeature("mock") once a day. Smoke tests: practice mode with typed answers to the report (with
 //   the learner's questions and a retry), the microphone check, the voice choice, the tracker's "Practise".
@@ -42,9 +52,12 @@ import { countFeature } from "./usage.js";
 import { delivery, PACE } from "./mockdelivery.js";
 import { voiceSupported, engineReady, loadEngine, openMic, onEngineProgress } from "./speech.js";
 import { recentOffers, offerAsText, takePractice } from "./offerpick.js";
+import { activeCv } from "./cvs.js";
+import { loadFaceModel, watchFace, bodyChecks, bodyLine } from "./bodylang.js";
+import { startRecording, saveRecording, loadRecording, deleteRecording } from "./mockrecord.js";
 
 const PREFS_KEY = "hk.mock.prefs", HISTORY_KEY = "hk.mock", NOTICE_KEY = "hk.mockOk", HISTORY = 10;
-const AI_LIMIT = 3, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
+const AI_LIMIT = 3, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_CV = 8000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
 const L = lang === "fr" ? "fr" : "en";
 const INTERVIEWERS = { Sarah: "sarah", Mehdi: "mehdi" }; // portrait files in icons/interviewers/
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
@@ -110,7 +123,7 @@ function chooseQuestions(c, n, focus) {
     body = [...body.filter(Boolean), ...tq];
   }
   const kind = (q) => (c.common.behavioral.includes(q) ? "behavioral" : c.role.includes(q) ? "role" : "tech");
-  return [opener, ...body].filter(Boolean).slice(0, n).map((q) => ({ id: q.id, text: q.q, model: q.model || "", tips: q.tips || [], why: q.why || "", kind: kind(q) }));
+  return [opener, ...body].filter(Boolean).slice(0, n).map((q) => ({ id: q.id, text: q.q, model: q.model || "", tips: q.tips || [], why: q.why || "", kind: kind(q), course: q.course || null }));
 }
 
 /* ---------- the interviewer: picture and voice ---------- */
@@ -243,6 +256,7 @@ function renderSetup(root, p) {
     h("input", { type: "checkbox", name, checked: !!pr[name], class: "mt-1", ...extra }), h("span", {}, label));
   const group = (title, ...kids) => h("fieldset", { class: "grid gap-2" }, h("legend", { class: "font-semibold text-sm mb-1" }, title), h("div", { class: "flex flex-wrap gap-2" }, ...kids));
 
+  const cv = signedIn ? activeCv() : null; // "Ask me about my CV" (opt-in, each interview)
   // "🎙️ Practise" from the tracker: the job to prepare for (read once; kept for this set-up page).
   target = takePractice() || target;
   const offers = recentOffers(p.id).slice(0, 20);
@@ -360,7 +374,11 @@ function renderSetup(root, p) {
       check("voiceOn", t("The interviewer speaks aloud")),
       naturalBox,
       check("handsFree", t("Hands-free: stop recording when I pause for a few seconds")),
-      check("camera", t("Show my camera, like a video call (only you see it, nothing is recorded)"), { disabled: !navigator.mediaDevices?.getUserMedia })),
+      check("camera", t("Show my camera, like a video call: eye contact, smile and posture are measured on your device (no picture is kept or sent)"), { disabled: !navigator.mediaDevices?.getUserMedia }),
+      check("record", t("Record the interview to watch it again (your microphone and camera, kept in this browser only, never uploaded; the last 2 interviews)"), { disabled: !window.MediaRecorder })),
+    signedIn && cv?.text?.trim() ? h("label", { class: "flex items-start gap-2 text-sm", id: "mockCvBox" },
+      h("input", { type: "checkbox", name: "useCv", class: "mt-1" }),
+      h("span", {}, t("Ask me about my CV (AI interviewer): the text of your CV “{name}” is sent to Claude, Anthropic's AI, for this interview only, to ask about your own experience. HelloKhedma does not store it.", { name: cv.name || t("My CV") }))) : null,
     signedIn ? h("details", { class: "grid gap-2" }, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("Prepare for a specific job offer (AI interviewer)")),
       h("div", { class: "grid gap-2 mt-2" }, offerPick, offerBox)) : null,
     h("div", { class: "flex flex-wrap items-center gap-3" },
@@ -380,12 +398,14 @@ function renderSetup(root, p) {
     return { who: f.get("who") || "Sarah", ai: signedIn && f.get("ai") !== "false", length: Number(f.get("length")) || 5,
       focus: f.get("focus") || "mixed", level: f.get("level") || "junior", style: f.get("style") === "challenging" ? "challenging" : "friendly",
       answer: canVoice && f.get("answer") === "voice" ? "voice" : "type",
-      voiceOn: !!f.get("voiceOn"), naturalVoice: !!f.get("naturalVoice"), handsFree: !!f.get("handsFree"), camera: !!f.get("camera") };
+      voiceOn: !!f.get("voiceOn"), naturalVoice: !!f.get("naturalVoice"), handsFree: !!f.get("handsFree"), camera: !!f.get("camera"),
+      record: !!f.get("record"), useCv: signedIn && f.get("ai") !== "false" && !!f.get("useCv") };
   }
 
   function start() {
     const opts = read();
-    savePrefs({ ...opts, ai: opts.ai || pr.ai });
+    const { useCv, ...keep } = opts; // the CV box is never remembered: ticked for one interview at a time
+    savePrefs({ ...keep, ai: opts.ai || pr.ai });
     const offer = signedIn && opts.ai ? offerBox.value.trim().slice(0, MAX_OFFER) : "";
     if (opts.ai && ls.get(NOTICE_KEY) !== "1") {
       msg.replaceChildren(h("div", { class: "rounded-lg p-3 text-sm grid gap-2", style: "background:var(--bg);border:1px solid var(--accent)" },
@@ -408,7 +428,7 @@ function renderSetup(root, p) {
     const job = target ? targetName(target) : "";
     Promise.all([got.media, got.mic]).then(([stream, m]) => {
       target = null;
-      openRoom(p, opts, questions, offer, stream, m, { target: job });
+      openRoom(p, opts, questions, offer, stream, m, { target: job, cv: opts.useCv ? String(cv?.text || "").slice(0, MAX_CV) : "" });
     }).catch((err) => {
       $("#mockStart").disabled = false;
       release(got);
@@ -417,7 +437,68 @@ function renderSetup(root, p) {
   }
 
   const past = history();
-  root.replaceChildren(form, past.length ? historyPanel(root, p, past) : "");
+  root.replaceChildren(form, past.length >= 2 ? progressPanel(past) : "", past.length ? historyPanel(root, p, past) : "");
+}
+
+// "Your progress" (2 interviews or more, this browser): the overall score of each AI-reviewed interview (bars, oldest
+// first, hover for the date; a table for screen readers), the average per criterion, and the weak spots that come back:
+// delivery checks failed in half the interviews or more, STAR parts often missing, and the courses behind weak
+// technical answers.
+function progressPanel(past) {
+  const old = [...past].reverse(); // oldest first
+  const scored = old.filter((r) => r.report?.answers?.length);
+  const date = (r) => new Date(r.at).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
+  const parts = [];
+  if (scored.length) {
+    const scores = scored.map((r) => overallScore(r.report)), last = scores[scores.length - 1], delta = last - scores[0];
+    parts.push(h("div", { class: "flex flex-wrap items-end gap-4" },
+      h("div", {}, h("p", { class: "text-3xl font-semibold leading-none" }, String(last), h("span", { class: "mute text-sm font-normal" }, " /100")),
+        h("p", { class: "mute text-xs mt-1" }, scored.length < 2 ? t("Your last AI-reviewed interview")
+          : delta > 0 ? t("+{n} since your first AI-reviewed interview", { n: delta }) : delta < 0 ? t("{n} since your first AI-reviewed interview", { n: delta })
+          : t("The same as your first AI-reviewed interview"))),
+      h("div", { class: "mock-trend flex-1 min-w-[10rem]", role: "img", "aria-label": t("Score of each AI-reviewed interview: {list}", { list: scored.map((r, i) => `${date(r)} ${scores[i]}`).join(", ") }) },
+        scored.map((r, i) => h("span", { style: `height:${Math.max(4, scores[i])}%`, title: `${date(r)} · ${scores[i]}/100`, "data-tip": `${date(r)} · ${scores[i]}/100` })))));
+    const recent = scored.slice(-5);
+    parts.push(h("div", { class: "grid grid-cols-2 sm:grid-cols-4 gap-2" }, CRITERIA.map(([k]) => {
+      const v = avg(recent.flatMap((r) => r.report.answers.map((a) => Number(a[k]) || 1)));
+      return h("div", { class: "text-xs" },
+        h("div", { class: "flex justify-between" }, h("span", {}, criterionLabel(k)), h("b", {}, `${v.toFixed(1)}/5`)),
+        h("div", { class: "mock-bar", role: "img", "aria-label": t("{label}: {n} out of 5", { label: criterionLabel(k), n: v.toFixed(1) }) }, h("span", { style: `width:${v * 20}%` })));
+    })));
+  }
+  // Weak spots that come back.
+  const recurring = [];
+  const lastFive = past.slice(0, 5);
+  const counts = {};
+  for (const r of lastFive) for (const c of deliveryOf(r).checks) if (c.level !== "ok") counts[c.id] = (counts[c.id] || 0) + 1;
+  const TIPS = { pace: t("Your pace was off"), fillers: t("Many filler words"), hedges: t("Hedging (“I think”, “maybe”)"),
+    ownership: t("“We” more than “I”"), numbers: t("Too few numbers or results"), length: t("Answers too short or too long") };
+  for (const [id, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
+    if (n >= 2 && n * 2 >= lastFive.length) recurring.push(t("{what}: in {n} of your last {m} interviews", { what: TIPS[id] || id, n, m: lastFive.length }));
+  }
+  const stories = scored.flatMap((r) => r.report.answers.map((a, i) => [a.star, r.items[i]])).filter(([st, it]) => st && it && (it.kind === "behavioral" || st.applies)).map(([st]) => st);
+  for (const [k, label] of STAR()) {
+    const missing = stories.filter((st) => !st[k]).length;
+    if (stories.length >= 2 && missing * 2 >= stories.length) recurring.push(t("{part} missing in {a} of {b} stories", { part: label, a: missing, b: stories.length }));
+  }
+  const names = Object.fromEntries((content?.tech || []).filter((q) => q.course).map((q) => [q.course.id, q.course.name]));
+  const courses = new Map();
+  for (const r of scored) r.items.forEach((it, i) => {
+    const c = courseOf(it), a = r.report.answers[i];
+    if (c && a && answerScore(a) < 3) courses.set(c.id, c.name || names[c.id] || c.id);
+  });
+  return h("div", { class: "panel grid gap-4", id: "mockProgress" },
+    h("h2", { class: "!mb-0" }, t("Your progress")),
+    ...parts,
+    !scored.length ? h("p", { class: "mute text-sm" }, t("Scores show here once an interview has an AI review.")) : null,
+    h("div", { class: "grid gap-1" },
+      h("h3", { class: "font-semibold text-sm" }, t("Weak spots that come back")),
+      recurring.length ? h("ul", { class: "list-disc pl-5 text-sm grid gap-1" }, recurring.map((x) => h("li", {}, x)))
+        : h("p", { class: "mute text-sm" }, t("Nothing comes back from one interview to the next."))),
+    courses.size ? h("div", { class: "grid gap-1" },
+      h("h3", { class: "font-semibold text-sm" }, t("Revise the topics of your weak technical answers")),
+      h("ul", { class: "text-sm grid gap-1" }, [...courses].slice(0, 4).map(([id, name]) => h("li", {}, "📘 ",
+        h("a", { href: `#/course/${id}`, class: "underline", style: "color:var(--accent-ink)" }, name))))) : null);
 }
 
 function historyPanel(root, p, past) {
@@ -477,7 +558,14 @@ function openRoom(p, opts, questions, offer, stream, mic, extra = {}) {
 
   S = { p, opts, questions, offer, stream, mic, them, meTile, status, caption, answerArea, controls, progress, timer,
     items: [], ended: false, pending: null, listener: null, tick: null, ai: opts.ai, voice: opts.answer === "voice",
-    id: Date.now(), notes: [], target: extra.target || "", retry: extra.retry || null, qa: null };
+    id: Date.now(), notes: [], target: extra.target || "", retry: extra.retry || null, qa: null, cv: extra.cv || "",
+    answering: false, face: null, recorder: null };
+  const run = S;
+  if (video && !extra.retry) loadFaceModel().then((ok) => { if (ok && S === run && !run.ended) run.face = watchFace(video, () => run.answering); });
+  if (opts.record && !extra.retry) {
+    run.recorder = startRecording(stream);
+    if (!run.recorder) toast(t("Nothing to record: turn on the microphone (spoken answers) or the camera."));
+  }
   conduct().catch((err) => { console.error(err); toast(t("Something went wrong.")); stopRoom(); renderMock(); });
 }
 
@@ -490,6 +578,8 @@ function setState(st, text = "") {
 function stopRoom() {
   if (!S) return;
   S.ended = true;
+  S.face?.stop();
+  S.recorder?.stop();
   clearInterval(S.tick);
   synth?.cancel();
   S.listener?.stop();
@@ -501,11 +591,12 @@ function stopRoom() {
 
 // The interviewer speaks (caption always; voice when on and a local voice exists). Long texts are said sentence by
 // sentence (some browsers stop a long utterance after ~15 s).
-function speak(text) {
+// keepCaption: a short aside ("Mm-hmm.") that leaves the question on screen.
+function speak(text, { keepCaption = false } = {}) {
   if (!S || !text) return Promise.resolve();
   const run = S;
   setState("speaking", t("{name} is speaking…", { name: S.opts.who }));
-  S.caption.textContent = text;
+  if (!keepCaption) S.caption.textContent = text;
   const voice = S.opts.voiceOn && synth ? pickVoice(S.opts.who, S.opts.naturalVoice && !run.installedOnly) : null;
   if (!voice) return new Promise((ok) => setTimeout(ok, 600)).then(() => { if (S === run) setState("idle"); });
   synth.cancel();
@@ -532,6 +623,20 @@ function speak(text) {
     }
     run.cancelSpeech = end;
   });
+}
+
+// While the AI prepares its reply: when it takes more than 0.7 s, the interviewer says a short "Mm-hmm." (a real
+// interviewer does not stay silent), then the reply. Voice on only; the aside never repeats twice in a row.
+const fillers = (style) => (style === "challenging" ? [t("Mm."), t("Okay."), t("Right.")] : [t("Mm-hmm."), t("I see."), t("Okay."), t("Right.")]);
+async function withBackchannel(run, call) {
+  let aside = null;
+  const timer = setTimeout(() => {
+    if (S !== run || run.ended || !run.opts.voiceOn || !synth || !pickVoice(run.opts.who, run.opts.naturalVoice && !run.installedOnly)) return;
+    const list = fillers(run.opts.style).filter((x) => x !== run.lastFiller);
+    run.lastFiller = list[Math.floor(Math.random() * list.length)];
+    aside = speak(run.lastFiller, { keepCaption: true }).then(() => { if (S === run && !run.ended) setState("thinking", t("{name} is thinking…", { name: run.opts.who })); });
+  }, 700);
+  try { return await call; } finally { clearTimeout(timer); if (aside) await aside; }
 }
 
 function startTimer() {
@@ -569,10 +674,12 @@ async function prepareSpeech(run) {
 function getAnswer(byVoice, extra = {}) {
   return new Promise((resolve) => {
     const run = S;
-    S.pending = resolve;
+    const done = (v) => { run.answering = false; resolve(v); }; // body language is measured while answering only
+    run.answering = true;
+    S.pending = done;
     startTimer();
-    if (byVoice && S.mic) listenAnswer(run, resolve, extra);
-    else typeAnswer(run, resolve, extra);
+    if (byVoice && S.mic) listenAnswer(run, done, extra);
+    else typeAnswer(run, done, extra);
   });
 }
 
@@ -664,7 +771,9 @@ async function conduct() {
   if (S.ai) {
     setState("thinking", t("{name} is joining…", { name: opts.who }));
     try {
-      const r = await ai({ step: "start", ...aiCtx(run), questions: S.questions.map((q) => q.text) });
+      const r = await ai({ step: "start", ...aiCtx(run), questions: S.questions.map((q) => q.text), ...(run.cv ? { cv: run.cv } : {}) });
+      if (run.cv) run.notes.push("cv");
+      run.cv = ""; // sent once, for the questions; not kept
       if (S !== run) return;
       (r.questions || []).forEach((q, i) => { if (S.questions[i] && q.changed) { S.questions[i] = { ...S.questions[i], text: q.text, model: "", tips: [], changed: true }; } });
     } catch (err) {
@@ -689,9 +798,10 @@ async function conduct() {
     if (!S || S !== run || S.ended) return;
     const q = S.questions[i];
     S.progress.textContent = t("Question {i} of {n}", { i: i + 1, n });
-    const item = { id: q.id, kind: q.kind, question: q.text, model: q.model, tips: q.tips, why: q.why, changed: !!q.changed,
+    const item = { id: q.id, kind: q.kind, course: q.course || null, question: q.text, model: q.model, tips: q.tips, why: q.why, changed: !!q.changed,
       exchange: [{ who: "interviewer", text: q.text }], answers: [] };
     S.items.push(item); // kept even if the interview ends during this question
+    run.recorder?.mark(t("Question {i}", { i: i + 1 }));
     const lead = i === n - 1 && n > 1 ? t("Last question.") : "";
     await speak([ack, lead, q.text].filter(Boolean).join(" "));
     let followupsLeft = MAX_FOLLOWUPS, turns = 0;
@@ -707,7 +817,7 @@ async function conduct() {
       S.controls.replaceChildren();
       let r;
       try {
-        r = await ai({ step: "turn", ...aiCtx(run), questions: S.questions.map((x) => x.text), index: i, exchange: item.exchange, followupsLeft });
+        r = await withBackchannel(run, ai({ step: "turn", ...aiCtx(run), questions: S.questions.map((x) => x.text), index: i, exchange: item.exchange, followupsLeft }));
       } catch (err) {
         if (S !== run) return;
         if (["signed_out", "limit", "not_configured", "unreachable"].includes(err.code)) { S.ai = false; S.notes.push("ai-off"); toast(aiError(err)); }
@@ -740,6 +850,7 @@ async function candidateQuestions(run, ack) {
   const qa = [{ who: "interviewer", text: t("Before we finish: do you have any questions for us?") }];
   run.qa = qa;
   run.progress.textContent = t("Your questions");
+  run.recorder?.mark(t("Your questions"));
   await speak([ack, qa[0].text].filter(Boolean).join(" "));
   let asked = false;
   for (let i = 0; i < 3; i++) {
@@ -758,7 +869,7 @@ async function candidateQuestions(run, ack) {
       setState("thinking", t("{name} is thinking…", { name: run.opts.who }));
       run.controls.replaceChildren();
       try {
-        const r = await ai({ step: "qa", ...aiCtx(run), questions: run.questions.map((x) => x.text), exchange: qa });
+        const r = await withBackchannel(run, ai({ step: "qa", ...aiCtx(run), questions: run.questions.map((x) => x.text), exchange: qa }));
         if (S !== run || run.ended) return asked;
         end = r?.action === "end";
         say = String(r?.say || "");
@@ -805,16 +916,21 @@ function finish(run, quiet = false) {
   if (run.retry) { finishRetry(run, null, quiet); return; }
   if (run.finished) return;
   run.finished = true;
+  const body = run.face?.stop() || null;
+  const recording = run.recorder?.stop() || null;
+  run.face = null; run.recorder = null;
   const items = run.items.filter((it) => it.answers.some((a) => a.text));
   const all = items.flatMap((it) => it.answers.filter((a) => a.text));
   const rec = { id: run.id, at: new Date().toISOString(), pathId: run.p.id, pathName: run.p.name, who: run.opts.who, level: run.opts.level,
     focus: run.opts.focus, style: run.opts.style, target: run.target || "", qa: run.qa?.length > 1 ? run.qa : null,
     ai: run.ai, voice: all.some((a) => a.voice), offer: !!run.offer, offerText: run.ai ? String(run.offer || "") : "", notes: run.notes,
+    body: body?.frames ? body : null,
     items: items.map(({ answers, ...it }) => ({ ...it, answers: answers.map(({ text, seconds, pauses, voice }) => ({ text, seconds, pauses, voice })) })),
     report: null };
   const p = run.p;
   S = run; stopRoom();
   const root = $("#mockBody");
+  if (recording && items.length) saving.set(rec.id, recording.then((r) => r && saveRecording(rec.id, r)));
   if (quiet) { if (items.length) saveRecord(rec); return; }
   if (!items.length) { toast(t("No answers yet: nothing to review.")); renderSetup(root, p); return; }
   saveRecord(rec);
@@ -840,6 +956,20 @@ function finishRetry(run, ans, quiet = false) {
 }
 
 /* ---------- report ---------- */
+const saving = new Map(); // interview id -> the recording being saved (the report waits for it)
+let replayUrl = null;
+// Body language lines of the report: [title, tip].
+function bodyText(c) {
+  const ok = c.level === "ok";
+  switch (c.id) {
+    case "face": return [t("Face in the picture: {n}% of the time", { n: c.value }), ok ? t("You stayed in the picture.") : t("Sit so your whole face stays in the picture, at eye level.")];
+    case "eye": return [t("Looking at the camera: {n}% of the time", { n: c.value }), ok ? t("Good eye contact.") : t("Look at the camera lens, not at your own picture, when you make a key point.")];
+    case "smile": return [t("Smiling: {n}% of the time", { n: c.value }), ok ? t("A warm, open face.") : t("Smile when you greet and when you talk about what you enjoy: it reads as confidence.")];
+    case "steady": return [ok ? t("Head movement: calm") : t("Head movement: frequent"), ok ? t("You looked calm and steady.") : t("Keep your head still when you speak; sit back and rest your hands.")];
+    case "framing": return [t("Face centred: {n}% of the time", { n: c.value }), ok ? t("Well framed.") : t("Centre your face, about a third of the picture's width, with a little space above your head.")];
+    default: return [c.id, ""];
+  }
+}
 const CRITERIA = [["structure"], ["relevance"], ["evidence"], ["clarity"]];
 const criterionLabel = (k) => ({ structure: t("Structure"), relevance: t("Relevance"), evidence: t("Evidence"), clarity: t("Clarity") })[k];
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
@@ -880,6 +1010,14 @@ function checkText(c, d) {
   }
 }
 
+// The STAR parts the AI found in an answer ("" = missing), cleaned; null when the report has none.
+const starOf = (x) => (x && typeof x === "object" ? { applies: x.applies !== false,
+  ...Object.fromEntries(["situation", "task", "action", "result"].map((k) => [k, String(x[k] || "").trim().slice(0, 200)])) } : null);
+const STAR = () => [["situation", t("Situation")], ["task", t("Task")], ["action", t("Action")], ["result", t("Result")]];
+const criterionTip = (k) => ({ structure: t("Tell it in order: the situation, your task, what you did, the result."),
+  relevance: t("Answer the question asked first, then add context."), evidence: t("Give one concrete example with a number or a result."),
+  clarity: t("Shorter sentences, one idea each; stop when you have answered.") })[k];
+const courseOf = (it) => it.course || (/^tech:([^:]+):/.test(it.id || "") ? { id: it.id.split(":")[1], name: "" } : null);
 const typeLabel = (focus) => ({ behavioral: t("HR screening"), technical: t("Technical interview"), mixed: t("Hiring manager") })[focus] || t("Hiring manager");
 const styleLabel = (style) => (style === "challenging" ? t("🧐 Challenging") : t("😊 Friendly"));
 const candidateText = (it) => it.exchange.filter((e) => e.who === "candidate" && e.text).map((e) => e.text).join("\n");
@@ -920,15 +1058,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
   function draw() {
     const rep = rec.report;
     body.replaceChildren(...[
-      rep ? h("div", { class: "panel grid gap-3" },
-        h("div", { class: "flex flex-wrap items-center gap-4" },
-          h("div", { class: "mock-score", style: `--score:${overallScore(rep)}` }, h("b", {}, String(overallScore(rep))), h("span", { class: "mute text-xs" }, "/100")),
-          h("p", { class: "flex-1 min-w-[14rem]" }, rep.overall.verdict)),
-        h("div", { class: "grid gap-3 sm:grid-cols-2" },
-          h("div", {}, h("h3", { class: "font-semibold mb-1" }, t("Strengths")), h("ul", { class: "list-disc pl-5 text-sm grid gap-1" }, rep.overall.strengths.map((x) => h("li", {}, x)))),
-          h("div", {}, h("h3", { class: "font-semibold mb-1" }, t("To work on")), h("ul", { class: "list-disc pl-5 text-sm grid gap-1" }, rep.overall.improve.map((x) => h("li", {}, x))))),
-        h("p", { class: "mute text-xs" }, t("Written by AI from your answers: it can be wrong. Use it as a coach's opinion, not a verdict.")))
-        : null,
+      reviewPanel(),
       h("div", { class: "panel grid gap-2" },
         h("h2", { class: "!mb-1" }, t("How you came across")),
         h("ul", { class: "grid gap-2" }, d.checks.map((c) => {
@@ -937,8 +1067,127 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
             h("span", { "aria-hidden": "true", style: `color:var(--${c.level === "ok" ? "ok" : "warn"})` }, c.level === "ok" ? "●" : "▲"),
             h("span", {}, h("b", {}, title), h("span", { class: "sr-only" }, c.level === "ok" ? t(" (good)") : t(" (to improve)")), " · ", h("span", { class: "mute" }, tip)));
         }))),
+      bodyPanel(),
       ...rec.items.map((it, i) => questionCard(rec, it, i)),
       rec.qa ? qaPanel() : null].filter(Boolean));
+  }
+
+  // "How you looked on camera" (camera on, enough frames): the body language checks, measured on the device.
+  function bodyPanel() {
+    const checks = bodyChecks(rec.body);
+    if (!checks) return null;
+    return h("div", { class: "panel grid gap-2", id: "mockBodyLang" },
+      h("h2", { class: "!mb-1" }, t("How you looked on camera")),
+      h("ul", { class: "grid gap-2" }, checks.map((c) => {
+        const [title, tip] = bodyText(c);
+        return h("li", { class: "flex gap-2 text-sm" },
+          h("span", { "aria-hidden": "true", style: `color:var(--${c.level === "ok" ? "ok" : "warn"})` }, c.level === "ok" ? "●" : "▲"),
+          h("span", {}, h("b", {}, title), h("span", { class: "sr-only" }, c.level === "ok" ? t(" (good)") : t(" (to improve)")), " · ", h("span", { class: "mute" }, tip)));
+      })),
+      h("p", { class: "mute text-xs" }, t("Rough measures from one camera, made on your device while you answered; no picture was kept or sent.")));
+  }
+
+  // "Watch your interview again": the recording of this interview, if any (it may still be saving).
+  function replayBox() {
+    const box = h("div", { class: "panel grid gap-3", id: "mockReplay", hidden: true });
+    Promise.resolve(saving.get(rec.id)).catch(() => {}).then(() => loadRecording(rec.id)).then((r) => {
+      if (!r?.blob || !box.isConnected) return;
+      if (replayUrl) URL.revokeObjectURL(replayUrl);
+      replayUrl = URL.createObjectURL(r.blob);
+      const media = h(r.video ? "video" : "audio", { controls: true, preload: "metadata", class: "w-full rounded-lg", src: replayUrl });
+      box.hidden = false;
+      box.replaceChildren(
+        h("h2", { class: "!mb-0" }, t("Watch your interview again")),
+        media,
+        r.chapters?.length ? h("div", { class: "flex flex-wrap gap-2" }, r.chapters.map((c) => h("button", { type: "button", class: "btn-ghost !py-1 text-sm",
+          onClick: () => { media.currentTime = c.at; media.play().catch(() => {}); } }, c.label))) : null,
+        h("p", { class: "mute text-xs flex flex-wrap items-center gap-2" },
+          t("Only your side is recorded (the interviewer's voice is not). Kept in this browser only."),
+          h("button", { type: "button", class: "underline", onClick: async () => { await deleteRecording(rec.id); box.remove(); } }, t("Delete the recording"))));
+    });
+    return box;
+  }
+
+  // "Your review": what went well, the points to work on and the weak spots. From the AI's report when there is one
+  // (with the lowest questions, the weakest criterion, the STAR parts most often missing and the delivery problems);
+  // otherwise from the delivery measures, with the AI review on request for signed-in users.
+  function reviewPanel() {
+    const rep = rec.report;
+    const okChecks = d.checks.filter((c) => c.level === "ok"), warnChecks = d.checks.filter((c) => c.level !== "ok");
+    const body = bodyChecks(rec.body) || [];
+    const good = rep ? rep.overall.strengths : [...okChecks.map((c) => checkText(c, d)[0]), ...body.filter((c) => c.level === "ok").map((c) => bodyText(c)[0])];
+    const work = rep ? rep.overall.improve : [...warnChecks.map((c) => checkText(c, d)[1]), ...body.filter((c) => c.level !== "ok").map((c) => bodyText(c)[1])];
+    const col = (icon, title, list, empty) => h("div", { class: "grid gap-1 content-start" },
+      h("h3", { class: "font-semibold" }, h("span", { "aria-hidden": "true" }, `${icon} `), title),
+      list.length ? h("ul", { class: "list-disc pl-5 text-sm grid gap-1" }, list.map((x) => h("li", {}, x))) : h("p", { class: "mute text-sm" }, empty));
+    return h("section", { class: "panel grid gap-4", id: "mockReview", "aria-labelledby": "mockReviewTitle" },
+      h("h2", { class: "!mb-0", id: "mockReviewTitle" }, t("Your review")),
+      rep ? h("div", { class: "flex flex-wrap items-center gap-4" },
+        h("div", { class: "mock-score", style: `--score:${overallScore(rep)}` }, h("b", {}, String(overallScore(rep))), h("span", { class: "mute text-xs" }, "/100")),
+        h("p", { class: "flex-1 min-w-[14rem]" }, rep.overall.verdict))
+        : h("div", { class: "grid gap-2" },
+          h("p", { class: "mute text-sm" }, t("This review comes from how you answered: length, numbers, filler words, hedging. The AI review also judges what you said: a score per question, the STAR structure and a stronger version of each answer.")),
+          state.user ? h("button", { type: "button", class: "btn justify-self-start", onClick: askReview }, t("Get the AI review"))
+            : h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: () => $("#authOpen")?.click() }, t("Sign in for the AI review"))),
+      h("div", { class: "grid gap-4 md:grid-cols-3" },
+        col("✅", t("What went well"), good, t("Keep practising: the next interview will show your strengths.")),
+        col("🎯", t("Points to work on"), work, t("Nothing stands out in how you answered.")),
+        col("⚠️", t("Weak spots"), weakSpots(rep, warnChecks), t("No weak spot stands out. Try a higher level or the challenging interviewer."))),
+      rep ? h("p", { class: "mute text-xs" }, t("Written by AI from your answers: it can be wrong. Use it as a coach's opinion, not a verdict.")) : null);
+  }
+
+  // Weak spots: the lowest questions (a button to go to each), the weakest criterion, the STAR parts most often missing,
+  // and the delivery problems (AI report; in practice mode they are already the points to work on).
+  function weakSpots(rep, warnChecks) {
+    const out = [];
+    if (rep) {
+      rep.answers.map((a, i) => [answerScore(a), i]).filter(([sc]) => sc < 3).sort((x, y) => x[0] - y[0]).slice(0, 3).forEach(([sc, i]) => {
+        out.push(h("span", {}, h("button", { type: "button", class: "underline", onClick: () => {
+          const card = document.getElementById(`mockQ${i}`); card?.scrollIntoView({ block: "start" }); card?.querySelector("h3")?.focus({ preventScroll: true });
+        } }, t("Question {i}: {n}/5", { i: i + 1, n: sc.toFixed(1) })), ` · ${rec.items[i].question.slice(0, 80)}`));
+      });
+      const avgs = CRITERIA.map(([k]) => [k, avg(rep.answers.map((a) => Number(a[k]) || 1))]).sort((x, y) => x[1] - y[1]);
+      if (avgs[0][1] < 3.5) out.push(`${criterionLabel(avgs[0][0])}: ${avgs[0][1].toFixed(1)}/5 · ${criterionTip(avgs[0][0])}`);
+      const stories = rep.answers.map((a, i) => [a.star, rec.items[i]]).filter(([st, it]) => st && (it.kind === "behavioral" || st.applies)).map(([st]) => st);
+      for (const [k, label] of STAR()) {
+        const missing = stories.filter((st) => !st[k]).length;
+        if (stories.length && missing * 2 >= stories.length) out.push(t("{part} missing in {a} of {b} stories", { part: label, a: missing, b: stories.length }));
+      }
+      out.push(...warnChecks.map((c) => checkText(c, d)[0]));
+      out.push(...(bodyChecks(rec.body) || []).filter((c) => c.level !== "ok").map((c) => bodyText(c)[0]));
+    }
+    return out;
+  }
+
+  // The AI review of a practice interview (signed in): the notice first, once.
+  function askReview() {
+    if (ls.get(NOTICE_KEY) === "1") { fetchReport(); return; }
+    aiBox.replaceChildren(h("div", { class: "rounded-lg p-3 text-sm grid gap-2", style: "background:var(--bg);border:1px solid var(--accent)" },
+      h("p", {}, t("Your answers as text and the questions will be sent to Claude, Anthropic's AI, to write your review. HelloKhedma does not store them.")),
+      h("div", { class: "flex flex-wrap gap-2" },
+        h("button", { type: "button", class: "btn", onClick: () => { ls.set(NOTICE_KEY, "1"); fetchReport(); } }, t("I understand, review")),
+        h("button", { type: "button", class: "btn-ghost", onClick: () => aiBox.replaceChildren() }, t("Cancel")))));
+  }
+
+  // STAR parts of a behavioural answer: what the AI found, the missing parts in the warning colour.
+  function starRow(it, star) {
+    if (!star || !(it.kind === "behavioral" || star.applies)) return null;
+    return h("div", { class: "grid gap-1", "data-star": "" },
+      h("p", { class: "text-xs font-medium" }, t("STAR structure")),
+      h("ul", { class: "grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs" }, STAR().map(([k, label]) => {
+        const v = star[k];
+        return h("li", { class: "rounded-lg p-2", style: `border:1px solid var(--${v ? "line" : "warn"})` },
+          h("b", { style: `color:var(--${v ? "ok" : "warn"})` }, v ? "✓ " : "✗ ", label),
+          h("p", { class: v ? "mute mt-1" : "mt-1" }, v || t("Missing")));
+      })));
+  }
+
+  // A technical question from a course: a weak or unscored answer links to that course.
+  function courseLink(it, a) {
+    const c = courseOf(it);
+    if (!c || (a && answerScore(a) >= 3.5)) return null;
+    return h("p", { class: "text-sm" }, "📘 ", h("a", { href: `#/course/${c.id}`, class: "underline", style: "color:var(--accent-ink)" },
+      c.name ? t("Revise this topic: {course}", { course: c.name }) : t("Revise this topic in its course")));
   }
 
   // "Your questions for the recruiter": the exchange, the AI's opinion and questions to ask (or good questions from
@@ -971,6 +1220,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
           h("div", { class: "flex justify-between gap-1" }, h("span", {}, criterionLabel(k)), h("b", {}, before ? `${before[k]} → ${sc[k]}/5` : `${sc[k]}/5`)),
           h("div", { class: "mock-bar", role: "img", "aria-label": t("{label}: {n} out of 5", { label: criterionLabel(k), n: sc[k] }) }, h("span", { style: `width:${sc[k] * 20}%` }))))),
         h("p", { class: "text-sm" }, sc.feedback),
+        starRow(it, sc.star),
         h("details", {}, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("A stronger answer")),
           h("p", { class: "text-sm whitespace-pre-wrap rounded-lg p-3 mt-2", style: "background:var(--panel)" }, sc.better)));
     } else if (at.ai && state.user) {
@@ -1004,7 +1254,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
       const a = r?.answer;
       if (!a || typeof a !== "object") throw Object.assign(new Error(t("The AI report was incomplete.")), { code: "" });
       at.score = { ...Object.fromEntries(CRITERIA.map(([k]) => [k, Math.min(5, Math.max(1, Math.round(Number(a[k]) || 1)))])),
-        feedback: String(a.feedback || ""), better: String(a.better || "") };
+        feedback: String(a.feedback || ""), better: String(a.better || ""), star: starOf(a.star) };
       saveRecord(rec);
     } catch (err) {
       scoreErrors.set(at, aiError(err));
@@ -1024,6 +1274,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
           h("div", { class: "flex justify-between" }, h("span", {}, criterionLabel(k)), h("b", {}, `${a[k]}/5`)),
           h("div", { class: "mock-bar", role: "img", "aria-label": t("{label}: {n} out of 5", { label: criterionLabel(k), n: a[k] }) }, h("span", { style: `width:${a[k] * 20}%` }))))),
         h("p", { class: "text-sm" }, a.feedback),
+        starRow(it, a.star),
         h("details", {}, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("A stronger answer")),
           h("p", { class: "text-sm whitespace-pre-wrap rounded-lg p-3 mt-2", style: "background:var(--soft)" }, a.better)))
         : it.model ? h("details", {}, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("Model answer")),
@@ -1031,6 +1282,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
             it.tips?.length ? h("ul", { class: "list-disc pl-5" }, it.tips.map((x) => h("li", {}, x))) : null,
             h("p", { class: "whitespace-pre-wrap rounded-lg p-3", style: "background:var(--soft)" }, it.model)))
           : null,
+      courseLink(it, a),
       it.retries?.length ? attemptBlock(it, i) : null,
       h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: () => retryQuestion(rec, i) }, t("↻ Try this question again")));
   }
@@ -1041,11 +1293,11 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
       const r = await ai({ step: "report", interviewer: rec.who, role: rec.pathName, level: rec.level, offer: rec.offerText || "",
         type: TYPE_OF[rec.focus] || "manager", style: rec.style || "friendly",
         items: rec.items.map((it) => ({ question: it.question, exchange: it.exchange.slice(1) })),
-        ...(rec.qa ? { closing: rec.qa } : {}), delivery: deliveryLine(d) });
+        ...(rec.qa ? { closing: rec.qa } : {}), delivery: [deliveryLine(d), bodyLine(rec.body)].filter(Boolean).join(" ") });
       if (!Array.isArray(r?.answers) || r.answers.length !== rec.items.length) throw Object.assign(new Error(t("The AI report was incomplete.")), { code: "" });
       rec.report = { overall: { verdict: String(r.overall?.verdict || ""), strengths: (r.overall?.strengths || []).map(String), improve: (r.overall?.improve || []).map(String) },
         answers: r.answers.map((a) => ({ ...Object.fromEntries(CRITERIA.map(([k]) => [k, Math.min(5, Math.max(1, Math.round(Number(a[k]) || 1)))])),
-          feedback: String(a.feedback || ""), better: String(a.better || "") })),
+          feedback: String(a.feedback || ""), better: String(a.better || ""), star: starOf(a.star) })),
         qa: r.questions_asked ? { asked: !!r.questions_asked.asked, feedback: String(r.questions_asked.feedback || ""),
           suggestions: (r.questions_asked.suggestions || []).map(String).slice(0, 4) } : null };
       saveRecord(rec);
@@ -1067,10 +1319,9 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
       rec.focus ? h("span", { class: "chip" }, typeLabel(rec.focus)) : null,
       rec.style ? h("span", { class: "chip" }, styleLabel(rec.style)) : null,
       rec.target ? h("span", { class: "chip" }, `🎯 ${rec.target}`) : null),
-    !rec.ai ? h("p", { class: "mute text-sm" }, state.user ? t("Practice interview: compare your answers with the model answers below.")
-      : t("Practice interview: compare your answers with the model answers below. Sign in for the AI interviewer: follow-up questions, scores and a stronger version of each answer.")) : null,
+
     rec.notes?.includes("ai-off") ? h("p", { class: "mute text-sm" }, t("The AI interviewer stopped during this interview: the rest went on without it.")) : null,
-    aiBox, body,
+    aiBox, body, replayBox(),
     h("div", { class: "flex flex-wrap gap-2" },
       h("button", { type: "button", class: "btn", onClick: () => { if (p) renderSetup(root, p); } }, t("New interview")),
       h("button", { type: "button", class: "btn-ghost", onClick: () => download(`interview-${rec.at.slice(0, 10)}.txt`, transcriptText(rec)) }, t("Download the transcript")),
@@ -1081,7 +1332,6 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
   else $("#mockReportTitle").focus({ preventScroll: false });
   if (view.scoreAttempt) { const it = rec.items[view.focus]; if (it) scoreAttempt(it, view.focus, view.scoreAttempt); }
   if (fetchAi && !rec.report) fetchReport();
-  else if (rec.ai && !rec.report) aiBox.replaceChildren(h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: fetchReport }, t("Get the AI report")));
 }
 
 // "↻ Try this question again" (report): the same interviewer, level, type and style, today's answer settings; asked in

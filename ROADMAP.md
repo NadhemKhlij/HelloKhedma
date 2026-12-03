@@ -301,14 +301,15 @@ Improvements (owner's picks 2026-12-03, from the list "what can we enhance in th
 | 2 | "Do you have any questions for us?" at the end: AI answers in role, the report rates the questions | Built 2026-12-03 |
 | 3 | Salary expectations question judged against the market range (pulse.js / Adzuna statistics) | Next |
 | 4 | Interview type (HR screening, technical, hiring manager) and interviewer style (friendly, challenging) | Built 2026-12-03 |
-| 5 | Faster turn-taking: an instant "mm-hmm" while the AI prepares its follow-up | Next |
-| 6 | Questions about the learner's CV (needs the owner's decision: a third case where CV text leaves the browser) | Owner's decision |
+| 5 | Faster turn-taking: an instant "mm-hmm" while the AI prepares its follow-up | Built 2026-12-03 |
+| 6 | Questions about the learner's CV ("Ask me about my CV", opt-in each interview: the third case where CV text leaves the browser, owner's decision 2026-12-03) | Built 2026-12-03 |
 | 7 | "↻ Try this question again" from the report, before / after scores | Built 2026-12-03 |
-| 8 | STAR breakdown of each answer (missing part highlighted) | Next |
-| 9 | Progress across interviews, recurring weak points, links from weak technical answers to the course lesson | Next |
+| 8 | STAR breakdown of each answer (missing part highlighted) | Built 2026-12-03 |
+| 9 | Progress across interviews, recurring weak points, links from weak technical answers to their course | Built 2026-12-03 |
 | 10 | Honest filler counts (Whisper prompt that keeps "um / euh"; to test) | Next |
 | 11 | Answer timer ("wrap up" at 2 minutes) and a 60-second "Tell me about yourself" pitch drill | Next |
-| 12 | Step 2: body language from the camera on the device, replay with the transcript | Next |
+| 12 | Step 2: body language from the camera on the device (MediaPipe), replay of a local recording by question | Built 2026-12-03 |
+| + | "Your review" on every report (what went well, points to work on, weak spots) and the AI review of a practice interview (owner: "a review that tells what was good, the points to work on and the weak spots") | Built 2026-12-03 |
 Interviewer voice: the browser's natural voice when it has one (owner's choice 2026-12-03, after "the voice is very robotic"
 with the old installed Windows voices), installed voices when the option is off or the online voice fails.
 Later, HelloKhedma's own voice (owner question 2026-12-03), suggested path:
@@ -429,3 +430,8 @@ vary by device (no voice installed = captions only); the first voice interview d
   default with a "Natural voice" switch and a note on the set-up page (the browser sends the interviewer's lines, never
   the learner's voice, to Microsoft or Google), privacy policy updated; installed voices otherwise. Owner's choice over a
   cloud voice through HelloKhedma (account and key, cost) and an on-device neural voice (another ~100 MB, French uncertain).
+- 2026-12-03: CV text may leave the browser in a third opt-in case: "Ask me about my CV" in the mock interview (owner's
+  choice of improvement 6), signed-in users with the AI interviewer, a tick-box whose label is the notice, never
+  remembered; sent with the interview's start only, to adapt up to two questions; the function stores nothing.
+- 2026-12-03: Mock interview body language and replay stay on the device: the face tracker (MediaPipe, ~19 MB) is served
+  by HelloKhedma and only percentages are kept; the recording (opt-in) is kept in IndexedDB, never uploaded.

@@ -187,11 +187,14 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
 - Every user-owned table needs RLS policies scoped to auth.uid(); add schema changes as a new migration file.
 - Build DOM with the h() helper (textContent), never innerHTML with remote data (course text included).
 - CV texts (every version, "hk.cvs" via js/cvs.js, and the CV maker draft "hk.cvmaker") stay in localStorage by default.
-  They leave the browser in exactly two opt-in cases (owner decisions 2026-10-29 and 2026-11-06), never anywhere else:
+  They leave the browser in exactly three opt-in cases (owner decisions 2026-10-29, 2026-11-06 and 2026-12-03), never anywhere else:
   1. "Save my CVs to my account" (js/cvsync.js → the user's own RLS row in cv_sync), off by default, turned on by the
      signed-in user on the Account page after a notice; turning it off deletes the account copy;
   2. the AI rewrite / CV creation (js/tailor.js → cv-tailor function → Claude API), signed-in users only, after a notice
      shown before every send; the function stores and logs nothing.
+  3. "Ask me about my CV" in the mock interview (js/mock.js → explain-mistake mode "interview", step "start" only → Claude
+     API): signed-in users with the AI interviewer, a tick-box whose label is the notice, never remembered (one interview
+     at a time); the active CV's text (max 8000 characters) adapts up to two questions; the function stores nothing.
 - Admin statistics (js/admin.js): totals only, through security-definer functions that check the admins table; never
   list e-mails, names or CV text there. usage_daily holds day + kind + count only (bumped by job-search, cv-tailor and
   explain-mistake); ai_usage_daily holds day + model + token counts (cv-tailor, explain-mistake, migration 20261106000300), priced in js/admin.js PRICES
@@ -299,6 +302,11 @@ Read the header comment of any file before modifying it; update the header if be
   chooseVoice() is pure and tested; mouth open / closed while speaking, captions, the learner's camera tile with the picture only, never recorded or sent; the first
   time the speech engine finishes downloading before the first question, with its progress; status "I'm hearing you",
   "Transcribing", "No sound comes from <microphone>"), questions from content/interview/ (+ the path's course interview questions), and the report.
+  Your review at the top of every report (what went well, points to work on, weak spots: lowest questions, weakest
+  criterion, STAR parts missing, delivery and camera problems; "Get the AI review" for a practice interview, signed in);
+  STAR breakdown per answer (AI); "Your progress" on the set-up page (2+ interviews: score trend, criterion averages,
+  weak spots that come back, courses behind weak technical answers, from tech:<course>:<n> question ids); an instant
+  "Mm-hmm." while the AI prepares its reply; "Ask me about my CV" (see the CV rule above);
   Interview type ("focus": HR screening / technical / hiring manager) and interviewer style (friendly / challenging);
   "Do you have any questions for us?" at the end (up to 3; AI answers in role, report rates them); "↻ Try this question
   again" on each report card (one-question room, item.retries, AI score compared with the first answer); "🎙️ Practise"
@@ -309,6 +317,11 @@ Read the header comment of any file before modifying it; update the header if be
   interviews a day) and MOCK_DAILY_CALLS (60 calls), usage kind "mock_interview"; only text goes out. Practice mode (guests):
   model answers and tips. History on the device ("hk.mock", newest 10), settings "hk.mock.prefs"
 - js/mockdelivery.js — the report's delivery measures (pace, filler words, hedging, I / we, numbers, length), no DOM
+- js/bodylang.js — body language on the device while the learner answers, camera on (MediaPipe Face Landmarker, self-hosted
+  in js/vendor/mediapipe/ by scripts/copy-mediapipe.mjs, ~19 MB, gitignored, cached in CI, skipped by sw.js): face
+  visible, eye contact, smile, head movement, framing; counts only (rec.body), "How you looked on camera"
+- js/mockrecord.js — "Record the interview to watch it again" (opt-in): MediaRecorder → IndexedDB "hk-mock-media" (last 2
+  interviews, preview builds their own), chapters per question, never uploaded; the report plays it back
 - icons/interviewers/ — the interviewers' portraits (mouth closed + "-talk"), Notionists by Zoish (CC0) through DiceBear,
   written by scripts/gen-avatars.mjs (run by hand, packages not in package.json); fixed ivory ground in both themes
 - js/speech.js + js/speechworker.js + js/speechworklet.js — speech-to-text on the device: microphone tap (AudioWorklet,
@@ -393,7 +406,7 @@ Read the header comment of any file before modifying it; update the header if be
 - scripts/gen-pages.mjs — static, indexable course and career pages (EN + FR, JSON-LD Course / FAQPage) + sitemap.xml at
   deploy time; js/i18n.js reads `?lang=`, js/app.js `?path=` (guide.js pathFromLink keeps the first-visit guide)
 - scripts/whats-new.sh — before a deploy: what main got since your branch started, shared files, other branches
-- scripts/ — write-config.mjs (build config), copy-pyodide.mjs (build: Python engine into js/vendor/pyodide/), copy-whisper.mjs (build: speech-to-text engine and model into js/vendor/whisper/), gen-avatars.mjs (mock interview portraits), check-links.mjs (link checker), preview-cdn.sh + serve.ps1 (preview without Node),
+- scripts/ — write-config.mjs (build config), copy-pyodide.mjs (build: Python engine into js/vendor/pyodide/), copy-whisper.mjs (build: speech-to-text engine and model into js/vendor/whisper/), copy-mediapipe.mjs (build: face tracker into js/vendor/mediapipe/), gen-avatars.mjs (mock interview portraits), check-links.mjs (link checker), preview-cdn.sh + serve.ps1 (preview without Node),
   gen-practice-2e.mjs (rebuilds the dwh / payments datasets and the payments log, fixed seed)
 - .github/workflows/deploy.yml — build, smoke tests, publish to GitHub Pages (main only)
 - .github/workflows/deploy-functions.yml — deploy one Edge Function on demand (Run workflow)

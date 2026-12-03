@@ -1329,6 +1329,8 @@ test("mock interview: a guest practises with typed answers, asks a question, get
   await page.getByRole("button", { name: "No more questions" }).click();
   await expect(page.locator("#mockReportTitle")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("How you came across")).toBeVisible();
+  await expect(page.locator("#mockReview")).toContainText("What went well");
+  await expect(page.locator("#mockReview").getByRole("button", { name: "Sign in for the AI review" })).toBeVisible();
   await expect(page.locator("#mockBody article")).toHaveCount(4); // 3 questions + the questions asked
   await expect(page.locator("#mockBody article").first()).toContainText("Answer 1.");
   await expect(page.locator("#mockBody summary", { hasText: "Model answer" }).first()).toBeVisible();
@@ -1362,6 +1364,67 @@ test("mock interview: a guest practises with typed answers, asks a question, get
   // The interview is in the history of the set-up page.
   await page.getByRole("button", { name: "New interview" }).click();
   await expect(page.getByRole("button", { name: "Open the report" })).toHaveCount(1);
+});
+
+// Camera and recording (js/bodylang.js, js/mockrecord.js): with a stand-in camera that shows no face, the body language
+// is measured on the device (the face model is served by the site) and the report says the face was out of the picture;
+// the recording is kept in this browser and played back with a chapter per question.
+test("mock interview: body language and the recording stay on the device", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    localStorage.setItem("hk.path", "da");
+    localStorage.setItem("hk.mock.prefs", JSON.stringify({ voiceOn: false, answer: "type", length: 3, camera: true, record: true }));
+    navigator.mediaDevices.getUserMedia = async () => {
+      const cv = Object.assign(document.createElement("canvas"), { width: 320, height: 240 });
+      const ctx = cv.getContext("2d");
+      setInterval(() => { ctx.fillStyle = `hsl(${Date.now() / 20 % 360} 40% 50%)`; ctx.fillRect(0, 0, 320, 240); }, 100);
+      return cv.captureStream(10);
+    };
+  });
+  await open(page, "#/mock");
+  await page.locator("#mockStart").click();
+  await expect(page.locator(".mock-video")).toBeVisible();
+  for (let i = 0; i < 3; i++) {
+    await expect(page.locator("#mockAnswer")).toBeVisible();
+    await page.waitForTimeout(2500); // the face is looked for while the learner answers
+    await page.locator("#mockAnswer").fill(`Answer ${i + 1}: I cut the report time by 40%.`);
+    await page.getByRole("button", { name: "Send my answer" }).click();
+  }
+  await page.getByRole("button", { name: "I have no questions" }).click();
+  await expect(page.locator("#mockBodyLang")).toContainText("Face in the picture: 0% of the time", { timeout: 15_000 });
+  await expect(page.locator("#mockReplay")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("#mockReplay video")).toHaveCount(1);
+  await expect(page.locator("#mockReplay").getByRole("button", { name: "Question 1" })).toBeVisible();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.mock"))[0].body);
+  expect(saved.frames).toBeGreaterThan(11);
+  expect(saved.face).toBe(0);
+  await page.locator("#mockReplay").getByRole("button", { name: "Delete the recording" }).click();
+  await expect(page.locator("#mockReplay")).toHaveCount(0);
+});
+
+// "Your progress" (two interviews or more): the score trend of AI-reviewed interviews, the weak spots that come back
+// (delivery checks, STAR parts) and the course behind a weak technical answer.
+test("mock interview: progress across interviews and recurring weak spots", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("hk.path", "da");
+    const star = { applies: true, situation: "At Acme", task: "Speed up reports", action: "I rewrote the queries", result: "" };
+    const item = (kind, id, text, course) => ({ id, kind, course, question: "Q?", exchange: [{ who: "interviewer", text: "Q?" }, { who: "candidate", text }],
+      answers: [{ text, seconds: 0, pauses: 0, voice: false }] });
+    const rec = (n, score) => ({ id: n, at: new Date(Date.now() - n * 3600_000).toISOString(), pathId: "da", pathName: "Data Analyst", who: "Sarah", level: "junior",
+      focus: "mixed", style: "friendly", ai: true, items: [item("behavioral", "b-team", "We did it together."), item("tech", "tech:sql:0", "Not sure.", { id: "sql", name: "SQL" })],
+      report: { overall: { verdict: "v", strengths: ["s"], improve: ["i"] }, answers: [
+        { structure: score, relevance: score, evidence: 2, clarity: score, feedback: "f", better: "b", star },
+        { structure: 2, relevance: 2, evidence: 1, clarity: 2, feedback: "f", better: "b", star: { applies: false, situation: "", task: "", action: "", result: "" } }] } });
+    localStorage.setItem("hk.mock", JSON.stringify([rec(1, 4), rec(2, 3)])); // newest first
+  });
+  await open(page, "#/mock");
+  const panel = page.locator("#mockProgress");
+  await expect(panel).toContainText("Your progress");
+  await expect(panel).toContainText("since your first AI-reviewed interview");
+  await expect(panel.locator(".mock-trend > span")).toHaveCount(2);
+  await expect(panel).toContainText("Too few numbers or results: in 2 of your last 2 interviews");
+  await expect(panel).toContainText("Result missing in 2 of 2 stories");
+  await expect(panel.getByRole("link", { name: "SQL" })).toHaveAttribute("href", "#/course/sql");
 });
 
 // "🎙️ Practise" on an interview in the tracker and in "Your interviews" (#/interview): the mock interview opens on that

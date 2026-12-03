@@ -18,4 +18,10 @@ Third-party code served from this site (no CDN, so no visitor data goes to a thi
   jstat, bessel, bahttext), bundled with `esbuild entry.mjs --bundle --format=esm --platform=browser --minify
   --legal-comments=inline` where entry.mjs is `export { default as FormulaParser, FormulaError } from "fast-formula-parser";`.
   Imported by js/excelcheck.js (Excel formula exercises), loaded on demand; CI imports the same file.
+- whisper/ (not in git): the mock interview's speech-to-text, written by scripts/copy-whisper.mjs at build time (hash
+  checks): transformers.js 4.3.2 (Apache-2.0) with ONNX Runtime Web (MIT) and Whisper base (Apache-2.0, ~100 MB).
+  Loaded by js/speechworker.js only when someone answers by voice.
+- mediapipe/ (not in git): the mock interview's body language, written by scripts/copy-mediapipe.mjs at build time (hash
+  checks): MediaPipe Tasks Vision 1.2.3 (Apache-2.0: vision_bundle.mjs + wasm/) and the Face Landmarker model
+  (Apache-2.0, ~3.8 MB). Loaded by js/bodylang.js only when the camera is on.
 Fonts are in fonts/ (Inter and Source Serif 4 from @fontsource, SIL Open Font License).

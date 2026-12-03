@@ -73,6 +73,13 @@ jobs:
           path: js/vendor/whisper
           key: whisper-${{ hashFiles('scripts/copy-whisper.mjs') }}
 
+      # Face tracker of the mock interview's body language (scripts/copy-mediapipe.mjs, ~19 MB): kept between runs too.
+      - name: Cache the face model
+        uses: actions/cache@v4
+        with:
+          path: js/vendor/mediapipe
+          key: mediapipe-${{ hashFiles('scripts/copy-mediapipe.mjs') }}
+
       - name: Install
         run: npm install
 

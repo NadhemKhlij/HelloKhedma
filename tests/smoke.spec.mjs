@@ -1510,6 +1510,57 @@ test("mock interview: the mouth follows the voice, and the path has its own intr
   await expect(cards.nth(1)).toContainText("An example from a data role: keep its structure and tell your own story.");
 });
 
+// Nadhem (owner's choice 2026-12-03, in place of the drawn Mehdi): a 3D avatar of HelloKhedma's founder (js/interviewer3d.js,
+// TalkingHead + three.js served by the site). A saved "Mehdi" becomes Nadhem. Where the browser has WebGL, the 3D face
+// loads and its mouth shapes move while the stand-in voice speaks, and rest after; without WebGL (the CI's headless
+// browser) his still picture stays. Either way the room works and the page has no error.
+test("mock interview: Nadhem in 3D, or his picture without WebGL", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("hk.path", "as");
+    localStorage.setItem("hk.mock.prefs", JSON.stringify({ who: "Mehdi", voiceOn: true, naturalVoice: false }));
+    const voice = { name: "Stand-in Daniel", lang: "en-US", localService: true, default: true, voiceURI: "stand-in" };
+    const queue = [];
+    let busy = false;
+    const next = () => {
+      if (busy || !queue.length) return;
+      busy = true;
+      const u = queue.shift(), words = [...u.text.matchAll(/\S+/g)];
+      setTimeout(() => {
+        u.onstart?.({});
+        words.forEach((m, i) => setTimeout(() => u.onboundary?.({ name: "word", charIndex: m.index, charLength: m[0].length }), i * 240));
+        setTimeout(() => { busy = false; u.onend?.({}); next(); }, words.length * 240 + 80);
+      }, 300);
+    };
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { getVoices: () => [voice], addEventListener() {},
+      speak: (u) => { queue.push(u); next(); }, cancel: () => { queue.length = 0; }, pause() {}, resume() {}, speaking: false, pending: false, paused: false } });
+    window.__mouthMax = 0;
+    setInterval(() => {
+      const mt = window.__face3d?.head?.mtAvatar;
+      if (mt) window.__mouthMax = Math.max(window.__mouthMax, ...["viseme_aa", "viseme_E", "viseme_I", "viseme_O", "viseme_U", "viseme_PP", "viseme_DD", "viseme_nn"].map((k) => mt[k]?.realtime || 0));
+    }, 20);
+  });
+  await open(page, "#/mock");
+  await expect(page.locator('input[name="who"][value="Nadhem"]')).toBeChecked(); // the saved Mehdi
+  await expect(page.locator('input[name="who"][value="Mehdi"]')).toHaveCount(0);
+  await page.locator('input[name="answer"][value="type"]').check();
+  await page.locator('input[name="length"][value="3"]').check();
+  await page.locator("#mockStart").click();
+  await expect(page.locator(".mock-them .mock-name")).toContainText("Nadhem");
+  const webgl = await page.evaluate(() => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } });
+  if (webgl) await expect(page.locator(".mock-them-3d canvas")).toBeVisible({ timeout: 30_000 });
+  else await expect(page.locator('.mock-them img[src$="nadhem.webp"]')).toBeVisible();
+  await expect(page.locator(".mock-caption")).toContainText("Nadhem", { timeout: 30_000 }); // "Hi, I'm Nadhem…"
+  await expect(page.locator("#mockAnswer")).toBeVisible({ timeout: 40_000 });
+  if (webgl) {
+    expect(await page.evaluate(() => window.__mouthMax)).toBeGreaterThan(0.3); // mouth shapes moved with the words
+    const now = await page.evaluate(() => Math.max(...["viseme_aa", "viseme_O", "viseme_E"].map((k) => window.__face3d.head.mtAvatar[k]?.realtime || 0)));
+    expect(now).toBe(0); // and rest once the question is said
+  }
+  await page.getByRole("button", { name: "End the interview" }).click();
+  await expect(page.locator(".mock-them")).toHaveCount(0);
+});
+
 // Camera and recording (js/bodylang.js, js/mockrecord.js): with a stand-in camera that shows no face, the body language
 // is measured on the device (the face model is served by the site) and the report says the face was out of the picture;
 // the recording is kept in this browser and played back with a chapter per question.

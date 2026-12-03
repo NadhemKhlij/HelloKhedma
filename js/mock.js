@@ -1,6 +1,7 @@
-// Mock interview (#/mock, from Interview prep): a video-call style interview room. An illustrated interviewer (Sarah or
-// Mehdi: portraits in icons/interviewers/, scripts/gen-avatars.mjs, the mouth opening per syllable while the voice is
-// heard: lips(), from the voice's start / word / end events) asks the questions
+// Mock interview (#/mock, from Interview prep): a video-call style interview room. An interviewer (Sarah: drawn portrait
+// in icons/interviewers/, scripts/gen-avatars.mjs; Nadhem, since 2026-12-03 in place of the drawn Mehdi: a 3D avatar of
+// HelloKhedma's founder, js/interviewer3d.js, its still picture as fallback; the mouth moves per syllable or per mouth
+// shape while the voice is heard: lips(), from the voice's start / word / end events) asks the questions
 // aloud with the browser's own voices: its natural voice when it has one and "Natural voice" is on (owner's choice
 // 2026-12-03: Edge's "Online (Natural)" voices, Chrome's Google voices; the browser sends the interviewer's lines, never
 // the learner's voice, to its speech service; back to an installed voice if it fails), otherwise a voice installed on
@@ -66,7 +67,18 @@ const PREFS_KEY = "hk.mock.prefs", HISTORY_KEY = "hk.mock", NOTICE_KEY = "hk.moc
 const AI_LIMIT = 3, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_CV = 8000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
 const WRAP_UP = 120, FINISH = 180, PITCH = 60, TYPED_WORDS = 250; // answer timer (s) and the typed equivalent (words)
 const L = lang === "fr" ? "fr" : "en";
-const INTERVIEWERS = { Sarah: "sarah", Mehdi: "mehdi" }; // portrait files in icons/interviewers/
+// The interviewers. Sarah: drawn portrait (icons/interviewers/sarah*.svg). Nadhem (owner's choice 2026-12-03, in place
+// of the drawn Mehdi): a 3D avatar of HelloKhedma's founder (interviewer3d.js; model and resting head / eyes from the
+// private repository 3D-AVATAR), with a still picture of it for the set-up page and as the fallback.
+const INTERVIEWERS = {
+  Sarah: { gender: "F", pic: "sarah" },
+  Nadhem: { gender: "M", still: "icons/interviewers/nadhem.webp",
+    model: { url: "icons/interviewers/nadhem.glb", body: "M",
+      baseline: { headRotateX: -0.2, eyeBlinkLeft: -0.1, eyeBlinkRight: -0.1, eyeLookUpLeft: 0, eyeLookUpRight: 0, eyeLookDownLeft: -0.3, eyeLookDownRight: -0.3 } } },
+};
+// Interviews saved before 2026-12-03 name Mehdi: same voice, Nadhem's face.
+const interviewerOf = (name) => (name === "Mehdi" ? "Nadhem" : INTERVIEWERS[name] ? name : "Sarah");
+const isMale = (name) => INTERVIEWERS[interviewerOf(name)].gender === "M";
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 const VIDEO = { facingMode: "user", width: { ideal: 640 } };
 const ERRORS = {
@@ -84,7 +96,7 @@ const DEFAULTS = { who: "Sarah", length: 5, focus: "mixed", level: "junior", sty
 const TYPE_OF = { behavioral: "hr", technical: "technical", mixed: "manager" }; // the AI's interview type for each "focus"
 // Said instead of a question at the end ("Do you have any questions for us?" → "No, that's all"): no AI call.
 const NO_QUESTION = /^\W*(no|non|nope|nothing|rien|aucune?|pas de questions?|no questions?|that'?s all|c'?est tout|i'?m good|ça ira|ca ira|non merci|no thanks?)\b/i;
-const prefs = () => ({ ...DEFAULTS, ...read(PREFS_KEY, {}) });
+const prefs = () => { const p = { ...DEFAULTS, ...read(PREFS_KEY, {}) }; p.who = interviewerOf(p.who); return p; };
 const savePrefs = (p) => ls.set(PREFS_KEY, JSON.stringify(p));
 const history = () => read(HISTORY_KEY, []);
 function saveRecord(rec) {
@@ -135,11 +147,12 @@ function chooseQuestions(c, n, focus) {
 
 /* ---------- the interviewer: picture and voice ---------- */
 // The interviewer's portrait: two pictures, the open mouth shown over the closed one while speaking (css/input.css).
-function avatar(who) {
-  const f = INTERVIEWERS[who] || INTERVIEWERS.Sarah;
+function avatar(name) {
+  const f = INTERVIEWERS[interviewerOf(name)];
+  if (f.still) return h("span", { class: "mock-portrait", "aria-hidden": "true" }, h("img", { src: f.still, alt: "", class: "mock-face", decoding: "async" }));
   return h("span", { class: "mock-portrait", "aria-hidden": "true" },
-    h("img", { src: `icons/interviewers/${f}.svg`, alt: "", class: "mock-face", decoding: "async" }),
-    h("img", { src: `icons/interviewers/${f}-talk.svg`, alt: "", class: "mock-face mock-face-talk", decoding: "async" }));
+    h("img", { src: `icons/interviewers/${f.pic}.svg`, alt: "", class: "mock-face", decoding: "async" }),
+    h("img", { src: `icons/interviewers/${f.pic}-talk.svg`, alt: "", class: "mock-face mock-face-talk", decoding: "async" }));
 }
 
 const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
@@ -154,8 +167,8 @@ const NATURAL = /natural|neural|premium|enhanced|google/i;
 // The interviewer's voice: a natural voice first (an online voice of the browser when allowed, then installed voices named
 // natural / premium / enhanced), then the interviewer's gender, then the main region (en-US, en-GB, fr-FR). Installed
 // voices only when `natural` is false. Pure: voices = [{ name, lang, localService, default }].
-export function chooseVoice(list, who, lang, natural) {
-  const want = who === "Mehdi" ? MALE : FEMALE, avoid = who === "Mehdi" ? FEMALE : MALE;
+export function chooseVoice(list, name, lang, natural) {
+  const want = isMale(name) ? MALE : FEMALE, avoid = isMale(name) ? FEMALE : MALE;
   let best = null, top = -Infinity;
   for (const v of list) {
     if (!String(v.lang || "").toLowerCase().replace("_", "-").startsWith(lang) || (!natural && !v.localService)) continue;
@@ -577,6 +590,18 @@ function openRoom(p, opts, questions, offer, stream, mic, extra = {}) {
     id: Date.now(), notes: [], target: extra.target || "", retry: extra.retry || null, qa: null, cv: extra.cv || "",
     answering: false, face: null, recorder: null };
   const run = S;
+  // Nadhem in 3D (interviewer3d.js): the still picture stays until the model is ready, and when it cannot run.
+  const model = INTERVIEWERS[interviewerOf(opts.who)].model;
+  if (model) {
+    const stage = h("div", { class: "mock-3d", "aria-hidden": "true" });
+    them.prepend(stage);
+    import("./interviewer3d.js").then((m) => m.mount3d(stage, model, L)).then((face) => {
+      if (!face) { stage.remove(); return; }
+      if (S !== run || run.ended) { face.stop(); return; }
+      run.face3d = face;
+      them.classList.add("mock-them-3d");
+    }).catch(() => stage.remove());
+  }
   if (video && !extra.retry) loadFaceModel().then((ok) => { if (ok && S === run && !run.ended) run.face = watchFace(video, () => run.answering); });
   if (opts.record && !extra.retry) {
     run.recorder = startRecording(stream);
@@ -595,6 +620,7 @@ function stopRoom() {
   if (!S) return;
   S.ended = true;
   S.face?.stop();
+  S.face3d?.stop();
   S.recorder?.stop();
   clearInterval(S.tick);
   synth?.cancel();
@@ -624,16 +650,18 @@ function lips(run, text) {
   };
   return {
     start() { // the voice is heard: the sentence's rhythm, replaced by word events if the voice sends them
+      if (run.face3d) { run.face3d.start(text); return; } // Nadhem in 3D: mouth shapes per word (interviewer3d.js)
       if (stillFace()) return;
       let at = 0;
       for (const w of text.split(/\s+/).filter(Boolean)) at = flap(w, at) + (/[.!?…]$/.test(w) ? 320 : /[,;:]$/.test(w) ? 200 : 30);
     },
     word(i, len) {
+      if (run.face3d) { run.face3d.word(i, len); return; }
       if (stillFace()) return;
       clear(); // word events replace the sentence's rhythm
       flap(text.slice(i, len ? i + len : undefined).match(/^\S+/)?.[0] || "a", 0);
     },
-    end() { clear(); mouth(false); },
+    end() { clear(); mouth(false); run.face3d?.end(); },
   };
 }
 
@@ -656,7 +684,7 @@ function speak(text, { keepCaption = false } = {}) {
     for (const part of parts) {
       const u = new SpeechSynthesisUtterance(part.trim()), mouth = lips(run, part.trim());
       u.voice = voice; u.lang = voice.lang; u.rate = 1;
-      u.pitch = voice.localService && S.opts.who === "Mehdi" && !MALE.test(voice.name) ? 0.8 : 1;
+      u.pitch = voice.localService && isMale(S.opts.who) && !MALE.test(voice.name) ? 0.8 : 1;
       u.onstart = () => mouth.start();
       u.onboundary = (e) => { if (e.name !== "sentence") mouth.word(e.charIndex, e.charLength); };
       u.onend = () => { mouth.end(); if (--left <= 0) end(); };
@@ -1461,7 +1489,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
 // the click (microphone). The room shows what to improve (the last feedback, or the model answer's tips).
 function retryQuestion(rec, i) {
   const pr = prefs(), it = rec.items[i];
-  const opts = { ...pr, who: rec.who, level: rec.level, focus: rec.focus || pr.focus, style: rec.style || pr.style,
+  const opts = { ...pr, who: interviewerOf(rec.who), level: rec.level, focus: rec.focus || pr.focus, style: rec.style || pr.style,
     ai: !!(rec.ai && state.user), answer: voiceSupported() && pr.answer === "voice" ? "voice" : "type" };
   const last = it.retries?.[it.retries.length - 1];
   const note = last?.score?.feedback || rec.report?.answers?.[i]?.feedback || (it.tips || []).join("\n");

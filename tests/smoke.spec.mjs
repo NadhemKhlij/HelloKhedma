@@ -1816,6 +1816,55 @@ test("CV score: phone numbers and bullet symbols", async ({ page }) => {
   expect(r).toEqual({ missed: [], wrong: [], bullets: [], dateRangeIsPhone: false });
 });
 
+// CV maker review 2026-12-03 (D1-D5): the CV score reads present and base verb forms, headings with qualifiers, a summary
+// paragraph with no heading (half its points and a tip), a CV in columns (layout fails, the fix opens the CV maker), and a
+// bullet wrapped over several lines of pasted text as one line.
+test("CV score: present tense, qualified headings, summary without heading, columns, wrapped bullets", async ({ page }) => {
+  await open(page, "#/cv");
+  const r = await page.evaluate(async () => {
+    const { startsWithAction, sectionOf, atsReport } = await import("/js/atsscore.js");
+    const yes = ["Handle incident analysis and resolution", "Handles 30 incidents a week", "Run the daily health checks",
+      "Coordinate major incidents with the vendor", "Leading the migration to Murex", "Lead the migration of 3 desks", "Run SQL checks",
+      "Gère les incidents N2", "Pilote la recette", "Assure le support des traders", "Conçois les tableaux de bord", "Développer les rapports",
+      "Analysing settlement fails", "Coordonne les mises en production"];
+    const no = ["Lead Data Engineer, Acme", "Reporting: Power BI, Tableau", "Support Analyst, Acme", "Je suis motivé", "Team player"];
+    const heads = ["DETAILED EXPERIENCE", "Expériences professionnelles détaillées", "Profil professionnel", "Professional experience",
+      "Education and certifications", "Compétences techniques", "Work history", "Summary of qualifications", "Formation", "Key skills:"];
+    const notHeads = ["Experienced support analyst", "Professional", "Key achievements", "Skills in SQL and Python for reporting work"];
+    const body = "\nDETAILED EXPERIENCE\nAnalyst, Acme 2020 - 2023\n• Built 12 dashboards\n• Cut the batch from 3 h to 1 h\n• Led 4 releases\nEDUCATION\nMSc, Uni 2018\nSKILLS\nSQL, Python";
+    const top = "Alex Martin\nApplication Support Engineer\nalex@example.com | linkedin.com/in/alex\n";
+    const para = "Application support engineer with 5 years in capital markets: incident management, batch monitoring and\n"
+      + "client service for trading and post-trade applications. Calm under pressure, clear with traders and vendors, and\nkeen to automate what can be automated.";
+    const bare = atsReport(top + para + body), none = atsReport(top + body), headed = atsReport(`${top}SUMMARY\n${para}${body}`);
+    const pick = (rep, re) => rep.checks.find((c) => re.test(c.text));
+    const sec = (rep) => rep.parts.find((p) => p.key === "sections").got;
+    const flat = atsReport(top + para + body), cols = atsReport(top + para + body, { columns: true });
+    const wrapped = atsReport(`${top}EXPERIENCE\n• Handled incident analysis and resolution for the trading\ndesks, 30 incidents a week\n`
+      + "• Automated the end-of-day checks of the batch in Python and Control-\nM, from 40 minutes to 5\n• Trained the new joiners of the support team on the\nrunbooks, 6 people in 2025");
+    return { yes: yes.filter((l) => !startsWithAction(l)), no: no.filter((l) => startsWithAction(l)),
+      heads: heads.filter((l) => !sectionOf(l)), notHeads: notHeads.filter((l) => sectionOf(l)),
+      bare: { missing: pick(bare, /^Missing sections/)?.text || "", tip: pick(bare, /summary has no heading/)?.gain || 0, sec: sec(bare) },
+      none: { missing: pick(none, /^Missing sections/)?.text || "", sec: sec(none) }, headedSec: sec(headed),
+      cols: pick(cols, /uses columns/), layoutDrop: flat.parts.find((p) => p.key === "layout").got - cols.parts.find((p) => p.key === "layout").got,
+      flatCols: Boolean(pick(flat, /uses columns/)),
+      wrapped: pick(wrapped, /have a number/)?.text, wrappedWeak: wrapped.weak.map((w) => w.line) };
+  });
+  expect(r.yes).toEqual([]);
+  expect(r.no).toEqual([]);
+  expect(r.heads).toEqual([]);
+  expect(r.notHeads).toEqual([]);
+  expect(r.bare.missing).toBe(""); // the paragraph under the name counts as a summary
+  expect(r.bare.tip).toBeGreaterThan(0); // … with a tip to add its heading
+  expect(r.none.missing).toBe("Missing sections: Summary");
+  expect(r.bare.sec).toBeGreaterThan(r.none.sec); // half the points
+  expect(r.bare.sec).toBeLessThan(r.headedSec);
+  expect(r.cols).toMatchObject({ ok: false, action: { href: "#/cv/maker" } });
+  expect(r.layoutDrop).toBe(2);
+  expect(r.flatCols).toBe(false);
+  expect(r.wrapped).toBe("3 of 3 achievement lines have a number"); // the number on the second line counts
+  expect(r.wrappedWeak).toEqual([]);
+});
+
 // CV maker review 2026-12-03 (C): PDF reading. Pure functions on hand-made pdf.js items: line-end hyphens, two columns
 // with a header band read in order, a one-column CV with dates on the right is not "columns", wrapped bullets become one
 // line each, bullets drawn as shapes get "• ".
@@ -1882,6 +1931,14 @@ test("CV reading: a two-column PDF CV is read in order", async ({ page }) => {
   }
   expect(lines.filter((l) => l.startsWith("• "))).toHaveLength(8);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("hk.cvs"))[0].columns)).toBe(true);
+  // The score (D): the columns check fails and opens the CV maker; "DETAILED EXPERIENCE" is a heading; the summary with no
+  // heading is found; present-tense bullets start with an action verb (only "Root cause analysis…" does not).
+  const score = page.locator("#cvScore");
+  await expect(score).toContainText("Your CV uses columns: ATS often read them out of order");
+  await expect(score.getByRole("link", { name: "Open the CV maker" })).toHaveAttribute("href", "#/cv/maker");
+  await expect(score).toContainText("Your summary has no heading");
+  await expect(score).not.toContainText("Missing sections");
+  await expect(score).toContainText("7 of 8 lines start with an action verb");
 });
 
 // Training figures agree (audit 2026-11-23 P2): header weeks = study plan weeks, "Next up" hours = the step's hours,

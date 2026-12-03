@@ -233,4 +233,11 @@ export default {
   "Example: a made-up junior CV": "Exemple : un CV junior inventé",
   "scored for the {path} path. Your own CV gets the same check, and stays on this device.": "noté pour le métier {path}. Votre CV passe la même vérification, et reste sur cet appareil.",
   "Show the example CV": "Afficher le CV d’exemple",
+  // CV maker review 2026-12-03: the CV score (headings, summary without heading, columns)
+  "Experience, Education and Skills sections found": "Rubriques Expérience, Formation et Compétences trouvées",
+  "Your summary has no heading": "Votre profil n’a pas de titre",
+  "Add a \"Summary\" (or \"Profil\") heading above the paragraph under your name, so an ATS files it as your summary.": "Ajoutez un titre « Profil » (ou « Summary ») au-dessus du paragraphe sous votre nom, pour qu’un ATS le classe comme votre profil.",
+  "Your CV uses columns: ATS often read them out of order": "Votre CV est en colonnes : les ATS les lisent souvent dans le désordre",
+  "Rebuild it in one column: the CV maker fills its form from your CV (\"📄 Fill the form from my CV\") and makes a one-column PDF.": "Refaites-le sur une colonne : le créateur de CV remplit son formulaire avec votre CV (« 📄 Remplir le formulaire avec mon CV ») et produit un PDF sur une colonne.",
+  "Open the CV maker": "Ouvrir le créateur de CV",
 };

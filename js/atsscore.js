@@ -2,29 +2,49 @@
 // well a CV text passes an applicant tracking system and a recruiter's 10-second scan. There is no single ATS; this
 // checks what most of them parse and what recruiters look for, and lists the fixes. Runs in the browser only.
 // atsView(report, { compact }): the score ring, one bar per part and the checks (fixes first); compact = top 3 fixes.
-// atsReport(text, { required, jobTitles, source }) → { score, parts: [{ key, label, got, max }],
-//   checks: [{ ok, text, fix, gain }], match } · required: canonical skill names (offer or path keywords, from ats.js)
+// atsReport(text, { required, jobTitles, source, columns }) → { score, parts: [{ key, label, got, max }],
+//   checks: [{ ok, text, fix, gain, action? }], match } · required: canonical skill names (offer or path keywords, from ats.js)
 //   · jobTitles: titles to look for · source: "offer" (default) or "path" (wording of the skills and title checks)
+//   · columns: the CV was read from a PDF laid out in columns (ats.js readCvFile): the layout check fails and its action
+//     ({ href, label }) opens the CV maker (CV maker review 2026-12-03)
 //   · gain: points out of 100 the score would gain once that check is fixed (fixes are listed biggest gain first).
 //   · weak: [{ line, number, verb }] the achievement lines with no number or no action verb at the start, shown by atsView
 //     under "Lines to strengthen" (2026-11-18).
 // Weights: skills 40, job title 5, sections 15, contact 10, impact 15, length 10, layout 5; skills and title only count
 // when there is something to compare with. Section names, action verbs and dates are recognised in English and French.
+// CV maker review 2026-12-03: headings with qualifiers ("Detailed experience", "Profil professionnel"), a summary paragraph
+// with no heading (half the points, and a tip), verbs in the present or base form ("Handle", "Gère"), and a bullet
+// wrapped over several lines of pasted text scored as one line.
 import { h } from "./lib.js";
 import { t } from "./i18n.js";
-import { extractSkills, matchSkills } from "./ats.js";
+import { extractSkills, matchSkills, dehyphen } from "./ats.js";
 import { findPhone } from "./cvparse.js";
 import { progressRing } from "./icons.js";
 import { fitColor } from "./state.js";
 
 const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-// Section headings, matched on short lines (a heading, not a sentence).
+// Section headings, matched on short lines (a heading, not a sentence): every word is a section word or a qualifier
+// ("DETAILED EXPERIENCE", "Expériences professionnelles détaillées", "Education and certifications"), and one at least is a
+// section word. CV maker review 2026-12-03: a start-of-line pattern missed qualifiers placed first, and took "Experienced
+// support analyst" for a heading.
 const SECTIONS = [
-  ["experience", "Experience", /^(professional |work )?experiences?|^work history|^employment|^experiences? professionnelles?|^parcours professionnel/],
-  ["education", "Education", /^education|^formations?|^diplomes?|^etudes|^academic/],
-  ["skills", "Skills", /^(technical |key |core )?skills|^competences|^savoir-faire|^outils/],
-  ["summary", "Summary", /^(professional )?summary|^profile|^about( me)?|^profil|^resume|^a propos|^objecti(f|ve)/],
+  ["experience", "Experience", ["experience", "experiences", "employment", "history", "parcours", "emplois"]],
+  ["education", "Education", ["education", "formation", "formations", "diplome", "diplomes", "etudes", "academic", "cursus", "degrees"]],
+  ["skills", "Skills", ["skills", "competences", "competence", "savoir", "outils", "tools", "technologies", "expertise", "aptitudes"]],
+  ["summary", "Summary", ["summary", "profile", "profil", "about", "resume", "propos", "objective", "objectif", "presentation"]],
 ];
+const QUALIFIERS = new Set(["detailed", "professional", "relevant", "selected", "key", "core", "technical", "work", "career", "executive",
+  "recent", "additional", "other", "main", "personal", "background", "qualifications", "certifications", "languages", "and", "of", "my",
+  "me", "in", "detaillee", "detaillees", "detaille", "detailles", "professionnelle", "professionnelles", "professionnel", "professionnels",
+  "principales", "principaux", "technique", "techniques", "cles", "recentes", "significatives", "academique", "academiques",
+  "complementaires", "langues", "informatiques", "fonctionnelles", "faire", "etre", "et", "de", "des", "du", "d", "la", "le", "les", "mes",
+  "en", "a", "l", "soft", "hard", "it"]);
+export const sectionOf = (line) => {
+  const words = norm(line).split(/[^a-z]+/).filter(Boolean);
+  if (!words.length || words.length > 5) return null;
+  const hit = SECTIONS.find(([, , nouns]) => words.some((w) => nouns.includes(w)));
+  return hit && words.every((w) => QUALIFIERS.has(w) || SECTIONS.some(([, , nouns]) => nouns.includes(w))) ? hit[0] : null;
+};
 const VERBS = ["led", "built", "designed", "developed", "created", "improved", "reduced", "increased", "automated", "managed",
   "launched", "delivered", "analysed", "analyzed", "implemented", "migrated", "optimised", "optimized", "deployed", "maintained",
   "wrote", "trained", "resolved", "supported", "coordinated", "organised", "organized", "achieved", "cut", "saved", "grew",
@@ -46,24 +66,64 @@ const ACTION_NOUNS_FR = ["mise", "gestion", "pilotage", "conception", "creation"
   "realisation", "elaboration", "encadrement", "organisation", "integration", "modelisation", "construction", "refonte",
   "parametrage", "recette", "diagnostic", "surveillance", "negociation", "prospection", "audit", "evaluation", "definition",
   "conduite", "lancement", "reduction", "augmentation", "securisation", "fiabilisation", "industrialisation"];
+// CV maker review 2026-12-03: a current job is written in the present ("Handle incidents", "Gère les incidents"), and some
+// CVs use the base form ("Run the daily checks", "Piloter la recette"): those count too. English base forms below get their
+// -s and -ing forms; French verbs their present, infinitive and participle. A few English words are nouns as often as
+// verbs ("Lead Data Engineer", "Support analyst"): they count only before a lowercase word or an acronym.
+const BASE_EN = ["handle", "run", "manage", "lead", "build", "design", "develop", "create", "improve", "reduce", "increase", "automate",
+  "launch", "deliver", "analyse", "analyze", "implement", "migrate", "optimise", "optimize", "deploy", "maintain", "write", "train",
+  "resolve", "support", "coordinate", "organise", "organize", "achieve", "cut", "save", "grow", "drive", "own", "set", "monitor",
+  "document", "test", "define", "mentor", "configure", "integrate", "model", "provide", "investigate", "oversee", "sell", "teach",
+  "make", "take", "rebuild", "bring", "perform", "execute", "conduct", "ensure", "administer", "troubleshoot", "diagnose", "escalate",
+  "liaise", "collaborate", "partner", "negotiate", "prospect", "recruit", "present", "prepare", "produce", "review", "track", "report",
+  "plan", "schedule", "prioritise", "prioritize", "streamline", "standardise", "standardize", "simplify", "consolidate", "establish",
+  "introduce", "answer", "respond", "assist", "help", "guide", "advise", "operate", "process", "reconcile", "validate", "verify",
+  "audit", "assess", "evaluate", "identify", "secure", "install", "upgrade", "patch", "script", "code", "program", "engineer", "architect",
+  "facilitate", "host", "contribute", "participate", "follow", "check", "fix", "close", "open", "serve", "communicate", "onboard",
+  "coach", "supervise", "forecast", "budget", "price", "win", "generate", "convert"];
+const AMBIGUOUS_EN = new Set(["lead", "design", "model", "support", "test", "plan", "report", "document", "present", "review", "partner",
+  "train", "process", "engineer", "architect", "code", "program", "script", "host", "price", "budget", "forecast", "check", "open", "close"]);
+const DOUBLE = { run: "running", set: "setting", cut: "cutting", plan: "planning", win: "winning", program: "programming" };
+const EN_FORMS = new Map();
+for (const b of BASE_EN) {
+  const third = /(s|x|z|ch|sh)$/.test(b) ? `${b}es` : /[^aeiou]y$/.test(b) ? `${b.slice(0, -1)}ies` : `${b}s`;
+  const ing = DOUBLE[b] || (/ie$/.test(b) ? `${b.slice(0, -2)}ying` : /[^e]e$/.test(b) ? `${b.slice(0, -1)}ing` : `${b}ing`);
+  for (const f of [b, third, ing]) EN_FORMS.set(f, b);
+}
+// French verbs (accents removed): -er verbs by their stem, others with their forms.
+const FR_ER = ["ger", "pilot", "assur", "developp", "analys", "coordonn", "accompagn", "anim", "automatis", "optimis", "deploy",
+  "administr", "supervis", "surveill", "conseill", "negoci", "prospect", "recrut", "install", "securis", "audit", "evalu", "identifi",
+  "prepar", "present", "planifi", "men", "remport", "diminu", "simplifi", "standardis", "fiabilis", "encadr", "realis",
+  "document", "test", "modelis", "configur", "integr", "redig", "form", "lanc", "livr", "cre", "amelior", "augment",
+  "migr", "trait", "diagnostiqu", "escalad", "exploit", "contribu", "particip", "organis", "elabor", "accueill", "assist",
+  "factur", "valid", "verifi", "corrig", "industrialis"];
+const FR_FORMS = new Set(FR_ER.flatMap((st) => [`${st}e`, `${st}es`, `${st}ent`, `${st}ons`, `${st}ez`, `${st}er`]));
+for (const w of ["concois", "concoit", "concevoir", "conduis", "conduire", "produis", "produire", "construis", "construire",
+  "definis", "definit", "definir", "etablis", "etablit", "etablir", "fournis", "fournit", "fournir", "maintiens", "maintient",
+  "maintenir", "obtiens", "obtient", "obtenir", "reduis", "reduire", "suis", "suivre", "mets", "met", "mettre", "resous",
+  "resout", "resoudre", "accrois", "accroit", "accroitre", "ecris", "ecrit", "ecrire", "assiste", "garantis", "garantit",
+  "garantir", "repondre", "reponds", "repond", "intervenir", "interviens", "intervient", "gerer", "gere", "geres"]) FR_FORMS.add(w);
+FR_FORMS.delete("suis"); // "je suis" opens a sentence about oneself, not an action
 const NOT_VERBS = new Set(["experienced", "skilled", "motivated", "dedicated", "detailed", "talented", "accomplished", "seasoned",
   "certified", "qualified", "based", "interested", "focused", "advanced", "varied", "limited", "related", "united", "need"]);
 const ACTION = new Set([...VERBS, ...MORE_VERBS, ...ACTION_NOUNS_FR]);
 export const startsWithAction = (line) => {
-  const w = norm(line.replace(BULLET, "")).split(/[\s,:;.()/]+/).filter(Boolean)[0] || "";
-  return ACTION.has(w) || (/^[a-z]{3,}ed$/.test(w) && !NOT_VERBS.has(w));
+  const words = line.replace(BULLET, "").split(/[\s,:;.()/]+/).filter(Boolean);
+  const w = norm(words[0] || ""), next = words[1] || "", base = EN_FORMS.get(w);
+  if (base && AMBIGUOUS_EN.has(base) && !/^[\p{Ll}\d]/u.test(next) && !/^[\p{Lu}\d]{2,}$/u.test(next)) return false; // a title
+  return ACTION.has(w) || (/^[a-z]{3,}ed$/.test(w) && !NOT_VERBS.has(w)) || FR_FORMS.has(w) || Boolean(base);
 };
 
 // CV maker review 2026-12-03: the bullet symbols of Word and design templates (■ ➢ ► ✓ ○ · »…) count as bullets too.
 const BULLET = /^\s*([-•*▪●–—◦‣·■□▸►➢➤✓✔○»]|\d+[.)])\s+/;
 
-export function atsReport(text, { required = [], jobTitles = [], source = "offer" } = {}) {
+export function atsReport(text, { required = [], jobTitles = [], source = "offer", columns = false } = {}) {
   const fromPath = source === "path";
   const raw = text || "", lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const words = raw.split(/\s+/).filter(Boolean).length;
   const parts = [], checks = [];
   const part = (key, label, got, max) => parts.push({ key, label, got: Math.round(got * 10) / 10, max });
-  const check = (ok, text, fix, lost = 0) => checks.push({ ok, text, fix, lost }); // lost: points missing (before scaling)
+  const check = (ok, text, fix, lost = 0, action) => checks.push({ ok, text, fix, lost, ...(action ? { action } : {}) }); // lost: points missing (before scaling)
 
   // 1. Skills (40): the offer's skills, or the path keywords, found in the CV.
   const match = matchSkills(required, new Set(extractSkills(raw).map((s) => s.name)));
@@ -82,12 +142,23 @@ export function atsReport(text, { required = [], jobTitles = [], source = "offer
   t("Put the target title in your headline, under your name (for example \"{title}\").", { title: jobTitles[0] }), title ? 0 : 5);
 
   // 3. Sections (15): standard headings are how an ATS splits a CV.
-  const short = lines.filter((l) => l.split(/\s+/).length <= 5).map((l) => norm(l).replace(/[:\s]+$/, ""));
-  const found = SECTIONS.filter(([, , re]) => short.some((l) => re.test(l)));
-  part("sections", t("Standard sections"), (15 * found.length) / SECTIONS.length, 15);
-  const missing = SECTIONS.filter((s) => !found.includes(s)).map(([, label]) => t(label));
-  check(!missing.length, missing.length ? t("Missing sections: {list}", { list: missing.join(", ") }) : t("Experience, Education, Skills and Summary sections found"),
-    t("Use plain headings an ATS knows: Summary, Experience, Education, Skills (or Profil, Expérience, Formation, Compétences)."), (15 * missing.length) / SECTIONS.length);
+  const heads = lines.map(sectionOf);
+  const found = SECTIONS.filter(([key]) => heads.includes(key));
+  // CV maker review 2026-12-03 (D3): a few lines of prose under the name and contact, before the first heading, are a
+  // summary with no heading: half its points, and a tip to add the heading.
+  const first = heads.findIndex(Boolean);
+  const top = lines.slice(0, first > 0 ? first : Math.min(lines.length, 8));
+  const contactish = (l) => /@|linkedin|https?:|www\.|github/i.test(l) || Boolean(findPhone(l));
+  const prose = top.filter((l) => !BULLET.test(l) && !contactish(l) && l.split(/\s+/).length >= 8 && /\p{Ll}/u.test(l));
+  const proseWords = prose.reduce((a, l) => a + l.split(/\s+/).length, 0);
+  const bareSummary = !heads.includes("summary") && first !== 0 && proseWords >= 25 && proseWords <= 220;
+  const each = 15 / SECTIONS.length;
+  part("sections", t("Standard sections"), each * found.length + (bareSummary ? each / 2 : 0), 15);
+  const missing = SECTIONS.filter((s) => !found.includes(s) && !(bareSummary && s[0] === "summary")).map(([, label]) => t(label));
+  check(!missing.length, missing.length ? t("Missing sections: {list}", { list: missing.join(", ") })
+    : bareSummary ? t("Experience, Education and Skills sections found") : t("Experience, Education, Skills and Summary sections found"),
+  t("Use plain headings an ATS knows: Summary, Experience, Education, Skills (or Profil, Expérience, Formation, Compétences)."), each * missing.length);
+  if (bareSummary) check(false, t("Your summary has no heading"), t("Add a \"Summary\" (or \"Profil\") heading above the paragraph under your name, so an ATS files it as your summary."), each / 2);
 
   // 4. Contact (10): email 4, phone 3, LinkedIn 3.
   // CV maker review 2026-12-03: a date range ("2016 - 2019") no longer counts as a phone (findPhone, cvparse.js).
@@ -97,7 +168,16 @@ export function atsReport(text, { required = [], jobTitles = [], source = "offer
   check(linkedin, linkedin ? t("LinkedIn profile found") : t("No LinkedIn profile link"), t("Add your LinkedIn URL (linkedin.com/in/…); recruiters open it."), linkedin ? 0 : 3);
 
   // 5. Impact (15): achievement lines with numbers (10) and starting with an action verb (5).
-  let bullets = lines.filter((l) => BULLET.test(l)).map((l) => l.replace(BULLET, ""));
+  // CV maker review 2026-12-03 (D5): a bullet wrapped over several lines (pasted text) is scored as a whole: a line with
+  // no bullet symbol that starts in lowercase (or follows a word cut by a hyphen) continues the bullet above it.
+  let bullets = [], inBullet = false;
+  for (const l of lines) {
+    if (BULLET.test(l)) { bullets.push(l.replace(BULLET, "")); inBullet = true; continue; }
+    const last = bullets[bullets.length - 1];
+    if (!inBullet || !(/^[\p{Ll}(&,;]/u.test(l) || /\p{L}-$/u.test(last))) { inBullet = false; continue; }
+    const head = last.match(/(\p{L}+)-$/u)?.[1], tail = l.match(/^\p{L}+/u)?.[0];
+    bullets[bullets.length - 1] = head && tail ? `${last.slice(0, -head.length - 1)}${dehyphen(head, tail)}${l.slice(tail.length)}` : `${last} ${l}`;
+  }
   if (bullets.length < 3) bullets = lines.filter((l) => { const w = l.split(/\s+/).length; return w >= 6 && w <= 45; });
   const hasNum = (b) => /\d/.test(b), hasVerb = startsWithAction;
   const withNum = bullets.filter(hasNum).length;
@@ -123,8 +203,14 @@ export function atsReport(text, { required = [], jobTitles = [], source = "offer
   const tableLike = lines.filter((l) => (l.match(/\||\t/g) || []).length >= 2).length;
   const icons = (raw.match(/[\u{1F300}-\u{1FAFF}☀-➿]/gu) || []).length;
   const years = (raw.match(/\b(19|20)\d{2}\b/g) || []).length;
-  part("layout", t("ATS-friendly layout"), (tableLike < 3 ? 2 : 0) + (icons < 3 ? 1.5 : 0) + (years >= 2 ? 1.5 : 0), 5);
-  check(tableLike < 3 && icons < 3, tableLike >= 3 || icons >= 3 ? t("Tables, columns or icons found") : t("No tables, columns or icons"),
+  // CV maker review 2026-12-03 (D4): a PDF in columns (seen by ats.js when it was read) loses the table-and-columns points,
+  // whatever its text looks like once put back in order, and the fix offers the CV maker (one column).
+  const flat = tableLike < 3 && !columns;
+  part("layout", t("ATS-friendly layout"), (flat ? 2 : 0) + (icons < 3 ? 1.5 : 0) + (years >= 2 ? 1.5 : 0), 5);
+  if (columns) check(false, t("Your CV uses columns: ATS often read them out of order"),
+    t("Rebuild it in one column: the CV maker fills its form from your CV (\"📄 Fill the form from my CV\") and makes a one-column PDF."),
+    2 + (icons < 3 ? 0 : 1.5), { href: "#/cv/maker", label: t("Open the CV maker") });
+  else check(tableLike < 3 && icons < 3, tableLike >= 3 || icons >= 3 ? t("Tables, columns or icons found") : t("No tables, columns or icons"),
     t("Use one column and plain text: ATS often scramble tables, text boxes and icons."), (tableLike < 3 ? 0 : 2) + (icons < 3 ? 0 : 1.5));
   check(years >= 2, years >= 2 ? t("Dates found") : t("Few or no dates"), t("Add start and end dates (month and year) to each job and degree."), years >= 2 ? 0 : 1.5);
 
@@ -159,7 +245,8 @@ export function atsView(r, { compact = false } = {}) {
     h("b", { class: "absolute text-lg", style: `color:${color}` }, String(r.score)));
   const verdict = r.score >= 80 ? t("Strong: ready to send") : r.score >= 60 ? t("Good, a few fixes will help") : r.score >= 40 ? t("Needs work before you send it") : t("Weak: fix the points below first");
   const item = (c) => h("li", { class: "flex gap-2 text-sm" }, h("span", { style: `color:${c.ok ? "var(--ok)" : "var(--bad)"}`, "aria-hidden": "true" }, c.ok ? "✓" : "✗"),
-    h("span", { class: "flex-1" }, h("span", { class: c.ok ? "mute" : "font-medium" }, c.text), c.ok ? null : h("span", { class: "mute block" }, c.fix)),
+    h("span", { class: "flex-1" }, h("span", { class: c.ok ? "mute" : "font-medium" }, c.text), c.ok ? null : h("span", { class: "mute block" }, c.fix),
+      !c.ok && c.action ? h("a", { href: c.action.href, class: "text-sm underline", style: "color:var(--accent-ink)" }, c.action.label) : null),
     !c.ok && c.gain > 0 ? h("span", { class: "badge shrink-0 self-start", title: t("Points this fix can add to the score") }, t("+{n} pts", { n: c.gain })) : null);
   return h("div", { class: "grid gap-3" },
     h("div", { class: "flex items-center gap-4" }, ring,

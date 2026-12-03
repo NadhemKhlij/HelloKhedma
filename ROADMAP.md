@@ -338,6 +338,24 @@ private and free per use, but less natural.
 Known limits: Whisper drops hesitations ("euh", "um"), so filler counts are a minimum (said in the report); browser voices
 vary by device (no voice installed = captions only); the first voice interview downloads ~100 MB (Wi-Fi advised).
 
+Photo-real interviewer (owner's choice 2026-12-03, "option B", after the 3D avatars TalkingHead / Rocketbox were shown):
+a real-looking face animated by open models, in a separate project (repository `hellokhedma-avatars`, created by the
+owner; GPU work on Google Colab or a rented GPU, run by the owner from notebooks Claude writes).
+Licences checked 2026-12-03 (to re-check on each model's own page before shipping; not legal advice):
+| Part | Model | Licence | Use |
+|---|---|---|---|
+| Face picture | FLUX.1 [schnell] | Apache-2.0 (commercial use) | Generate candidates, the owner picks Sarah and Mehdi; or a real person with signed consent |
+| Natural idle / listening video | Wan 2.2 image-to-video (5B: 8-24 GB GPU) | Apache-2.0 | 5-10 s loops from the picture |
+| Lips from audio | MuseTalk 1.5 | Code MIT; weights "any purpose incl. commercial" (card) vs OpenRAIL-M (metadata, also commercial with use limits) | Lip-sync each spoken line onto the loop |
+| Head motion (alternative) | LivePortrait, Ditto | Code MIT / Apache-2.0, but their default face detector (InsightFace) is non-commercial | Only with the detector swapped for MediaPipe |
+| Voice | Kokoro-82M | Apache-2.0 (espeak-ng phonemizer GPLv3) | English good; French one voice, weaker: test, else another voice for French |
+Plan: 1. faces (the owner picks); 2. idle and listening loops; 3. every fixed line (greeting, transitions, the common
+questions, acknowledgements, closing; EN + FR) rendered once as short clips, hosted outside the Pages site if large;
+4. in #/mock a "realistic interviewer (beta)" plays the clips, "AI-generated interviewer" label (EU AI Act
+transparency), the drawing as fallback; lines that cannot be pre-rendered (AI follow-ups, path questions) play the
+speaking loop with the same voice (Kokoro in the browser, kokoro-js, a ~90-325 MB first download) or captions;
+5. later, only if worth it: live lip-sync on a GPU server (paid per hour, even with no visitors).
+
 ## Phase 6: grow
 | # | Item | Why | Effort |
 |---|---|---|---|

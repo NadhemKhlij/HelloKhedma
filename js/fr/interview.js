@@ -29,6 +29,7 @@ export default {
   "No questions in this deck yet.": "Pas encore de questions dans cette série.",
   "How to answer": "Comment répondre",
   "Example answer": "Exemple de réponse",
+  "An example from a data role: keep its structure and tell your own story.": "Un exemple tiré d’un métier de la data : gardez sa structure et racontez votre propre histoire.",
   "Revise with the {name} course": "Réviser avec le cours {name}",
   "Your STAR stories for \"{theme}\"": "Vos histoires STAR pour « {theme} »",
   "None yet. ": "Aucune pour l’instant. ",

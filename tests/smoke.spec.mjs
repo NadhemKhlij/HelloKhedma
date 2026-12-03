@@ -1441,6 +1441,75 @@ test("mock interview: a guest practises with typed answers, asks a question, get
   await expect(page.getByRole("button", { name: "Open the report" })).toHaveCount(1);
 });
 
+// Owner's test 2026-12-03 (Mehdi's mouth out of sync, a data analyst's "Tell me about yourself" for a support engineer):
+// with a stand-in browser voice that starts 0.4 s after it is asked and sends word events, the mouth opens only while a
+// sentence is heard (between its start and end events), per syllable, and is closed when the question is on screen;
+// the Application Support path gets its own model answer for "Tell me about yourself", and the other behavioral
+// answers say they come from a data role.
+test("mock interview: the mouth follows the voice, and the path has its own introduction answer", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("hk.path", "as");
+    localStorage.setItem("hk.mock.prefs", JSON.stringify({ voiceOn: true, naturalVoice: false }));
+    const voice = { name: "Stand-in voice", lang: "en-US", localService: true, default: true, voiceURI: "stand-in" };
+    const queue = [], said = (window.__said = []), mouth = (window.__mouth = []);
+    let busy = false;
+    const next = () => {
+      if (busy || !queue.length) return;
+      busy = true;
+      const u = queue.shift(), words = [...u.text.matchAll(/\S+/g)];
+      setTimeout(() => {
+        const at = performance.now();
+        u.onstart?.({});
+        words.forEach((m, i) => setTimeout(() => u.onboundary?.({ name: "word", charIndex: m.index, charLength: m[0].length }), i * 240));
+        setTimeout(() => { said.push([at, performance.now(), u.text]); busy = false; u.onend?.({}); next(); }, words.length * 240 + 80);
+      }, 400);
+    };
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } }; // takes the stand-in voice
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: { getVoices: () => [voice], addEventListener() {},
+      speak: (u) => { queue.push(u); next(); }, cancel: () => { queue.length = 0; }, pause() {}, resume() {}, speaking: false, pending: false, paused: false } });
+    setInterval(() => { const el = document.querySelector(".mock-them"); if (el) mouth.push([performance.now(), el.dataset.mouth === "open"]); }, 15);
+  });
+  await open(page, "#/mock");
+  const r = await page.evaluate(async () => {
+    const { syllables } = await import("./js/mock.js");
+    const { pathBehavioral } = await import("./js/catalog.js");
+    const common = { behavioral: [{ id: "b-intro", q: "Tell me about yourself.", model: "data" }, { id: "b-team", q: "Team?", model: "data" }] };
+    const own = { behavioral: [{ id: "b-intro", model: "support" }] };
+    return { syl: ["Tell", "me", "about", "yourself", "incident", "make", "the", "application"].map(syllables),
+      as: pathBehavioral(common, own, "as").map((q) => [q.model, q.example || ""]), da: pathBehavioral(common, {}, "da").map((q) => q.example || "") };
+  });
+  expect(r.syl).toEqual([1, 1, 2, 2, 3, 1, 1, 4]);
+  expect(r.as).toEqual([["support", ""], ["data", "data"]]);
+  expect(r.da).toEqual(["", ""]);
+  await page.locator('input[name="answer"][value="type"]').check();
+  await page.locator('input[name="length"][value="3"]').check();
+  await page.locator('input[name="focus"][value="behavioral"]').check();
+  await page.locator("#mockStart").click();
+  await expect(page.locator("#mockAnswer")).toBeVisible({ timeout: 30_000 }); // the greeting and the first question were said
+  const { said, mouth } = await page.evaluate(() => ({ said: window.__said, mouth: window.__mouth }));
+  const heard = said.filter((x) => x[2].trim());
+  expect(heard.length).toBeGreaterThan(1);
+  const opened = mouth.filter((m) => m[1]);
+  expect(opened.length).toBeGreaterThan(10);
+  const outside = opened.filter(([at]) => !said.some(([a, b]) => at >= a - 20 && at <= b + 60)); // a sampling margin
+  expect(outside).toEqual([]); // never open before the voice starts, nor after it ends
+  expect(await page.locator(".mock-them").getAttribute("data-mouth")).not.toBe("open");
+  // The rest without the voice (faster), then the report.
+  await page.getByRole("button", { name: "🔊 Voice on" }).click();
+  for (let i = 0; i < 3; i++) {
+    await expect(page.locator("#mockAnswer")).toBeVisible();
+    await page.locator("#mockAnswer").fill(`I restored the end-of-day batch in 40 minutes. Answer ${i + 1}.`);
+    await page.getByRole("button", { name: "Send my answer" }).click();
+  }
+  await page.getByRole("button", { name: "I have no questions" }).click();
+  await expect(page.locator("#mockReportTitle")).toBeVisible({ timeout: 10_000 });
+  const cards = page.locator("#mockBody article");
+  await expect(cards.first()).toContainText("Tell me about yourself");
+  await expect(cards.first()).toContainText("I'm an application support engineer with three years");
+  await expect(cards.first()).not.toContainText("An example from a data role");
+  await expect(cards.nth(1)).toContainText("An example from a data role: keep its structure and tell your own story.");
+});
+
 // Camera and recording (js/bodylang.js, js/mockrecord.js): with a stand-in camera that shows no face, the body language
 // is measured on the device (the face model is served by the site) and the report says the face was out of the picture;
 // the recording is kept in this browser and played back with a chapter per question.

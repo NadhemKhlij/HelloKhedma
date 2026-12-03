@@ -4,7 +4,8 @@
 // - loadCourseIndex(): content/courses/index.json (+ French names and summaries) and the ready AI track courses;
 // - courseMeta(id), courseForSkill(name), indexEntry(id); renderCourseList(root, pathId) (Training's course cards);
 // - loadCourse(id): one course file (AI track from content/ai/<language>/), cached per language;
-// - courseInterviewQuestions(pathId); doneSet() / saveDone() for lesson progress ("hk.lessons", synced by learnsync.js).
+// - courseInterviewQuestions(pathId); doneSet() / saveDone() for lesson progress ("hk.lessons", synced by learnsync.js);
+// - pathBehavioral(common, pathFile, pathId): the common behavioral interview questions with the path's own model answers.
 // Imports nothing heavy: no practice.js (the quiz best score is read from "hk.quiz" directly).
 import { h, ls } from "./lib.js";
 import { t, lang, fetchContent } from "./i18n.js";
@@ -98,6 +99,16 @@ export async function loadCourse(id) {
     : await fetchContent(BASE, `${encodeURIComponent(id)}.json`).catch(() => { throw new Error(t("This course does not exist (yet).")); });
   cache.set(key, c);
   return c;
+}
+
+// Behavioral interview questions for a path (Interview prep and the mock interview). 2026-12-03, owner's mock interview
+// as a support engineer showed a data analyst's "Tell me about yourself": a path file (content/interview/<id>.json)
+// gives its own model answers ("behavioral": [{ id, model }], e.g. b-intro), which replace the common ones. The other
+// common model answers come from data roles: on the other paths they carry example: "data", shown as such.
+const DATA_PATHS = ["da", "de"];
+export function pathBehavioral(common, pathFile, pathId) {
+  const own = new Map((pathFile?.behavioral || []).map((x) => [x.id, x]));
+  return (common?.behavioral || []).map((q) => (own.has(q.id) ? { ...q, ...own.get(q.id) } : DATA_PATHS.includes(pathId) ? q : { ...q, example: "data" }));
 }
 
 // Interview questions of every course of a path, for the Interview prep "Technical" deck.

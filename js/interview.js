@@ -1,14 +1,15 @@
 // Interview prep page (#/interview): practice decks, STAR stories, checklist, upcoming interviews ("🎙️ Practise": a mock
 // interview on that job, offerpick.js practiseFor).
 // Content: content/interview/common.json (behavioral questions, themes, checklist, questions to ask, salary tips)
-// and content/interview/<path id>.json (role questions). Technical questions come from the path's courses.
+// and content/interview/<path id>.json (role questions, and the path's own behavioral model answers: catalog.js
+// pathBehavioral). Technical questions come from the path's courses.
 // Practice ratings, stories and checklist ticks are kept in this browser ("hk.iv.ratings", "hk.iv.stories",
 // "hk.iv.checklist", "hk.iv.tab"). A new career path (e.g. "do", DevOps) needs content/interview/<path id>.json ({ role: [{ id, q, why, model }] });
 // behavioral questions carry a `theme` from common.json "themes", which links them to STAR stories.
 // French: same files under content/interview/fr/ (keep ids, themes and list lengths: ratings and ticks use them).
 import { $, h, ls, toast } from "./lib.js";
 import { t, LOCALE, fetchContent } from "./i18n.js";
-import { courseInterviewQuestions } from "./catalog.js";
+import { courseInterviewQuestions, pathBehavioral } from "./catalog.js";
 import { countFeature } from "./usage.js";
 
 const RATINGS_KEY = "hk.iv.ratings", STORIES_KEY = "hk.iv.stories", CHECK_KEY = "hk.iv.checklist", TAB_KEY = "hk.iv.tab";
@@ -26,7 +27,8 @@ async function loadContent(pathId) {
   common ??= await getJson("common.json");
   if (!roleCache.has(pathId)) roleCache.set(pathId, await getJson(`${pathId}.json`).catch(() => ({ role: [] })));
   if (!techCache.has(pathId)) techCache.set(pathId, await courseInterviewQuestions(pathId).catch(() => []));
-  return { common, role: roleCache.get(pathId).role, tech: techCache.get(pathId) };
+  // The path's own model answers replace the common ones (catalog.js pathBehavioral).
+  return { common: { ...common, behavioral: pathBehavioral(common, roleCache.get(pathId), pathId) }, role: roleCache.get(pathId).role, tech: techCache.get(pathId) };
 }
 
 /* ---------- entry point ---------- */
@@ -109,7 +111,9 @@ function renderPractice(root, content, ctx) {
   const answer = h("div", { class: "grid gap-2 text-sm", hidden: true },
     q.tips?.length ? h("div", {}, h("p", { class: "font-medium" }, t("How to answer")),
       h("ul", { class: "list-disc pl-5 mute grid gap-0.5" }, q.tips.map((t) => h("li", {}, t)))) : null,
-    h("div", {}, h("p", { class: "font-medium" }, t("Example answer")), h("p", { class: "mute" }, q.model || q.a)),
+    h("div", {}, h("p", { class: "font-medium" }, t("Example answer")),
+      q.example === "data" ? h("p", { class: "mute text-xs italic" }, t("An example from a data role: keep its structure and tell your own story.")) : null,
+      h("p", { class: "mute" }, q.model || q.a)),
     q.course ? h("a", { href: `#/course/${q.course.id}`, class: "underline text-xs", style: "color:var(--accent-ink)" }, `📘 ${t("Revise with the {name} course", { name: q.course.name })}`) : null);
 
   const stories = q.theme ? load(STORIES_KEY, []).filter((s) => (s.themes || []).includes(q.theme)) : [];

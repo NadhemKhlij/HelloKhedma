@@ -1,13 +1,15 @@
 // Mock interview (#/mock, from Interview prep): a video-call style interview room. An illustrated interviewer (Sarah or
-// Mehdi: portraits in icons/interviewers/, scripts/gen-avatars.mjs, mouth open / closed while speaking) asks the questions
+// Mehdi: portraits in icons/interviewers/, scripts/gen-avatars.mjs, the mouth opening per syllable while the voice is
+// heard: lips(), from the voice's start / word / end events) asks the questions
 // aloud with the browser's own voices: its natural voice when it has one and "Natural voice" is on (owner's choice
 // 2026-12-03: Edge's "Online (Natural)" voices, Chrome's Google voices; the browser sends the interviewer's lines, never
 // the learner's voice, to its speech service; back to an installed voice if it fails), otherwise a voice installed on
 // the device (chooseVoice, exported for the smoke test),
 // the candidate answers by voice (turned into text on the device by js/speech.js, Whisper; the audio is never uploaded
 // or kept) or by typing, and gets a report at the end.
-// - Questions: content/interview/common.json (behavioral, "b-intro" first), content/interview/<path>.json (role) and the
-//   interview questions of the path's courses (catalog.js), unseen ones first. Same files in French under fr/.
+// - Questions: content/interview/common.json (behavioral, "b-intro" first), content/interview/<path>.json (role, and the
+//   path's own behavioral model answers, e.g. its "Tell me about yourself": catalog.js pathBehavioral) and the interview
+//   questions of the path's courses (catalog.js), unseen ones first. Same files in French under fr/.
 // - AI interviewer (signed-in users, after a notice once, "hk.mockOk"): explain-mistake function, mode "interview":
 //   "start" (counts the interview, MOCK_DAILY_LIMIT a day; adapts the questions to a job offer when one is given),
 //   "turn" after each answer (follow-up question, rephrasing or next) and "report" (scores 1-5 on structure, relevance,
@@ -51,7 +53,7 @@ import { $, h, ls, toast, download } from "./lib.js";
 import { t, tn, lang, LOCALE, fetchContent } from "./i18n.js";
 import { sb } from "./supabase.js";
 import { state, path } from "./state.js";
-import { courseInterviewQuestions } from "./catalog.js";
+import { courseInterviewQuestions, pathBehavioral } from "./catalog.js";
 import { countFeature } from "./usage.js";
 import { delivery, PACE } from "./mockdelivery.js";
 import { voiceSupported, engineReady, loadEngine, openMic, onEngineProgress } from "./speech.js";
@@ -99,7 +101,7 @@ async function loadContent(pathId) {
   if (content && contentPath === pathId) return content;
   const [common, role, tech] = await Promise.all([getJson("common.json"), getJson(`${pathId}.json`).catch(() => ({ role: [] })),
     courseInterviewQuestions(pathId).catch(() => [])]);
-  content = { common, role: role.role || [], tech };
+  content = { common: { ...common, behavioral: pathBehavioral(common, role, pathId) }, role: role.role || [], tech }; // the path's own model answers
   contentPath = pathId;
   return content;
 }
@@ -128,7 +130,7 @@ function chooseQuestions(c, n, focus) {
     body = [...body.filter(Boolean), ...tq];
   }
   const kind = (q) => (c.common.behavioral.includes(q) ? "behavioral" : c.role.includes(q) ? "role" : "tech");
-  return [opener, ...body].filter(Boolean).slice(0, n).map((q) => ({ id: q.id, text: q.q, model: q.model || "", tips: q.tips || [], why: q.why || "", kind: kind(q), course: q.course || null }));
+  return [opener, ...body].filter(Boolean).slice(0, n).map((q) => ({ id: q.id, text: q.q, model: q.model || "", tips: q.tips || [], why: q.why || "", kind: kind(q), course: q.course || null, example: q.example || "" }));
 }
 
 /* ---------- the interviewer: picture and voice ---------- */
@@ -430,7 +432,7 @@ function renderSetup(root, p) {
   function launch(opts, offer, pitch = false) {
     const intro = content.common.behavioral.find((x) => x.id === "b-intro");
     const questions = !pitch ? chooseQuestions(content, opts.length, opts.focus)
-      : intro ? [{ id: intro.id, text: intro.q, model: intro.model || "", tips: intro.tips || [], why: intro.why || "", kind: "behavioral", course: null }] : [];
+      : intro ? [{ id: intro.id, text: intro.q, model: intro.model || "", tips: intro.tips || [], why: intro.why || "", kind: "behavioral", course: null, example: intro.example || "" }] : [];
     if (!questions.length) { msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("No questions for this path yet."))); return; }
     const got = acquire(opts);
     $("#mockStart").disabled = true;
@@ -603,6 +605,38 @@ function stopRoom() {
   S = null;
 }
 
+// Lip sync (2026-12-03, owner: "Mehdi is moving his mouth not in sync with the talk"): the mouth used to blink at a fixed
+// pace from the moment the text was given to the browser, before the voice was heard and through the pauses. Now it
+// moves only while a sentence is heard (the utterance's start / end events), opening once per syllable of the word being
+// said: word events (onboundary) when the voice gives them, otherwise the syllables of the sentence at the voice's pace.
+// syllables(word) is pure (tested). No voice, or reduced motion: the mouth stays closed.
+export const syllables = (word) => Math.max(1, (String(word).toLowerCase().match(/[aeiouyàâäéèêëîïôöûùüœæ]+/g) || []).length
+  - (/[^aeiouy]e$/i.test(word) && String(word).length > 3 ? 1 : 0));
+const SYLLABLE_MS = 200, OPEN_MS = 115;
+const stillFace = () => matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+function lips(run, text) {
+  let timers = [];
+  const mouth = (open) => { if (S === run) run.them.dataset.mouth = open ? "open" : ""; };
+  const clear = () => { timers.forEach(clearTimeout); timers = []; };
+  const flap = (word, at) => {
+    for (let i = 0; i < syllables(word); i++, at += SYLLABLE_MS) timers.push(setTimeout(() => mouth(true), at), setTimeout(() => mouth(false), at + OPEN_MS));
+    return at;
+  };
+  return {
+    start() { // the voice is heard: the sentence's rhythm, replaced by word events if the voice sends them
+      if (stillFace()) return;
+      let at = 0;
+      for (const w of text.split(/\s+/).filter(Boolean)) at = flap(w, at) + (/[.!?…]$/.test(w) ? 320 : /[,;:]$/.test(w) ? 200 : 30);
+    },
+    word(i, len) {
+      if (stillFace()) return;
+      clear(); // word events replace the sentence's rhythm
+      flap(text.slice(i, len ? i + len : undefined).match(/^\S+/)?.[0] || "a", 0);
+    },
+    end() { clear(); mouth(false); },
+  };
+}
+
 // The interviewer speaks (caption always; voice when on and a local voice exists). Long texts are said sentence by
 // sentence (some browsers stop a long utterance after ~15 s).
 // keepCaption: a short aside ("Mm-hmm.") that leaves the question on screen.
@@ -617,14 +651,17 @@ function speak(text, { keepCaption = false } = {}) {
   const parts = text.match(/[^.!?…]+[.!?…]*\s*/g) || [text];
   return new Promise((resolve) => {
     let left = parts.length, done = false;
-    const end = () => { if (done) return; done = true; clearTimeout(guard); if (S === run) setState("idle"); resolve(); };
+    const end = () => { if (done) return; done = true; clearTimeout(guard); if (S === run) { run.them.dataset.mouth = ""; setState("idle"); } resolve(); };
     const guard = setTimeout(end, 4000 + text.split(/\s+/).length * 600);
     for (const part of parts) {
-      const u = new SpeechSynthesisUtterance(part.trim());
+      const u = new SpeechSynthesisUtterance(part.trim()), mouth = lips(run, part.trim());
       u.voice = voice; u.lang = voice.lang; u.rate = 1;
       u.pitch = voice.localService && S.opts.who === "Mehdi" && !MALE.test(voice.name) ? 0.8 : 1;
-      u.onend = () => { if (--left <= 0) end(); };
+      u.onstart = () => mouth.start();
+      u.onboundary = (e) => { if (e.name !== "sentence") mouth.word(e.charIndex, e.charLength); };
+      u.onend = () => { mouth.end(); if (--left <= 0) end(); };
       u.onerror = (e) => {
+        mouth.end();
         // An online voice that fails (offline, service down): the rest of the interview uses an installed voice.
         if (!voice.localService && !done && !["interrupted", "canceled"].includes(e.error)) {
           done = true; clearTimeout(guard); run.installedOnly = true; synth.cancel();
@@ -779,7 +816,7 @@ function listenAnswer(run, resolve, extra = {}) {
     h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); live.textContent = ""; listenAnswer(run, resolve, extra); } }, t("Start the answer again")),
     h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); typeAnswer(run, resolve, extra); } }, t("Type instead")),
     extra.skipLabel ? h("button", { type: "button", class: "btn-ghost", onClick: () => { finished = true; listener.stop(); run.answerArea.replaceChildren();
-      resolve({ text: "", seconds: 0, pauses: 0, voice: true, skipped: true }); } }, extra.skipLabel) : null);
+      resolve({ text: "", seconds: 0, pauses: 0, voice: true, skipped: true }); } }, extra.skipLabel) : ""); // "" not null: replaceChildren would print "null"
   listener.done.then((r) => {
     clearTimeout(silentCheck);
     clearTimeout(limitStop);
@@ -843,7 +880,7 @@ async function conduct() {
     if (!S || S !== run || S.ended) return;
     const q = S.questions[i];
     S.progress.textContent = t("Question {i} of {n}", { i: i + 1, n });
-    const item = { id: q.id, kind: q.kind, course: q.course || null, question: q.text, model: q.model, tips: q.tips, why: q.why, changed: !!q.changed,
+    const item = { id: q.id, kind: q.kind, course: q.course || null, question: q.text, model: q.model, tips: q.tips, why: q.why, example: q.example || "", changed: !!q.changed,
       exchange: [{ who: "interviewer", text: q.text }], answers: [] };
     S.items.push(item); // kept even if the interview ends during this question
     run.recorder?.mark(t("Question {i}", { i: i + 1 }));
@@ -938,7 +975,7 @@ async function conductPitch(run) {
   await speak(t("Let's practise your pitch: tell me about yourself in one minute. Who you are today, what you have done, and what you want next. Your minute starts when I stop talking."));
   if (S === run && run.voice && !engineReady()) await prepareSpeech(run);
   if (S !== run || run.ended) return;
-  const item = { id: q.id, kind: q.kind, course: null, question: q.text, model: q.model, tips: q.tips, why: q.why, changed: false,
+  const item = { id: q.id, kind: q.kind, course: null, question: q.text, model: q.model, tips: q.tips, why: q.why, example: q.example || "", changed: false,
     exchange: [{ who: "interviewer", text: q.text }], answers: [] };
   run.items.push(item);
   run.recorder?.mark(t("Your pitch"));
@@ -1185,7 +1222,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
         h("h2", { class: "!mb-0" }, t("Watch your interview again")),
         media,
         r.chapters?.length ? h("div", { class: "flex flex-wrap gap-2" }, r.chapters.map((c) => h("button", { type: "button", class: "btn-ghost !py-1 text-sm",
-          onClick: () => { media.currentTime = c.at; media.play().catch(() => {}); } }, c.label))) : null,
+          onClick: () => { media.currentTime = c.at; media.play().catch(() => {}); } }, c.label))) : "", // not null: replaceChildren prints it
         h("p", { class: "mute text-xs flex flex-wrap items-center gap-2" },
           t("Only your side is recorded (the interviewer's voice is not). Kept in this browser only."),
           h("button", { type: "button", class: "underline", onClick: async () => { await deleteRecording(rec.id); box.remove(); } }, t("Delete the recording"))));
@@ -1365,6 +1402,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
         : it.model ? h("details", {}, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("Model answer")),
           h("div", { class: "grid gap-2 mt-2 text-sm" },
             it.tips?.length ? h("ul", { class: "list-disc pl-5" }, it.tips.map((x) => h("li", {}, x))) : null,
+            it.example === "data" ? h("p", { class: "mute text-xs italic" }, t("An example from a data role: keep its structure and tell your own story.")) : null,
             h("p", { class: "whitespace-pre-wrap rounded-lg p-3", style: "background:var(--soft)" }, it.model)))
           : null,
       courseLink(it, a),
@@ -1429,7 +1467,7 @@ function retryQuestion(rec, i) {
   const note = last?.score?.feedback || rec.report?.answers?.[i]?.feedback || (it.tips || []).join("\n");
   const got = acquire(opts);
   Promise.all([got.media, got.mic]).then(([stream, m]) => {
-    openRoom({ id: rec.pathId, name: rec.pathName }, opts, [{ id: it.id, kind: it.kind, text: it.question, model: it.model, tips: it.tips, why: it.why }],
+    openRoom({ id: rec.pathId, name: rec.pathName }, opts, [{ id: it.id, kind: it.kind, text: it.question, model: it.model, tips: it.tips, why: it.why, example: it.example || "" }],
       rec.offerText || "", stream, m, { retry: { rec, index: i }, note, target: rec.target });
   }).catch((err) => { release(got); toast(mediaError(err)); });
 }

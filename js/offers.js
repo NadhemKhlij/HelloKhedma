@@ -44,7 +44,7 @@ import { dedupeJobs, cleanJob } from "./dedupe.js";
 import { offerSalary, formatSalary } from "./salary.js";
 import { searchRemote } from "./remote.js";
 import {
-  loadWatchlist, saveWatchlist, entryKey, PROVIDER_NAMES, SUGGESTED, titleMatcher, findCompany, fetchCompanyJobs, clearCompanyCache,
+  loadWatchlist, saveWatchlist, entryKey, PROVIDER_NAMES, SUGGESTED, SUGGESTED_BY_COUNTRY, titleMatcher, findCompany, fetchCompanyJobs, clearCompanyCache,
 } from "./companies.js";
 import { cvSwitcher, cvUsed } from "./cvpage.js";
 import { openTailor } from "./tailor.js";
@@ -544,16 +544,19 @@ function renderWatchlist() {
     : [h("p", { class: "mute text-sm" }, t("You don't follow any company yet. Add one above or pick a suggestion."))]));
   const followed = new Set(list.map(entryKey));
   const sugg = SUGGESTED.filter((s) => !followed.has(entryKey(s)));
-  $("#companySuggest").replaceChildren(...(sugg.length ? [
-    h("p", { class: "mute text-xs mb-1" }, t("Popular in France, one click to follow:")),
-    h("div", { class: "flex flex-wrap gap-1.5" }, sugg.map((s) =>
-      h("button", { type: "button", class: "chip text-xs hover:opacity-80", onClick: () => follow(s) }, `+ ${s.name}`)))] : []));
+  // Companies hiring in the country searched (Tunisia) come first; only their jobs in that country are shown.
+  const local = (SUGGESTED_BY_COUNTRY[$("#country").value] || []).filter((s) => !followed.has(entryKey(s)));
+  const row = (label, items) => items.length ? [h("p", { class: "mute text-xs mb-1 mt-2" }, label),
+    h("div", { class: "flex flex-wrap gap-1.5" }, items.map((s) =>
+      h("button", { type: "button", class: "chip text-xs hover:opacity-80", onClick: () => follow(s) }, `+ ${s.name}`)))] : [];
+  $("#companySuggest").replaceChildren(...row(t("Hiring in Tunisia, one click to follow (their jobs in Tunisia only):"), local),
+    ...row(t("Popular in France, one click to follow:"), sugg));
 }
 
 function follow(e) {
   const list = loadWatchlist();
   if (!list.some((x) => entryKey(x) === entryKey(e))) {
-    list.push({ provider: e.provider, slug: e.slug, name: e.name, count: e.count ?? null, added: new Date().toISOString() });
+    list.push({ provider: e.provider, slug: e.slug, name: e.name, ...(e.country ? { country: e.country } : {}), count: e.count ?? null, added: new Date().toISOString() });
     saveWatchlist(list);
   }
   renderWatchlist();
@@ -638,7 +641,7 @@ export function initOffers() {
   $("#searchForm").addEventListener("submit", onSearch);
   $("#moreBtn").addEventListener("click", onMore);
   for (const id of ["#sortBy", "#fFit", "#fSalary", "#fLevel", "#fTrust", "#fHidden", "#fTitle"]) $(id).addEventListener("change", renderOffers);
-  $("#country").addEventListener("change", () => { $("#role").replaceChildren(...titleOptions(path())); renderBoards(); sourcesForCountry(); });
+  $("#country").addEventListener("change", () => { $("#role").replaceChildren(...titleOptions(path())); renderBoards(); sourcesForCountry(); renderWatchlist(); });
   sourcesForCountry();
   initPlaceSuggest();
   // Contract, remote and date also go to the sources: after a search, changing one searches again (cached server-side).

@@ -1813,3 +1813,31 @@ test("offers in Tunisia: French titles, sources that cover it, Tunisian boards, 
   await expect(page.locator("#results > li")).toHaveCount(1);
   await expect(page.locator("#results > li").first()).toContainText("PFE");
 });
+
+// Companies hiring in Tunisia (2026-12-03): with country TN, "Companies I follow" suggests them first, and a followed
+// entry keeps only its Tunisian jobs (SmartRecruiters asked with country=tn, Lever filtered on the job's location).
+test("companies hiring in Tunisia: suggested with TN, only their Tunisian jobs", async ({ page }) => {
+  const asked = [];
+  await page.route("https://api.smartrecruiters.com/**", (route) => {
+    asked.push(route.request().url());
+    const u = route.request().url();
+    if (/\/postings\/\w+$/.test(new URL(u).pathname)) return route.fulfill(fake({ jobAd: { sections: {} }, postingUrl: "https://jobs.smartrecruiters.com/Devoteam/1" }));
+    return route.fulfill(fake({ totalFound: 1, content: [{ id: "1", name: "Data Engineer", company: { name: "Devoteam" }, location: { city: "Tunis", fullLocation: "Tunis, Tunisia" }, releasedDate: "2026-12-01" }] }));
+  });
+  await page.route("https://api.lever.co/**", (route) => route.fulfill(fake([
+    { id: "a", text: "Data Engineer", categories: { location: "Tunis" }, hostedUrl: "https://jobs.lever.co/Yassir/a", createdAt: Date.now() },
+    { id: "b", text: "Data Engineer", categories: { location: "Algiers" }, hostedUrl: "https://jobs.lever.co/Yassir/b", createdAt: Date.now() },
+  ])));
+  await open(page, "#/offers");
+  await page.selectOption("#country", "tn");
+  await page.click("#tabCompanies");
+  const sugg = page.locator("#companySuggest");
+  await expect(sugg).toContainText("Hiring in Tunisia");
+  await sugg.getByRole("button", { name: "+ Devoteam Tunisie" }).click();
+  await sugg.getByRole("button", { name: "+ Yassir (Tunisie)" }).click();
+  await expect(page.locator("#companyList")).toContainText("Devoteam Tunisie");
+  await expect.poll(() => asked.some((u) => u.includes("country=tn"))).toBe(true);
+  // Yassir's Algiers job is left out; Tunis jobs from both companies are shown.
+  await expect(page.locator("#results > li")).toHaveCount(2);
+  await expect(page.locator("#results")).not.toContainText("Algiers");
+});

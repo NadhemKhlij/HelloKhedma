@@ -92,7 +92,11 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
   the key's life (backup only: when the others found < 10 offers). Country France: French titles (career_paths.
   job_titles_fr, paired by position with job_titles) are searched with their English pair (`alt`).
   With the owner's keys: La bonne alternance (work-study, France; ROME codes per path LBA_ROMES, the app sends `path`)
-  and Careerjet (~90 country sites, no Tunisia; the visitor's IP + user agent go with each call, privacy policy).
+  and Careerjet (~90 country sites, Tunisia included through fr_TN / optioncarriere.tn; the visitor's IP + user agent go with
+  each call, privacy policy; Careerjet also checks the Referer and the calling IP declared in the publisher account).
+  Tunisia ("tn", 2026-12-02): job-search covers() says which sources serve each country (TN: Careerjet, JSearch, Jooble,
+  Himalayas remote offers open to Africa / MENA); "Companies I follow" suggests companies hiring there (SUGGESTED_BY_COUNTRY,
+  entries limited to the country's jobs); no pay reference where salaries are rarely published (pulse.js payReferenceHere).
 
 ## Environment variables (names only, never values)
 | Name | Where |
@@ -259,7 +263,7 @@ Read the header comment of any file before modifying it; update the header if be
 - js/store.js — LocalStore / CloudStore and guest import
 - js/tracker.js — tracker board, details dialog, stats, CSV, calendar files
 - js/jobs.js — client for the job-search function, job-board fallback links
-- js/companies.js — "Companies I follow" (career-page APIs)
+- js/companies.js — "Companies I follow" (career-page APIs; entries may be limited to one country, e.g. Devoteam Tunisie)
 - js/remote.js — "Remote jobs" (Jobicy, Remotive)
 - js/cvs.js — CV versions (local; synced only if the user opted in): list, active version, version linked to a path
 - js/cvsync.js — opt-in "Save my CVs to my account": merge per version between devices (cv_sync table)

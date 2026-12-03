@@ -3,7 +3,8 @@
 **A job hunting companion for tech careers.** Pick a career path and the whole app adapts to it: live job
 offers, learning tracks and courses, CV tools with an ATS score, interview prep and a Kanban application tracker.
 
-Live: **https://hellokhedma.io** · English and French · installable on phone and desktop (PWA)
+Live: **https://hellokhedma.io** · English and French · installable on phone and desktop (PWA) · job search in
+France, Tunisia and 10 other countries
 
 Career paths: **Data Engineer · Business Analyst · Application Support · Data Analyst · DevOps Engineer · AI Engineer ·
 Digital Marketing · Financial Analyst · Product Owner · Project Manager · GRC Analyst · Sales**.
@@ -13,12 +14,12 @@ The AI Engineer courses form the **AI engineer track**, in English, French or Tu
 
 | Page | Features |
 |---|---|
-| **Home** | Path cards, a guided first visit, "Your market" pulse (typical salary, % remote, top skills with your CV gaps, levels; Adzuna's advertised salaries and "Who's hiring": top companies, regions, offers this week), study streak and "Resume" |
-| **Offers** | Live search (Adzuna, JSearch, Jooble, Himalayas, Arbeitnow, La bonne alternance for work-study in France, Careerjet; France Travail when keys exist) with city suggestions, "Companies I follow" (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Personio career pages) and "Remote jobs" (Jobicy, Remotive, Remote OK). CV fit score and skill highlights, salary chip / filter / sort, posted date and "New" badge, level (Junior…Lead), "⚠ Check this offer" scam and stale warnings, saved searches with **e-mail offer alerts**, offer coach (salary vs the market), cover letter prompt, one-click add to the tracker |
-| **Training** | Roadmap of tracks per path (steps open our own courses first), weekly study plan, **33 courses** (7-10 lessons each) read **step by step** with coloured code, a quick check per lesson and a small celebration; quiz, flashcards, practice (auto-graded formats, **runnable SQL, Python / pandas and Excel formulas** in the browser, log / regex / cron / jq / "fix this file" drills), interview questions and cheat sheet; "Review today" (spaced repetition), skill check (placement test), "Explain my mistake" and "Ask about this lesson" (AI, signed-in users), 18 portfolio projects, XP and streak |
+| **Home** | Path cards (drawn at once from a copy of the seed, then refreshed from the database), a guided first visit, "Your market" pulse (typical salary, % remote, top skills with your CV gaps, levels; Adzuna's advertised salaries and "Who's hiring": top companies, regions, offers this week), study streak and "Resume" |
+| **Offers** | Live search (Adzuna, JSearch, Jooble, Himalayas, Arbeitnow, La bonne alternance for work-study in France, Careerjet; France Travail when keys exist) in 12 countries, each source only where it has offers; **Tunisia** with French titles, Careerjet (optioncarriere.tn), JSearch, Jooble, remote offers open to Africa / MENA, Tunisian boards (Keejob, Farojob, Bayt, Tanitjobs, Emploi.nat), salaries in dinars. "Job type" in the search: all jobs, **internships** (stage, PFE, SIVP…) or work-study, sent to every source. City suggestions, the offer's real place when the source gets it wrong, duplicates merged, "Companies I follow" (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Personio career pages) and "Remote jobs" (Jobicy, Remotive, Remote OK). CV fit score and skill highlights, salary chip / filter / sort, posted date and "New" badge, level (Junior…Lead), "⚠ Check this offer" scam and stale warnings, saved searches with **e-mail offer alerts**, offer coach (salary vs the market; no market figure where salaries are rarely published, as in Tunisia), cover letter prompt, one-click add to the tracker |
+| **Training** | Roadmap of tracks per path (steps open our own courses first), weekly study plan, **58 courses** (about 480 lessons) read **step by step** with coloured code, a quick check per lesson and a small celebration; quiz, flashcards, practice (auto-graded formats, **runnable SQL, Python / pandas and Excel formulas** in the browser, log / regex / cron / jq / "fix this file" drills), interview questions and cheat sheet; "Review today" (spaced repetition), skill check (placement test), "Explain my mistake" and "Ask about this lesson" (AI, signed-in users), a take-home case on every path, 33 portfolio projects, XP and streak |
 | **AI track** (`#/ai`) | 9 courses and 3 portfolio projects on building with LLMs and the Claude API (the AI Engineer path's courses), in English or French with the interface, or in Derja: right to left in Arabic letters or in 3arbizi |
-| **CV** | Several CV versions (one per path), CV keyword check against an offer (or one seen on the Offers page), **ATS score /100** with the fixes to make, **CV maker** (ATS-friendly one-column CV in EN or FR, real PDF download), "Tailor my CV" (honest gap analysis, a prompt for your own AI, or for signed-in users "Correct, tailor and create my CV": one AI call corrects the CV, tailors it to the offer and opens it in the CV maker with the list of changes; or "Rewrite only"), "Close the gaps" (courses and projects for missing skills) |
-| **Interview** | Questions and model answers per path and per course, STAR stories, checklist |
+| **CV** | Several CV versions (one per path), CV keyword check against an offer (or one seen on the Offers page), **ATS score /100** with the fixes to make, **CV maker** (ATS-friendly one-column CV in EN or FR, real PDF download), "Tailor my CV" (honest gap analysis, a prompt for your own AI, or for signed-in users "Correct, tailor and create my CV": one AI call corrects the CV, tailors it to the offer and opens it in the CV maker with the list of changes; or "Rewrite only"), "Close the gaps" (courses and projects for missing skills); skills shown in French on French pages |
+| **Interview** | Questions and model answers per path and per course, STAR stories, checklist; **mock interview** (`#/mock`): a video-call style room with an interviewer who speaks the questions, answers spoken (transcribed on the device by Whisper, the audio never leaves the browser) or typed, AI follow-ups and a scored report for signed-in users, delivery measures (pace, filler words) |
 | **Applications** | Kanban tracker with details, notes, follow-up dates, contacts, salary, "CV sent", stats, CSV export, calendar files, thank-you / follow-up email templates |
 | **Account** | Sign in (password, magic link, "Forgot password?"), opt-in e-mail reminders and offer alerts, opt-in "Save my CVs to my account", export or delete all data, legal notice and privacy policy; **Admin** statistics page for the owner (totals only) |
 
@@ -29,7 +30,7 @@ The AI Engineer courses form the **AI engineer track**, in English, French or Tu
 - **CV texts stay in the browser by default.** They leave it only in two opt-in cases: "Save my CVs to my account"
   (off by default) and the AI rewrite (signed-in only, after a notice shown before every send; the function stores
   and logs nothing). "Explain my mistake" and "Ask about this lesson" send only the exercise or lesson and the
-  learner's answer or question, after a notice.
+  learner's answer or question, after a notice. The mock interview sends only text (never audio or video).
 - **Statistics are numbers only:** anonymous daily counters (day + feature + count, no account, no IP), anonymous
   skill / course statistics only for visitors who said yes, and cookie-free Cloudflare Web Analytics.
 - **API keys stay server-side** in Supabase Edge Functions; the frontend only holds the public anon key.
@@ -37,11 +38,13 @@ The AI Engineer courses form the **AI engineer track**, in English, French or Tu
 ## Tech stack
 
 - **Frontend:** HTML, Tailwind CSS 3, vanilla JavaScript ES modules (no framework, no bundler), PWA with offline cache.
+  Each sub-page, the CV maker, letters and the French texts load only when needed (a first visit in English is about 500 KB of JS).
 - **Backend:** Supabase (PostgreSQL, Auth, RLS) and six Edge Functions: `job-search` (job APIs, per-source cache, rate
   limit, one retry on server errors), `delete-account`, `cv-tailor` and `explain-mistake` (Claude API),
   `follow-up-reminders` and `search-alerts` (e-mails through Resend, called each morning by `.github/workflows/reminders.yml`).
 - **In-browser engines (self-hosted, loaded on demand):** SQLite (sql.js), Python (Pyodide + pandas), an Excel formula
-  parser, a YAML parser and pdf-lib; no CDN script, so a page load reaches no third party but Supabase.
+  parser, a YAML / HCL reader, pdf-lib and Whisper speech-to-text (transformers.js); no CDN script, so a page load reaches
+  no third party but Supabase (and pdf.js from cdnjs when a PDF CV is read; see the privacy policy).
 - **Content:** path content (tracks, steps, tools, tips, ATS keywords) in the database (`supabase/seed.sql`, with French
   columns); courses, interview questions and projects as static JSON in `content/` (English + `fr/`).
 - **CI/CD:** GitHub Actions builds, runs the Playwright smoke tests and publishes to GitHub Pages; a failing test stops the deploy.
@@ -53,7 +56,7 @@ Needs Node 18+.
 ```bash
 cp js/config.example.js js/config.js     # fill in SUPABASE_URL and SUPABASE_ANON_KEY
 npm install
-npm run build                            # writes js/config.js from env vars (if set) and css/app.css
+npm run build                            # writes js/config.js and css/app.css, copies Pyodide and Whisper into js/vendor/
 npx serve -l 5173 .                      # ES modules need http, not file://
 ```
 
@@ -65,7 +68,7 @@ Useful checks:
 ```bash
 npm test                                        # Playwright smoke tests (guest flows)
 npm run check-content                           # every course / exercise / project JSON; runs every SQL, Python and Excel answer
-npm run check-links                             # every URL in supabase/seed.sql
+npm run check-links                             # every URL in supabase/seed.sql, the projects and a sample search per job board
 perl scripts/check-i18n.pl js                   # every t() text has French, no key in two js/fr/ files
 powershell -File scripts/check-fr-content.ps1 -Root .   # French content matches the English structure
 powershell -File scripts/course-times.ps1 -Root .       # recompute course minutes / lesson counts
@@ -93,10 +96,12 @@ Only providers whose secrets are set are used; Himalayas and Arbeitnow need no k
 - **JSearch** (RapidAPI) → `RAPIDAPI_KEY` (200 a month free).
 - **Jooble** → `JOOBLE_API_KEY` (optional `JOOBLE_HOST`), used as a backup when the others find few offers.
 - **La bonne alternance** (work-study, France) → `LBA_API_TOKEN`.
-- **Careerjet** (publisher API key, not the affiliate ID) → `CAREERJET_API_KEY`.
+- **Careerjet** (publisher API key, not the affiliate ID) → `CAREERJET_API_KEY`. In the Careerjet publisher account,
+  declare the site (calls send it as the `Referer`) and the IP address `job-search` calls from (a refused call names it:
+  "Unauthorized access from IP …").
 - **France Travail** (closed to new users in 2026) → `FRANCE_TRAVAIL_CLIENT_ID`, `FRANCE_TRAVAIL_CLIENT_SECRET`.
 - **Claude** for the AI features: `ANTHROPIC_API_KEY`; optional `CV_TAILOR_DAILY_LIMIT` (default 5), `CV_TAILOR_MODEL`,
-  `EXPLAIN_DAILY_LIMIT` (30), `ASK_DAILY_LIMIT` (20), `EXPLAIN_MODEL`.
+  `EXPLAIN_DAILY_LIMIT` (30), `ASK_DAILY_LIMIT` (20), `MOCK_DAILY_LIMIT` (3 mock interviews), `MOCK_DAILY_CALLS` (60), `EXPLAIN_MODEL`.
 - **E-mails** (reminders, offer alerts): `RESEND_API_KEY`, `CRON_SECRET` (optional `REMINDERS_FROM`, `SITE_URL`,
   `ALERTS_DAILY_MAX`), and the same value as `REMINDERS_CRON_SECRET` in GitHub Actions secrets.
 
@@ -110,13 +115,14 @@ npx supabase functions deploy follow-up-reminders --use-api
 npx supabase functions deploy search-alerts --use-api
 ```
 
-Or without a terminal: add a `SUPABASE_ACCESS_TOKEN` secret (supabase.com → Account → Access Tokens) in GitHub, then
-**Actions → Deploy Supabase function → Run workflow** and pick the function.
+Or without a terminal: add a `SUPABASE_ACCESS_TOKEN` secret (supabase.com → Account → Access Tokens; it needs function
+and database rights) in GitHub, then **Actions → Deploy Supabase function → Run workflow** and pick the function, or
+**Actions → Run SQL on Supabase** with `supabase/seed.sql` or a migration file.
 
 `job-search` keeps each source's answer for a few hours (6 by default, 24 for the small quotas) and rate-limits callers (20/hour per IP for guests, 60/hour per
 user); tune with `CACHE_TTL_HOURS`, `RATE_LIMIT_GUEST`, `RATE_LIMIT_USER`. Without it, the app still shows direct
-search links to LinkedIn, Indeed, Welcome to the Jungle, France Travail and Google Jobs. Company career pages and
-remote boards are called from the browser and need no setup.
+search links to each country's job boards (LinkedIn, Indeed, Welcome to the Jungle, France Travail, Keejob, Bayt…) and
+Google Jobs. Company career pages and remote boards are called from the browser and need no setup.
 
 ### 3. Deploy on GitHub Pages
 

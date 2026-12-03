@@ -3,6 +3,10 @@
 // directly (no Edge Function, no quota). Jobs are normalised to the same shape as job-search results:
 //   { id, title, company, location, url, posted, snippet, text, source }
 // The watchlist is stored in this browser ("hk.watchlist").
+// An entry may carry a country ("tn", 2026-12-03): only that country's jobs are kept (SmartRecruiters filters them in its
+// API, which lists 100 jobs at most; the other providers by the job's location). SUGGESTED_BY_COUNTRY: companies hiring
+// there whose career pages have a public API, checked from GitHub's servers (Tunisia: Devoteam 59 jobs, Yassir 4, on
+// 2026-12-03; InstaDeep, Vermeg, Talan, Sofrecom, Proxym, Wevioo… use their own sites or no public API).
 // Providers: Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Personio (XML feed; checked 2026-11-09 from
 // GitHub's servers: both answer browser calls). Adding one: a FETCH entry + parseCareersLink rule,
 // and add it to the privacy policy in index.html (the browser calls it directly, so it sees the user's IP).
@@ -13,7 +17,7 @@ import { t } from "./i18n.js";
 const KEY = "hk.watchlist";
 export const loadWatchlist = () => { try { return JSON.parse(ls.get(KEY) || "[]"); } catch { return []; } };
 export const saveWatchlist = (list) => ls.set(KEY, JSON.stringify(list));
-export const entryKey = (e) => `${e.provider}:${e.slug}`;
+export const entryKey = (e) => `${e.provider}:${e.slug}${e.country ? `:${e.country}` : ""}`;
 
 export const PROVIDER_NAMES = {
   greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workable: "Workable", smartrecruiters: "SmartRecruiters",
@@ -29,6 +33,12 @@ export const SUGGESTED = [
   ["Ledger", "ashby", "ledger"], ["Hugging Face", "workable", "huggingface"], ["Ubisoft", "smartrecruiters", "Ubisoft2"],
   ["bunq", "recruitee", "bunq"], ["tado°", "personio", "tado"], // verified 2026-11-09
 ].map(([name, provider, slug]) => ({ name, provider, slug }));
+export const SUGGESTED_BY_COUNTRY = {
+  tn: [["Devoteam Tunisie", "smartrecruiters", "Devoteam"], ["Yassir (Tunisie)", "lever", "Yassir"]]
+    .map(([name, provider, slug]) => ({ name, provider, slug, country: "tn" })),
+};
+// Where a job is, for entries limited to one country (job location text).
+const COUNTRY_PLACES = { tn: /tunis|tunisia|tunisie|sfax|sousse|ariana|monastir|nabeul|bizerte|ben arous|la marsa|gab[eè]s|kairouan/i };
 
 // Job-title words per career path, used by "Only roles for my path" (in addition to the path's job titles).
 const PATH_TITLE_TERMS = {
@@ -139,8 +149,8 @@ const FETCH = {
       text: [textOf(x.description), textOf(x.requirements), x.employment_type, x.telecommuting ? "full remote" : ""].filter(Boolean).join(" "),
     })) };
   },
-  async smartrecruiters(slug, wanted) {
-    const d = await getJson(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(slug)}/postings?limit=100`);
+  async smartrecruiters(slug, wanted, country) {
+    const d = await getJson(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(slug)}/postings?limit=100${country ? `&country=${encodeURIComponent(country)}` : ""}`);
     if (!d?.content || !d.totalFound) return null;
     const items = d.content.filter((x) => wanted(x.name)).slice(0, DETAIL_LIMIT);
     const details = await Promise.all(items.map((x) =>
@@ -220,9 +230,10 @@ const cache = new Map();
 export async function fetchCompanyJobs(entry, wanted, variant) {
   const k = `${entryKey(entry)}|${variant}`, hit = cache.get(k);
   if (hit && Date.now() - hit.at < 30 * 60_000) return hit.jobs;
-  const r = await FETCH[entry.provider](entry.slug, wanted);
+  const r = await FETCH[entry.provider](entry.slug, wanted, entry.country);
   if (!r) throw new Error(t("{name}: no careers page found on {provider} any more", { name: entry.name, provider: PROVIDER_NAMES[entry.provider] }));
-  const jobs = r.jobs.filter((j) => j.url && wanted(j.title))
+  const here = entry.country && COUNTRY_PLACES[entry.country];
+  const jobs = r.jobs.filter((j) => j.url && wanted(j.title) && (!here || here.test(j.location || "")))
     .map((j) => ({ ...j, company: j.company || entry.name, source: entry.provider }));
   cache.set(k, { at: Date.now(), jobs });
   return jobs;

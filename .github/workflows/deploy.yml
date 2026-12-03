@@ -7,6 +7,8 @@
 # - Push to any other branch: build and tests only, nothing published. A first step warns when the branch is behind
 #   main (someone deployed meanwhile) and writes scripts/whats-new.sh's report to the run summary.
 # Test failures show as annotations on the run (Playwright "github" reporter), readable without signing in.
+# Before the tests, "Reach Supabase from this runner" times a read of the live database (warning only); a test start-up
+# still waiting for Supabase after 15 s shows as a "Slow network to Supabase" warning (tests/smoke.spec.mjs ready()).
 # One-time setup in the repo:
 #   Settings → Pages → Build and deployment → Source: "GitHub Actions"
 #   Settings → Secrets and variables → Actions → Variables tab:
@@ -112,6 +114,37 @@ jobs:
 
       - name: Install the test browser
         run: npx playwright install --with-deps chromium
+
+      # The smoke tests read public content from the live Supabase project, like a visitor. Before they start, check
+      # that this runner gets answers from it (2026-12-03: one runner's requests to Supabase stalled for about a minute
+      # while other runners got answers in a second). Each try prints DNS / connect / TLS / first-byte times; waits up to
+      # 60 s for a 200. Never fails the job (the tests decide); a slow or missing answer leaves a warning on the run.
+      - name: Reach Supabase from this runner
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          url="${SUPABASE_URL%/}/rest/v1/career_paths?select=id&limit=1"
+          end=$((SECONDS + 60)); n=0; code=000; out=""
+          while [ "$SECONDS" -lt "$end" ]; do
+            n=$((n + 1))
+            out=$(curl -s -o /dev/null --max-time 15 \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+              -w 'HTTP %{http_code}, dns %{time_namelookup}s, connect %{time_connect}s, tls %{time_appconnect}s, first byte %{time_starttransfer}s, total %{time_total}s %{errormsg}' \
+              "$url") || true
+            echo "Try $n: $out"
+            code=$(echo "$out" | cut -d' ' -f2 | tr -d ,)
+            [ "$code" = 200 ] && break
+            sleep 3
+          done
+          total=$(echo "$out" | sed -n 's/.*total \([0-9.]*\)s.*/\1/p')
+          if [ "$code" != 200 ]; then
+            echo "::warning title=Supabase not reached::No 200 answer from Supabase in 60 s from this runner ($out). Start-up waits in the smoke tests may time out: a re-run usually gets another runner."
+          elif [ "$n" -gt 1 ] || awk "BEGIN { exit !($total > 3) }"; then
+            echo "::warning title=Slow network to Supabase::Supabase answered on try $n ($out)."
+          fi
 
       - name: Smoke tests
         run: npx playwright test

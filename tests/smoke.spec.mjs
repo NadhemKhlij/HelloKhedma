@@ -2,6 +2,8 @@
 // offer checks, courses, FR/EN). Run before each deploy (see playwright.config.mjs). They use the live Supabase
 // project for public content (paths, tracks) like a real visitor, but never sign in and never run a job search:
 // offers are injected into the page state instead. Each test starts with an empty browser (guest, no localStorage).
+// Start-up waits go through ready(): 15 s for the app; longer only while a Supabase request is still unanswered (the
+// runner's network, reported as a "Slow network to Supabase" warning on the run); a start-up error fails at once.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
@@ -11,17 +13,54 @@ test.beforeEach(async ({ page }) => {
   errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push(`console: ${m.text()}`); });
+  watchDb(page);
 });
 test.afterEach(async () => {
   expect(errors, "errors in the page").toEqual([]);
 });
+
+// Supabase requests of a page still waiting for their answer (request → start time), for ready().
+const dbPending = new WeakMap();
+function watchDb(page) {
+  if (dbPending.has(page)) return;
+  const pending = new Map(), done = (r) => pending.delete(r);
+  page.on("request", (r) => { if (/\.supabase\.co\//.test(r.url())) pending.set(r, Date.now()); });
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  dbPending.set(page, pending);
+}
+
+// Waits until js/app.js has finished start-up (data-ready, set once Supabase gave the career paths, resources and
+// tracks). 15 s is the limit for the app. Past it, if a Supabase request is still unanswered, the network between this
+// machine and Supabase is the cause, not the app: up to 30 s more, with a warning naming the request on the run. On
+// 2026-12-03 one CI runner's requests to Supabase stalled for about a minute, twice in a run, while other runners got
+// answers in a second at the same time. Nothing pending after 15 s means the app itself is stuck: the test fails.
+async function ready(page) {
+  const html = page.locator("html[data-ready]");
+  try {
+    await expect(html).toBeAttached({ timeout: 15_000 });
+  } catch (e) {
+    const slow = [...(dbPending.get(page) || [])]
+      .map(([r, t]) => `${r.method()} ${new URL(r.url()).pathname} (${Math.round((Date.now() - t) / 1000)} s)`);
+    if (!slow.length) throw e;
+    const note = `Supabase has not answered after 15 s: ${slow.join(", ")}`;
+    test.info().annotations.push({ type: "warning", description: note });
+    console.log(`::warning title=Slow network to Supabase::${test.info().title}: ${note}`); // an annotation on the GitHub run
+    test.info().setTimeout(test.info().timeout + 30_000);
+    await expect(html, note).toBeAttached({ timeout: 30_000 });
+  }
+  // data-ready="error": start-up failed (the toast says why); the path cards from content/paths.json would hide it.
+  if ((await html.getAttribute("data-ready")) !== "1") {
+    throw new Error(`start-up failed: ${await page.locator("#toast").textContent()}`);
+  }
+}
 
 // Opens a route and waits until the career paths came from Supabase (the app is fully started). The path cards are
 // on Home only, so they are checked as present, not visible.
 async function open(page, hash = "#/") {
   await page.goto(`/index.html${hash}`);
   // js/app.js sets data-ready when start-up is done (the path cards show earlier, from content/paths.json).
-  await expect(page.locator("html[data-ready]")).toBeAttached({ timeout: 15_000 });
+  await ready(page);
   await expect(page.locator("#paths button").first()).toBeAttached();
 }
 
@@ -44,6 +83,8 @@ test("logo in the top bar, icons served, browser bar colour follows the theme", 
 // and with a path colour that is hard to read on white (Application Support, orange); and the keyboard basics.
 for (const theme of ["light", "dark"]) {
   test(`accessibility: main pages pass axe in the ${theme} theme`, async ({ page }) => {
+    // 12 pages through axe take 17-20 s on a CI runner: the default 30 s left too little room for a slow first load.
+    test.setTimeout(60_000);
     // Lessons open whole ("hk.lessonView"), so the coloured code and the quick check are checked too.
     await page.addInitScript((th) => { localStorage.setItem("hk.theme", th); localStorage.setItem("hk.path", "as"); localStorage.setItem("hk.lessonView", "all"); }, theme);
     const problems = [];
@@ -97,7 +138,7 @@ test("guided first visit: role, CV, first search, then closed", async ({ page })
   await expect(guide).toBeEmpty();
   await expect(page.locator("#homeQuick")).toBeVisible();
   await page.reload();
-  await expect(page.locator("html[data-ready]")).toBeAttached({ timeout: 15_000 });
+  await ready(page);
   await expect(guide).toBeEmpty();
 });
 test("guided first visit: not shown to someone who already used the site, and can be skipped", async ({ page }) => {
@@ -142,7 +183,7 @@ test("tracker: a guest application survives a reload and gets a follow-up email"
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Move forward" }).click(); // Saved → Applied
   await page.reload();
-  await expect(page.locator("html[data-ready]")).toBeAttached({ timeout: 15_000 });
+  await ready(page);
   await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Write a follow-up email" }).click(); // card buttons are named by their title
   await expect(page.locator("#letterDialog")).toBeVisible();
@@ -247,7 +288,7 @@ test("CV: a tracked offer with no kept text can be pasted once, then is kept", a
   await expect(page.locator("#atsOut")).toContainText("% match");
   await page.locator("#jd").blur();
   await page.reload();
-  await expect(page.locator("html[data-ready]")).toBeAttached({ timeout: 15_000 });
+  await ready(page);
   await expect(page.locator('#jdPick optgroup[label="In your tracker"] option').first()).toContainText("Applied · Data Engineer · Acme");
 });
 
@@ -923,7 +964,7 @@ test("explain my mistake: the answer is saved on the device and reused for the s
   expect(calls[0].fresh).toBeUndefined();
   // Same mistake on a fresh page: shown from this device, no new call.
   await page.reload();
-  await expect(page.locator("html[data-ready]")).toBeAttached({ timeout: 15_000 });
+  await ready(page);
   await page.evaluate(async () => { (await import("/js/state.js")).state.user = { id: "test-user" }; });
   await page.locator('section[data-page="course"] [role=tab]').filter({ hasText: "Practice" }).click();
   await drill.locator("[data-drill] .opt").nth(pick.wrong).click();
@@ -1542,7 +1583,7 @@ test("session: a guest is told the applications are in the account; sign-in and 
   await open(page, "#/applications");
   await page.evaluate(() => localStorage.setItem("hk.accountUsed", "1"));
   await page.reload();
-  await expect(page.locator("html[data-ready]")).toBeAttached({ timeout: 15_000 });
+  await ready(page);
   const hint = page.locator("#accountHint");
   await expect(hint).toBeVisible();
   await expect(hint).toContainText("your applications are in your account");
@@ -1554,7 +1595,7 @@ test("session: a guest is told the applications are in the account; sign-in and 
   // Without a past account on this device, no hint.
   await page.evaluate(() => localStorage.removeItem("hk.accountUsed"));
   await page.reload();
-  await expect(page.locator("html[data-ready]")).toBeAttached({ timeout: 15_000 });
+  await ready(page);
   await expect(page.locator("#accountHint")).toBeHidden();
 
   // The sign-out dialog: the "clear this device" choice has a label and the dialog passes axe.
@@ -1667,7 +1708,7 @@ test("unknown address shows home with a message; Offers searches by itself on th
   });
   await page.evaluate(() => localStorage.setItem("hk.autoSearch", "1")); // allowed in this automated browser
   await page.reload();
-  await expect(page.locator("html[data-ready]")).toBeAttached({ timeout: 15_000 });
+  await ready(page);
   await page.goto("/index.html#/offers");
   await expect(page.locator("#results > li")).toHaveCount(1, { timeout: 15_000 });
   await page.goto("/index.html#/");
@@ -1716,7 +1757,7 @@ test("start-up: Home loads only its own code, and the path cards show before the
   await page.addInitScript(() => localStorage.setItem("hk.lang", "en"));
   await page.goto("/index.html#/");
   await expect(page.locator("#paths button").first()).toBeAttached({ timeout: 2500 });
-  await expect(page.locator("html[data-ready]")).toBeAttached({ timeout: 15_000 });
+  await ready(page);
   for (const f of ["courses.js", "practice.js", "drills.js", "admin.js", "interview.js", "review.js", "skillcheck.js",
     "cvmaker.js", "cvpdf.js", "letters.js", "offercoach.js", "i18n-fr.js", "fr/offers.js"]) expect(loaded, f).not.toContain(f);
   // A sub-page loads its code when opened.

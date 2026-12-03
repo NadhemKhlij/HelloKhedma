@@ -53,6 +53,8 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
   - `npx supabase secrets set NAME=value`
 - Smoke tests: `npm test` (Playwright, tests/smoke.spec.mjs) on the assembled site in _site/. CI runs them before
   every deploy; a failure stops the deploy. Push a branch other than `main` to run build + tests without publishing.
+  Start-up waits use ready() (15 s; up to 30 s more only while a Supabase request is unanswered, shown as a "Slow network
+  to Supabase" warning on the run; a start-up error fails at once).
   Failures show as annotations on the run, readable without signing in:
   api.github.com/repos/NadhemKhlij/HelloKhedma/check-runs/<job id>/annotations. No Node on the owner's machine:
   check changes on a branch first.

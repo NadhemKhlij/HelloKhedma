@@ -2522,7 +2522,7 @@ test("a saved session: the CV page offers the AI improvement, not a sign-in", as
     localStorage.setItem("hk.cv.active", "c1");
   }, [`sb-${ref}-auth-token`]);
   await page.reload();
-  await expect(page.locator("html[data-ready]")).toBeAttached({ timeout: 15_000 });
+  await ready(page);
   const box = page.locator("[data-improve]");
   await expect(box.getByRole("button", { name: "✨ Improve my CV" })).toBeVisible({ timeout: 10_000 });
   await expect(box).not.toContainText("Sign in to use it");

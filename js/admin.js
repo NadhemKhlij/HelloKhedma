@@ -226,6 +226,7 @@ export async function renderAdmin() {
       tile(t("Saved explanations reused"), num(daily(s.usage_daily || [], "explain_saved").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
       tile(t("Lesson questions"), num(daily(s.usage_daily || [], "ask_lesson").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
       tile(t("AI mock interviews"), num(daily(s.usage_daily || [], "mock_interview").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
+      tile(t("Live video interviews"), num(daily(s.usage_daily || [], "mock_live").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
       (() => { // job-search: source answers reused from the database vs calls to a source (migration 20261109000400)
         const sum = (k) => daily(s.usage_daily || [], k).reduce((x, p) => x + p.n, 0), hits = sum("source_saved"), all = hits + sum("source_call");
         return tile(t("Job source calls saved"), all ? `${Math.round((100 * hits) / all)}%` : "–", t("{hits} of {all} answers reused, 30 days", { hits: num(hits), all: num(all) }));

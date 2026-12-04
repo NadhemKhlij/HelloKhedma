@@ -16,6 +16,8 @@ AI Engineers and Digital Marketing (path id "mk", 2026-11-09: seed, skills, inte
 Course review 2026-11-27: new courses ansible (do, as), azure-data (de), market-research (mk); take-home cases on every path.
 Mock interview (#/mock, 2026-12-02, step 1): video-call style room, spoken questions, voice answers transcribed on the device
   (Whisper) or typed, AI follow-ups and report for signed-in users; step 2 (body language, replay) later (ROADMAP.md).
+  Anna, live video interviewer (beta, 2026-12-04, signed-in users): a real-time spoken call with a Simli avatar driven
+  by Google's Gemini Live (js/livecall.js, live-interview function); the learner's voice goes to Google, consent each time.
 Application support in investment banks (2026-11-24): courses cib-products and cib-trade-lifecycle ("Capital markets" skills in
   js/ats.js), track as-cib on the Application Support roadmap (also listed for ba and fa).
 The selected path adapts the job search, trainings, tools, tips and ATS keywords. Includes an interactive Kanban tracker.
@@ -47,7 +49,7 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
   (raw.githubusercontent.com/<owner>/<repo>/<commit>/…): the branch link is cached for ~5 minutes.
 - Supabase CLI (or the dashboard equivalents):
   - `npx supabase link --project-ref <ref>`, then `npx supabase db push` (migrations); seed: run supabase/seed.sql.
-  - `npx supabase functions deploy <name> --use-api` for job-search, delete-account, cv-tailor and explain-mistake; or, from a phone:
+  - `npx supabase functions deploy <name> --use-api` for job-search, delete-account, cv-tailor, explain-mistake and live-interview; or, from a phone:
     GitHub → Actions → "Deploy Supabase function" → Run workflow (.github/workflows/deploy-functions.yml, needs the
     SUPABASE_ACCESS_TOKEN secret). Prefer it to pasting code into the dashboard editor (long files get cut on a phone).
   - `npx supabase secrets set NAME=value`
@@ -80,7 +82,7 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
 ## Tech stack
 - Frontend: HTML, Tailwind CSS 3 (css/input.css → css/app.css), vanilla JS ES modules, no bundler; installable PWA.
 - Backend: Supabase (PostgreSQL, Auth, Row Level Security, Edge Functions `job-search`, `delete-account`, `cv-tailor`,
-  `explain-mistake`, `follow-up-reminders`, `search-alerts`).
+  `explain-mistake`, `follow-up-reminders`, `search-alerts`, `live-interview`).
 - Job data: France Travail, Adzuna, JSearch and Jooble through the `job-search` function (only providers with secrets set
   run; France Travail's API is closed to new users, its option is hidden until keys exist), plus Himalayas (remote, no
   CORS) and Arbeitnow (Europe, 2 MB pages, read hourly into the cache) there, key-less, always in "All sources";
@@ -109,6 +111,7 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
 | LBA_API_TOKEN (La bonne alternance), CAREERJET_API_KEY (Careerjet publisher key, hellokhedma.io) | Supabase → Edge Functions → Secrets (job-search) |
 | ANTHROPIC_API_KEY; CV_TAILOR_DAILY_LIMIT, CV_TAILOR_MODEL (optional) | Supabase → Edge Functions → Secrets (cv-tailor) |
 | EXPLAIN_DAILY_LIMIT, EXPLAIN_MODEL, ASK_DAILY_LIMIT, MOCK_DAILY_LIMIT, MOCK_DAILY_CALLS (optional; uses ANTHROPIC_API_KEY) | Supabase → Edge Functions → Secrets (explain-mistake) |
+| SIMLI_API_KEY, GEMINI_API_KEY; SIMLI_FACE_ID, LIVE_MODEL, LIVE_VOICE, LIVE_DAILY_LIMIT (optional) | Supabase → Edge Functions → Secrets (live-interview) |
 | RESEND_API_KEY, CRON_SECRET; REMINDERS_FROM, SITE_URL (optional) | Supabase → Edge Functions → Secrets (follow-up-reminders, search-alerts; CRON_SECRET also lets search-alerts call job-search) |
 | ALERTS_DAILY_MAX (optional, default 120 alert searches a day) | Supabase → Edge Functions → Secrets (search-alerts) |
 | REMINDERS_CRON_SECRET (same value as CRON_SECRET) | GitHub → Actions → Secrets (reminders.yml only) |
@@ -333,6 +336,13 @@ Read the header comment of any file before modifying it; update the header if be
   scripts/copy-talkinghead.mjs, gitignored; index.html import map "three"), loaded only in the room; mouth shapes per
   word from the browser voice's events (mock.js lips()); no WebGL or reduced motion = his still picture
   (icons/interviewers/nadhem.webp, model nadhem.glb 1.8 MB); a saved "Mehdi" becomes Nadhem
+- js/livecall.js — Anna, the live video interviewer (beta, owner's choice 2026-12-04; opened by mock.js when Anna is chosen,
+  signed-in users, consent box each time): live-interview function → Simli session token + Gemini Live single-use token
+  (prompt, model and voice locked on the server); Simli's avatar (js/vendor/simli/, bundled at build by
+  scripts/copy-simli.mjs, gitignored) plays Gemini's voice lip-synced; microphone streamed to Gemini (PCM16 16 kHz);
+  live captions from Gemini's transcripts, transcript downloadable from the end screen, nothing saved; 10-minute call,
+  "[time check]" 90 s before the end. js/liveaudio.js — its audio (microphone capture, 24 → 16 kHz resampler), no DOM.
+  Ported from Simli's create-simli-app-gemini (MIT). icons/interviewers/anna.svg is a placeholder picture
 - js/speech.js + js/speechworker.js + js/speechworklet.js — speech-to-text on the device: microphone tap (AudioWorklet,
   to the output through a gain of 0; monitor() for the microphone check), engine download progress, pieces cut at pauses and transcribed by Whisper base (transformers.js + ONNX Runtime Web in a worker) while the learner
   speaks; nothing leaves the browser. Engine and model self-hosted in js/vendor/whisper/ (~100 MB, gitignored, written by
@@ -421,16 +431,17 @@ Read the header comment of any file before modifying it; update the header if be
 - content/courses/, content/interview/, content/projects/ — course, interview and project content (JSON)
 - supabase/migrations/ — schema and RLS
 - supabase/seed.sql — paths, tracks, steps, tools, tips, keywords (idempotent)
-- supabase/functions/job-search/, delete-account/, cv-tailor/, explain-mistake/, follow-up-reminders/, search-alerts/ — Edge Functions
+- supabase/functions/job-search/, delete-account/, cv-tailor/, explain-mistake/, follow-up-reminders/, search-alerts/, live-interview/ — Edge Functions
   (cv-tailor: AI CV rewrite with Claude, today's date and faithfulness rules in the prompt, removed[] for what was left
   out, then cv-tailor/checks.mjs checks the answer without AI (numbers, years, employers, schools, certifications,
   contacts, language, tense, length; plain JS also tested in Node by the smoke tests) and asks Claude once more when
   something is invented (same request, not counted again in the daily limit); explain-mistake: why a course answer is wrong, "Ask about this lesson" (mode "ask") and the mock interview (mode "interview"), Claude Sonnet 5.5; follow-up-reminders: the opt-in daily e-mail, called by .github/workflows/reminders.yml; search-alerts: the opt-in offer
-  alerts e-mail, called by the same workflow until nothing remains)
+  alerts e-mail, called by the same workflow until nothing remains; live-interview: Anna's tokens (Simli + Gemini Live),
+  LIVE_DAILY_LIMIT a day, usage kind "mock_live", migration 20261204000100)
 - scripts/gen-pages.mjs — static, indexable course and career pages (EN + FR, JSON-LD Course / FAQPage) + sitemap.xml at
   deploy time; js/i18n.js reads `?lang=`, js/app.js `?path=` (guide.js pathFromLink keeps the first-visit guide)
 - scripts/whats-new.sh — before a deploy: what main got since your branch started, shared files, other branches
-- scripts/ — write-config.mjs (build config), copy-pyodide.mjs (build: Python engine into js/vendor/pyodide/), copy-whisper.mjs (build: speech-to-text engine and model into js/vendor/whisper/), copy-mediapipe.mjs (build: face tracker into js/vendor/mediapipe/), copy-talkinghead.mjs (build: 3D interviewer engine into js/vendor/three/ and js/vendor/talkinghead/), gen-avatars.mjs (mock interview portraits), check-links.mjs (link checker), preview-cdn.sh + serve.ps1 (preview without Node),
+- scripts/ — write-config.mjs (build config), copy-pyodide.mjs (build: Python engine into js/vendor/pyodide/), copy-whisper.mjs (build: speech-to-text engine and model into js/vendor/whisper/), copy-mediapipe.mjs (build: face tracker into js/vendor/mediapipe/), copy-talkinghead.mjs (build: 3D interviewer engine into js/vendor/three/ and js/vendor/talkinghead/), copy-simli.mjs (build: Simli's browser client bundled with esbuild into js/vendor/simli/), gen-avatars.mjs (mock interview portraits), check-links.mjs (link checker), preview-cdn.sh + serve.ps1 (preview without Node),
   gen-practice-2e.mjs (rebuilds the dwh / payments datasets and the payments log, fixed seed)
 - .github/workflows/deploy.yml — build, smoke tests, publish to GitHub Pages (main only)
 - .github/workflows/deploy-functions.yml — deploy one Edge Function on demand (Run workflow)

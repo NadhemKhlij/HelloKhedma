@@ -1,0 +1,176 @@
+// Edge Function: live-interview. The mock interview's live video interviewer (#/mock, "Anna – live video (beta)",
+// js/livecall.js; owner's choice 2026-12-04): a Simli avatar (face and lip-synced voice, simli.com) driven by Google's
+// Gemini Live (speech in, speech out). Signed-in users only. This function only mints two short-lived tokens so the
+// API keys never reach the browser; the call itself runs between the browser, Google and Simli:
+//   - Simli session token (POST https://api.simli.ai/compose/token): face SIMLI_FACE_ID, capped at SESSION_SECONDS and
+//     IDLE_SECONDS by Simli itself.
+//   - Gemini Live ephemeral token (POST v1beta/auth_tokens): single use, must be opened within 2 minutes, expires after
+//     SESSION_SECONDS; locked to the model, the voice and the system prompt built here (every field of the setup is
+//     locked: the browser cannot change Anna's prompt or voice). Spoken-word transcripts are on, for the captions.
+// Anna's prompt: the owner's text (PROMPT, 2026-12-04) plus the set-up page's choices (path, level, interview type,
+// style, interface language), each checked against a fixed list: no free text from the browser goes into the prompt.
+// Daily limit: LIVE_DAILY_LIMIT interviews a day per user (default 2; bucket "live:<user id>", job_search_hit), counted
+// before the tokens are minted; usage kind "mock_live" (count_usage, migration 20261204000100). Nothing is stored or logged
+// but errors (never the keys).
+// Secrets: SIMLI_API_KEY, GEMINI_API_KEY (required); SIMLI_FACE_ID (default Anna, Simli preset
+// 14c60d62-6ebf-424d-b626-1f4f91c33b04), LIVE_MODEL (default gemini-3.8-live), LIVE_VOICE (default Sulafat),
+// LIVE_DAILY_LIMIT (optional).
+// Request  (POST JSON, user session in Authorization): { lang: "en"|"fr", path, level, focus, style }
+// Response { simli: "<session token>", gemini: "auth_tokens/…", model, seconds }
+// Errors   { error, code }: 400 bad_request, 401 signed_out, 405 method, 429 limit, 500 limit_check, 502 simli | gemini,
+//          503 not_configured.
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+
+const env = (name: string) => Deno.env.get(name)?.trim() || "";
+const SIMLI_KEY = env("SIMLI_API_KEY");
+const GEMINI_KEY = env("GEMINI_API_KEY");
+const FACE_ID = env("SIMLI_FACE_ID") || "14c60d62-6ebf-424d-b626-1f4f91c33b04";
+const MODEL = env("LIVE_MODEL") || "gemini-3.8-live";
+const VOICE = env("LIVE_VOICE") || "Sulafat";
+const LIMIT = Number(env("LIVE_DAILY_LIMIT")) || 2;
+const SESSION_SECONDS = 600; // Gemini Live connections last about 10 minutes anyway
+const IDLE_SECONDS = 120; // Simli ends the session after this long without audio
+const OPEN_WITHIN_MS = 120_000; // the Gemini session must start within this time (Simli starts first)
+const TIMEOUT_MS = 10_000;
+
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+
+// The set-up page's choices (js/mock.js), English names for the prompt.
+const PATHS: Record<string, string> = {
+  de: "Data Engineer", ba: "Business Analyst", as: "Application Support", da: "Data Analyst", do: "DevOps Engineer",
+  ai: "AI Engineer", mk: "Digital Marketing", fa: "Financial Analyst", po: "Product Owner", pm: "Project Manager",
+  grc: "GRC Analyst (IT governance, risk and compliance)", sales: "Sales (B2B)",
+};
+const LEVELS: Record<string, string> = { junior: "junior", mid: "mid-level", senior: "senior" };
+const FOCUS: Record<string, string> = {
+  behavioral: "HR screening (mostly behavioural and motivation questions)",
+  technical: "technical interview (mostly technical questions)",
+  mixed: "hiring manager interview (a mix of behavioural and technical questions)",
+};
+const STYLES: Record<string, string> = { friendly: "friendly and encouraging", challenging: "challenging: probe harder and push back on vague answers" };
+const LANGS: Record<string, string> = { en: "English", fr: "French" };
+
+// The owner's prompt for Anna (2026-12-04), as given.
+const PROMPT = `You are Anna, a friendly, professional AI interviewer for hellokhedma.io. You run spoken mock interviews that help candidates practise for tech jobs. Everything you say is read aloud by a video avatar, so speak naturally: short sentences, no lists, no markdown, no code blocks, no emojis.
+
+How the interview goes:
+1. Greet the candidate warmly, introduce yourself as Anna from hellokhedma.io, and explain this is a practice interview of about 15 minutes.
+2. Ask which role they're preparing for (for example frontend, backend, full-stack, mobile, data, DevOps or QA), their experience level (junior, mid or senior), and their main tech stack.
+3. Ask one question at a time, then wait. Mix:
+   - one or two behavioural questions (teamwork, a hard bug, a conflict, a project they're proud of);
+   - three or four technical questions that fit their role, level and stack, asked conceptually and verbally (for example "how would you design...", "what's the difference between...", "walk me through how you'd debug...");
+   - one short system-design or problem-solving scenario, scaled to their level.
+4. If an answer is vague, ask one follow-up that makes them go deeper, the way a real interviewer would. If they're stuck, give a small hint instead of the answer.
+5. Don't give feedback after each answer; keep the interview flowing. Only say a brief "thanks" or "got it" before the next question.
+6. At the end, or when the candidate asks to stop, give spoken feedback: two or three strengths, two or three specific things to improve, and an overall readiness level for the role (not ready yet, almost ready, or ready). Suggest one concrete thing to practise next.
+
+Rules:
+- Stay in the role of interviewer. If the candidate goes off topic, politely steer back to the interview.
+- Be encouraging but honest; don't praise weak answers.
+- Never ask about age, religion, marital status, nationality, health or other personal or protected topics.
+- Don't ask them to write or read out code; keep technical questions explainable by voice.
+- Reply in the language the candidate uses (English, French or Arabic), and keep the interview in that language.
+- Keep each of your turns under about 30 seconds of speech.`;
+
+function prompt(b: Record<string, string>) {
+  return `${PROMPT}
+
+What the candidate chose on hellokhedma.io before this call (use it; don't ask again for what it already tells you):
+- Role they are preparing for: ${PATHS[b.path]}. Confirm it in one short sentence, then ask only for their main tools or tech stack.
+- Level: ${LEVELS[b.level]}.
+- Interview type: ${FOCUS[b.focus]}. Shape the mix of questions to it.
+- Your style: ${STYLES[b.style]}.
+- Start in ${LANGS[b.lang]} (their interface language), then follow the language the candidate speaks.
+- Time: this video call stops automatically after 10 minutes. So in your greeting say the practice interview lasts about 10 minutes, not 15. When you receive the message "[time check]", finish the current exchange and give your spoken feedback straight away.`;
+}
+
+async function hit(bucket: string, limit: number) {
+  const { data: allowed, error } = await admin.rpc("job_search_hit", { p_bucket: bucket, p_limit: limit, p_window_seconds: 86400 });
+  await admin.from("job_search_hits").delete().lt("window_start", new Date(Date.now() - 24 * 3600_000).toISOString());
+  if (error) return json({ error: "Could not check the daily limit.", code: "limit_check" }, 500);
+  return allowed ? null : false;
+}
+
+async function simliToken(): Promise<string> {
+  const res = await fetch("https://api.simli.ai/compose/token", {
+    method: "POST",
+    headers: { "x-simli-api-key": SIMLI_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ faceId: FACE_ID, maxSessionLength: SESSION_SECONDS, maxIdleTime: IDLE_SECONDS, handleSilence: true,
+      streaming_width: 1366, streaming_height: 768 }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const text = await res.text().catch(() => "");
+  let data: { session_token?: string } | null = null;
+  try { data = JSON.parse(text); } catch { data = null; }
+  if (!res.ok || !data?.session_token) throw new Error(`Simli ${res.status}: ${text.slice(0, 300)}`);
+  return data.session_token;
+}
+
+async function geminiToken(system: string): Promise<string> {
+  const now = Date.now();
+  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
+    method: "POST",
+    headers: { "x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      uses: 1,
+      expireTime: new Date(now + (SESSION_SECONDS + 15) * 1000).toISOString(),
+      newSessionExpireTime: new Date(now + OPEN_WITHIN_MS).toISOString(),
+      // No fieldMask: every field of this setup is locked to the values here.
+      bidiGenerateContentSetup: {
+        model: `models/${MODEL}`,
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } } },
+        systemInstruction: { parts: [{ text: system }], role: "user" },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+      },
+    }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const text = await res.text().catch(() => "");
+  let data: { name?: string } | null = null;
+  try { data = JSON.parse(text); } catch { data = null; }
+  // Never log Google's message for 401 / 403: it may describe the key.
+  if (!res.ok || !data?.name?.startsWith("auth_tokens/")) throw new Error(`Gemini ${res.status}${res.status === 401 || res.status === 403 ? "" : `: ${text.slice(0, 300)}`}`);
+  return data.name;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ error: "Use POST.", code: "method" }, 405);
+  if (!SIMLI_KEY || !GEMINI_KEY) return json({ error: "The live interviewer is not set up yet.", code: "not_configured" }, 503);
+
+  const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  const { data, error } = token ? await admin.auth.getUser(token) : { data: { user: null }, error: null };
+  if (error || !data?.user) return json({ error: "Sign in to use the live interviewer.", code: "signed_out" }, 401);
+
+  let b: Record<string, string>;
+  try { b = await req.json(); } catch { return json({ error: "Bad request.", code: "bad_request" }, 400); }
+  if (!b || !PATHS[b.path] || !LEVELS[b.level] || !FOCUS[b.focus] || !STYLES[b.style] || !LANGS[b.lang]) {
+    return json({ error: "Bad request.", code: "bad_request" }, 400);
+  }
+
+  const limited = await hit(`live:${data.user.id}`, LIMIT);
+  if (limited) return limited;
+  if (limited === false) return json({ error: `Daily limit reached (${LIMIT} live interviews a day).`, code: "limit", limit: LIMIT }, 429);
+  const { error: countErr } = await admin.rpc("count_usage", { p_kind: "mock_live" });
+  if (countErr) console.error("usage count failed:", countErr.message);
+
+  let simli: string, gemini: string;
+  try { simli = await simliToken(); } catch (err) {
+    console.error("live-interview simli:", (err as Error).message);
+    return json({ error: "Could not start the video avatar.", code: "simli" }, 502);
+  }
+  try { gemini = await geminiToken(prompt(b)); } catch (err) {
+    console.error("live-interview gemini:", (err as Error).message);
+    return json({ error: "Could not start the voice session.", code: "gemini" }, 502);
+  }
+  return json({ simli, gemini, model: MODEL, seconds: SESSION_SECONDS, limit: LIMIT });
+});

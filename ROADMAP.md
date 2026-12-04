@@ -338,6 +338,11 @@ private and free per use, but less natural.
 Known limits: Whisper drops hesitations ("euh", "um"), so filler counts are a minimum (said in the report); browser voices
 vary by device (no voice installed = captions only); the first voice interview downloads ~100 MB (Wi-Fi advised).
 
+Live video interviewer, Anna (beta, owner's choice 2026-12-04): a third interviewer for signed-in users, a real-time spoken
+call with a Simli avatar driven by Google's Gemini Live (js/livecall.js). Unlike option B below, it runs on paid / free
+third-party APIs and the learner's voice leaves the device (consent each time). Next: a still picture of her face, the
+transcript into the usual report (scores, history, progress), a paid Gemini key before opening it to everyone.
+
 Photo-real interviewer (owner's choice 2026-12-03, "option B", after the 3D avatars TalkingHead / Rocketbox were shown):
 a real-looking face animated by open models, in a separate project (repository `hellokhedma-avatars`, created by the
 owner; GPU work on Google Colab or a rented GPU, run by the owner from notebooks Claude writes).
@@ -468,5 +473,9 @@ speaking loop with the same voice (Kokoro in the browser, kokoro-js, a ~90-325 M
   ended, a 2-page budget used in full (4-6 bullets on the two latest jobs), and lists what it left out for a one-click
   Restore. The function checks the answer against the CV without AI and asks Claude once more, in the same request and
   without counting it again, when a number, date, employer, school or certification is not in the CV.
+- 2026-12-04: Anna, a live video interviewer (Simli + Gemini Live), is added as a beta for signed-in users next to Sarah
+  and Nadhem, with a daily limit (LIVE_DAILY_LIMIT, default 2), an "AI-generated interviewer" label and a consent box each
+  time saying the voice goes to Google and Simli; the Gemini free key for now (owner's choice), a paid key and a terms
+  check before opening it to everyone (CHECKLIST O71). Option B stays on the roadmap.
 - 2026-12-03: Mock interview body language and replay stay on the device: the face tracker (MediaPipe, ~19 MB) is served
   by HelloKhedma and only percentages are kept; the recording (opt-in) is kept in IndexedDB, never uploaded.

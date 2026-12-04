@@ -1370,6 +1370,18 @@ test("offer coach: an offer is placed on the market range, and the negotiation p
 // screening with a challenging interviewer, asks a question at the end, gets the report (delivery checks, one card per
 // question with its model answer, the questions asked with good questions to ask), then tries question 1 again (before /
 // after). Kept in this browser. The room and the report pass axe in both themes (the set-up page is in the axe test above).
+test("mock interview: Anna, the live video interviewer, needs an account; a saved Anna becomes Sarah for a guest", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hk.mock.prefs", JSON.stringify({ who: "Anna", voiceOn: false })));
+  await open(page, "#/mock");
+  await expect(page.locator("#mockStart")).toBeVisible();
+  const anna = page.locator('input[name="who"][value="Anna"]');
+  await expect(anna).toHaveCount(1);
+  await expect(anna).toBeDisabled();
+  await expect(page.locator('input[name="who"][value="Sarah"]')).toBeChecked();
+  await expect(page.locator("#mockLiveNote")).toContainText("Sign in to talk live with Anna");
+  await expect(page.locator(".mock-person img[src$='anna.svg']")).toHaveCount(1);
+});
+
 test("mock interview: a guest practises with typed answers, asks a question, gets the report and tries again", async ({ page }) => {
   const axe = async (where) => {
     const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

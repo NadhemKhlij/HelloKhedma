@@ -155,6 +155,9 @@ test("guided first visit: not shown to someone who already used the site, and ca
 
 test("home shows the career paths and a path can be selected", async ({ page }) => {
   await open(page);
+  // A newcomer first sees the welcome screen's promise (welcome.js); "Start" brings the greeting back.
+  await expect(page.locator("#h-home")).toHaveText("Land your next job, one step at a time.");
+  await page.locator("[data-welcome] .btn-primary").click();
   await expect(page.locator("#h-home")).toHaveText(/Good (morning|afternoon|evening)/);
   const paths = page.locator("#paths button");
   expect(await paths.count()).toBeGreaterThanOrEqual(4);
@@ -2550,4 +2553,28 @@ test("a saved session: the CV page offers the AI improvement, not a sign-in", as
   const box = page.locator("[data-improve]");
   await expect(box.getByRole("button", { name: "✨ Improve my CV" })).toBeVisible({ timeout: 10_000 });
   await expect(box).not.toContainText("Sign in to use it");
+});
+
+// The newcomer's first screen (welcome.js, 2026-12-04): one promise, one primary button, a demo made of the real
+// product (the example CV's real score, the sources, the path's own first interview question). "Start" closes it for
+// good and puts the focus on the guide's first step; someone who already used the site never sees it.
+test("welcome screen: promise, one primary button, real demo, gone after Start", async ({ page }) => {
+  await open(page, "#/");
+  const w = page.locator("[data-welcome]");
+  await expect(w).toBeVisible();
+  await expect(w.locator(".btn-primary")).toHaveCount(1);
+  await expect(page.locator("#homeLead")).toBeHidden();
+  await expect(w.locator("[role=tabpanel]")).toContainText("ATS"); // the example CV's score, from the real scoring
+  await w.getByRole("tab", { name: "Interview" }).click();
+  await expect(w.getByRole("tab", { name: "Interview" })).toHaveAttribute("aria-selected", "true");
+  await expect(w.locator("blockquote")).toContainText("«");
+  await w.getByRole("tab", { name: "Offers" }).click();
+  await expect(w.locator("[role=tabpanel]")).toContainText("Careerjet");
+  await w.locator(".btn-primary").click();
+  await expect(page.locator("#homeWelcome")).toBeEmpty();
+  await expect(page.locator("#homeLead")).toBeVisible();
+  await expect(page.locator("#homeGuide button").first()).toBeFocused();
+  await page.reload();
+  await ready(page);
+  await expect(page.locator("#homeWelcome")).toBeEmpty(); // "Start" is remembered
 });

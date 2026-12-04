@@ -16,7 +16,7 @@
 // with no heading (half the points, and a tip), verbs in the present or base form ("Handle", "Gère"), and a bullet
 // wrapped over several lines of pasted text scored as one line.
 import { h } from "./lib.js";
-import { t } from "./i18n.js";
+import { t, tn } from "./i18n.js";
 import { extractSkills, matchSkills, dehyphen } from "./ats.js";
 import { findPhone } from "./cvparse.js";
 import { progressRing } from "./icons.js";
@@ -187,7 +187,7 @@ export function atsReport(text, { required = [], jobTitles = [], source = "offer
   const weak = bullets.map((b) => ({ line: b, number: hasNum(b), verb: hasVerb(b) })).filter((x) => !x.number || !x.verb);
   const share = (x) => (bullets.length ? Math.min(1, x / bullets.length / 0.6) : 0); // 60% of the lines is full marks
   part("impact", t("Impact"), 10 * share(withNum) + 5 * share(withVerb), 15);
-  check(bullets.length && withNum / bullets.length >= 0.4, t("{n} of {all} achievement lines have a number", { n: withNum, all: bullets.length }),
+  check(bullets.length && withNum / bullets.length >= 0.4, tn(withNum, "{n} of {all} achievement lines has a number", "{n} of {all} achievement lines have a number", { all: bullets.length }),
     t("Quantify: how much, how many, how fast (\"cut report time from 2 days to 2 hours\", \"20 dashboards\")."), 10 - 10 * share(withNum));
   check(bullets.length && withVerb / bullets.length >= 0.5, t("{n} of {all} lines start with an action verb", { n: withVerb, all: bullets.length }),
     t("Start each bullet with what you did: Built, Automated, Reduced, Led… (Conçu, Automatisé, Réduit, Piloté…)."), 5 - 5 * share(withVerb));

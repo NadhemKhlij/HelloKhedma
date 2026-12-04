@@ -17,6 +17,7 @@ import { progressRing } from "./icons.js";
 import { streak } from "./activity.js";
 import { dueCards } from "./srs.js";
 import { pathReport } from "./cvpage.js";
+import { welcomeShown } from "./guide.js";
 
 // First name from the account: profile name if the provider gave one, else the start of the email address.
 function firstName(user) {
@@ -24,7 +25,10 @@ function firstName(user) {
   const raw = (m.full_name || m.name || "").split(/\s+/)[0] || (user?.email || "").split("@")[0].split(/[._+-]/)[0];
   return /^[\p{L}]{2,}$/u.test(raw) ? raw[0].toUpperCase() + raw.slice(1).toLowerCase() : "";
 }
+// While a newcomer's first screen shows (js/welcome.js), the title is its promise; the greeting comes back after "Start".
+window.addEventListener("hk:welcome-done", () => renderGreeting());
 function renderGreeting() {
+  if (welcomeShown()) return;
   const hr = new Date().getHours();
   const hello = hr < 5 || hr >= 18 ? t("Good evening") : hr < 12 ? t("Good morning") : t("Good afternoon");
   const name = firstName(state.user);

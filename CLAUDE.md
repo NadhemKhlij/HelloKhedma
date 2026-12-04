@@ -262,6 +262,7 @@ Read the header comment of any file before modifying it; update the header if be
 - js/home.js, js/offers.js, js/training.js, js/cvpage.js, js/applications.js, js/account.js — one module per page
 - js/lib.js — DOM helpers (h, svg, $), localStorage wrapper, toast, download
 - js/icons.js — path card illustrations and the progress ring (Home)
+- js/welcome.js — the newcomer's first screen on Home, above the guide (guide.js welcomeShown(): guide on, nothing done, "Commencer" not pressed, "hk.welcome"): the promise as #h-home, one .btn-primary (the main action of a screen: --accent-fill + white, one per screen), a 3-tab demo from the real product (example CV score, sources, the path's first interview question)
 - js/guide.js — guided first visit for a newcomer (nothing saved yet; "hk.guide" on | done | skip): 3 steps on Home (role,
   CV, first search) that tick themselves off, a reminder line on #/cv and #/offers (#guideBar), skipped by existing users
 - js/i18n.js — interface language (t, tn, FR/EN switch, static page translation); js/i18n-fr.js — merges the French texts of js/fr/*.js (one file per area); js/fr/skills.js — French labels of the ats.js skills (skillLabel(); not a t() dictionary, ids stay English)

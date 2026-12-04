@@ -9,6 +9,7 @@
 // A newcomer who arrives from a static course or career page with "?path=" (scripts/gen-pages.mjs) still gets the
 // guide, with step 1 already done (pathFromLink, called by app.js before it saves that path).
 // Stored in this browser only: "hk.guide" = "on" | "done" | "skip", "hk.guide.path" = "1" once a role is chosen.
+// Above it, for a newcomer who has done nothing yet: the first screen (js/welcome.js, welcomeShown(); "hk.welcome").
 // Progress: the path is chosen with selectPath (app.js) through a guide button or the path cards / top-bar select
 // (markPathChosen); the CV step is done when a CV version has text (cvs.js "hk.cvs"); the offers step when a job search
 // ran ("hk.searchRuns", offers.js). Redrawn when those keys change (lib.js onStore) and on every route change.
@@ -17,6 +18,7 @@ import { t } from "./i18n.js";
 import { state, path } from "./state.js";
 import { loadCvs } from "./cvs.js";
 import { exampleBox } from "./samplecv.js";
+import { renderWelcome, welcomeDismissed } from "./welcome.js";
 
 const KEY = "hk.guide", PATH_DONE = "hk.guide.path";
 let pickPath = () => {};
@@ -33,7 +35,7 @@ export function initGuide({ selectPath }) {
     const newcomer = used.every((k) => ls.get(k) == null);
     ls.set(KEY, newcomer ? "on" : "skip");
   }
-  onStore((k) => { if ([KEY, PATH_DONE, "hk.path", "hk.cvs", "hk.searchRuns"].includes(k)) renderGuide(); });
+  onStore((k) => { if ([KEY, PATH_DONE, "hk.path", "hk.cvs", "hk.searchRuns", "hk.welcome"].includes(k)) renderGuide(); });
   window.addEventListener("hashchange", renderGuideBar);
   renderGuide();
 }
@@ -50,8 +52,13 @@ export function guideSeenOnAccount() { if (on()) ls.set(KEY, "skip"); }
 
 function close(value) { ls.set(KEY, value); }
 
+// The newcomer's first screen (js/welcome.js) shows above the guide until "Start" is pressed or a step is done.
+export const welcomeShown = () => on() && !welcomeDismissed() && !steps().some(Boolean);
+const startGuide = () => { renderGuide(); $("#homeGuide button, #homeGuide a")?.focus(); $("#homeGuide")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+
 export function renderGuide() {
   renderGuideBar();
+  renderWelcome(welcomeShown(), startGuide);
   const root = $("#homeGuide");
   if (!root) return;
   const quick = $("#homeQuick"); // the two Home shortcuts would compete with the guide's own buttons

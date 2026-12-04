@@ -129,6 +129,7 @@ export default {
   "No LinkedIn profile link": "Aucun lien vers un profil LinkedIn",
   "Add your LinkedIn URL (linkedin.com/in/…); recruiters open it.": "Ajoutez l’adresse de votre LinkedIn (linkedin.com/in/…) : les recruteurs l’ouvrent.",
   "Impact": "Impact",
+  "{n} of {all} achievement lines has a number": "{n} ligne de réalisation sur {all} contient un chiffre",
   "{n} of {all} achievement lines have a number": "{n} lignes de réalisation sur {all} contiennent un chiffre",
   "Quantify: how much, how many, how fast (\"cut report time from 2 days to 2 hours\", \"20 dashboards\").": "Chiffrez : combien, à quelle vitesse, quel volume (« temps de reporting passé de 2 jours à 2 heures », « 20 tableaux de bord »).",
   "{n} of {all} lines start with an action verb": "{n} lignes sur {all} commencent par un verbe d’action",

@@ -54,6 +54,9 @@
 //   Anna's voice to Simli. Uses the set-up page's path, level, type and style; not the pitch drill, the CV or the offer;
 //   since 2026-12-04 her call ends on the usual report: the transcript cut into questions and answers (groupLive), kept
 //   in the history (mode "live"), the AI review written from it (step "report"; after the AI notice).
+// - Nadhem, live conversation (beta, signed-in users, 2026-12-04, owner: "Simli is not free"): with Nadhem chosen, the
+//   "Live conversation" box opens the same live call without Simli (livecall.js who "Nadhem": his 3D face drawn here,
+//   Gemini's voice played in the page; LIVE_3D_LIMIT a day). Its own consent box; same report (who "Nadhem").
 //   "hk.mock.prefs". countFeature("mock") once a day. Smoke tests: practice mode with typed answers to the report (with
 //   the learner's questions and a retry), the microphone check, the voice choice, the tracker's "Practise".
 // - Set-up page layout (2026-12-04, from the owner's design mock-up): steps (Set-up · Interview · Report), a preview tile
@@ -74,7 +77,7 @@ import { loadFaceModel, watchFace, bodyChecks, bodyLine } from "./bodylang.js";
 import { startRecording, saveRecording, loadRecording, deleteRecording } from "./mockrecord.js";
 
 const PREFS_KEY = "hk.mock.prefs", HISTORY_KEY = "hk.mock", NOTICE_KEY = "hk.mockOk", HISTORY = 10;
-const AI_LIMIT = 3, LIVE_LIMIT = 2, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_CV = 8000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
+const AI_LIMIT = 3, LIVE_LIMIT = 2, LIVE_3D_LIMIT = 3, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_CV = 8000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
 const WRAP_UP = 120, FINISH = 180, PITCH = 60, TYPED_WORDS = 250; // answer timer (s) and the typed equivalent (words)
 const L = lang === "fr" ? "fr" : "en";
 // The interviewers. Sarah: drawn portrait (icons/interviewers/sarah*.svg). Nadhem (owner's choice 2026-12-03, in place
@@ -89,6 +92,8 @@ const INTERVIEWERS = {
       baseline: { headRotateX: -0.2, eyeBlinkLeft: -0.1, eyeBlinkRight: -0.1, eyeLookUpLeft: 0, eyeLookUpRight: 0, eyeLookDownLeft: -0.3, eyeLookDownRight: -0.3 } } },
 };
 // Interviews saved before 2026-12-03 name Mehdi: same voice, Nadhem's face.
+// A live call: Anna always; Nadhem when "Live conversation" is ticked (signed in).
+const isLive = (o) => !!INTERVIEWERS[o.who]?.live || (o.who === "Nadhem" && !!o.liveTalk);
 const interviewerOf = (name) => (name === "Mehdi" ? "Nadhem" : INTERVIEWERS[name] ? name : "Sarah");
 const isMale = (name) => INTERVIEWERS[interviewerOf(name)].gender === "M";
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
@@ -373,6 +378,9 @@ function renderSetup(root, p) {
     });
   }
 
+  const talkBox = signedIn ? h("label", { class: "flex items-start gap-2 text-sm", id: "mockTalkBox" },
+    h("input", { type: "checkbox", name: "liveTalk", class: "mt-1", checked: !!pr.liveTalk }),
+    h("span", {}, t("🎙️ Live conversation with Nadhem (beta): talk naturally and he answers in real time, with his 3D face. Your voice goes live to Google (Gemini). 10 minutes, up to {n} a day.", { n: LIVE_3D_LIMIT }))) : null;
   const naturalBox = check("naturalVoice", t("Natural voice from your browser when it has one (your browser sends the interviewer's lines, never your voice, to its speech service: Microsoft for Edge, Google for Chrome)"));
   const syncNatural = () => { naturalBox.hidden = !hasNaturalVoice(); };
   syncNatural();
@@ -403,6 +411,7 @@ function renderSetup(root, p) {
   const sync = () => {
     const f = new FormData(form), who = f.get("who") || "Sarah", live = !!INTERVIEWERS[who]?.live;
     liveNote.hidden = signedIn && !live;
+    if (talkBox) talkBox.hidden = who !== "Nadhem";
     const cam = form.elements.camera;
     if (cam && !cam.disabled && !camTouched) cam.checked = live || !!pr.camera;
     pip.replaceChildren(h("span", { class: "mock-person-pic" }, avatar(who)), h("span", {}, who));
@@ -527,6 +536,7 @@ function renderSetup(root, p) {
             h("label", {}, h("input", { type: "radio", name: "answer", value: "voice", checked: pr.answer === "voice", disabled: !canVoice }), h("span", { class: "font-medium" }, t("🎙️ Speak"))),
             h("label", {}, h("input", { type: "radio", name: "answer", value: "type", checked: pr.answer !== "voice" }), h("span", { class: "font-medium" }, t("⌨️ Type"))))),
         h("div", { class: "grid gap-2" },
+          talkBox,
           naturalBox,
           signedIn && cv?.text?.trim() ? h("label", { class: "flex items-start gap-2 text-sm", id: "mockCvBox" },
             h("input", { type: "checkbox", name: "useCv", class: "mt-1" }),
@@ -556,11 +566,13 @@ function renderSetup(root, p) {
       focus: f.get("focus") || "mixed", level: f.get("level") || "junior", style: f.get("style") === "challenging" ? "challenging" : "friendly",
       answer: canVoice && f.get("answer") === "voice" ? "voice" : "type",
       voiceOn: !!f.get("voiceOn"), naturalVoice: !!f.get("naturalVoice"), handsFree: !!f.get("handsFree"), camera: !!f.get("camera"),
-      record: !!f.get("record"), useCv: signedIn && f.get("ai") !== "false" && !!f.get("useCv") };
+      record: !!f.get("record"), useCv: signedIn && f.get("ai") !== "false" && !!f.get("useCv"), liveTalk: signedIn && !!f.get("liveTalk") };
   }
 
-  // Anna: a consent box each time (never remembered), then the live call opens with the microphone asked in the click.
+  // Anna or Nadhem live: a consent box each time (never remembered), then the call opens with the microphone asked in
+  // the click.
   function startLive(opts) {
+    const who = opts.who === "Nadhem" ? "Nadhem" : "Anna", face = INTERVIEWERS[who];
     const ok = h("input", { type: "checkbox", class: "mt-1", id: "mockLiveOk" });
     const go = h("button", { type: "button", class: "btn", disabled: true, id: "mockLiveGo", onClick: () => {
       msg.replaceChildren(h("p", { class: "mute text-sm" }, t("Connecting…")));
@@ -570,7 +582,7 @@ function renderSetup(root, p) {
       const media = !opts.camera ? mic : mic.then((a) => navigator.mediaDevices.getUserMedia({ video: VIDEO })
         .then((v) => new MediaStream([...a.getAudioTracks(), ...v.getVideoTracks()]), () => a));
       Promise.all([media, import("./livecall.js")]).then(([stream, m]) => {
-        live = m.openLive(root, { p, opts, stream, onDone: () => { live = null; renderMock(); },
+        live = m.openLive(root, { p, opts, stream, who, still: face.still, model: face.model || null, onDone: () => { live = null; renderMock(); },
           onReport: (lines, reason) => { live = null; liveReport(root, p, opts, lines, reason); } });
         $("#h-mock")?.scrollIntoView({ block: "start" });
       }).catch((err) => {
@@ -581,16 +593,18 @@ function renderSetup(root, p) {
     ok.addEventListener("change", () => { go.disabled = !ok.checked; });
     msg.replaceChildren(h("div", { class: "rounded-lg p-3 text-sm grid gap-2", style: "background:var(--bg);border:1px solid var(--accent)", id: "mockLiveConsent" },
       h("label", { class: "flex items-start gap-2" }, ok,
-        h("span", {}, t("I understand that during this live interview my voice is streamed to Google (Gemini) to understand me and answer, and that Anna's voice goes to Simli, which makes her video. Anna is an AI-generated interviewer. HelloKhedma does not record or store the call. I won't give personal data I wouldn't tell a recruiter."))),
+        h("span", {}, who === "Nadhem"
+          ? t("I understand that during this live conversation my voice is streamed to Google (Gemini) to understand me and answer. Nadhem's voice is generated by Gemini and his face is drawn in my browser: he is an AI interviewer. HelloKhedma does not record or store the call. I won't give personal data I wouldn't tell a recruiter.")
+          : t("I understand that during this live interview my voice is streamed to Google (Gemini) to understand me and answer, and that Anna's voice goes to Simli, which makes her video. Anna is an AI-generated interviewer. HelloKhedma does not record or store the call. I won't give personal data I wouldn't tell a recruiter."))),
       h("div", { class: "flex flex-wrap gap-2" }, go,
         h("button", { type: "button", class: "btn-ghost", onClick: () => msg.replaceChildren() }, t("Cancel")))));
   }
 
   function start(pitch = false) {
     const opts = read();
-    if (INTERVIEWERS[opts.who]?.live) {
+    if (INTERVIEWERS[opts.who]?.live || (isLive(opts) && !pitch)) {
       if (pitch) { msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("The 60-second pitch drill runs with Sarah or Nadhem."))); return; }
-      savePrefs({ ...prefs(), who: opts.who, length: opts.length, focus: opts.focus, level: opts.level, style: opts.style });
+      savePrefs({ ...prefs(), who: opts.who, length: opts.length, focus: opts.focus, level: opts.level, style: opts.style, liveTalk: opts.liveTalk });
       startLive(opts);
       return;
     }
@@ -1305,7 +1319,7 @@ export function groupLive(lines, max = 8) {
 function liveReport(root, p, opts, lines, reason) {
   const items = groupLive(lines).map((it, i) => ({ id: `live:${i}`, kind: "live", model: "", tips: [], why: "", course: null, example: "", ...it }));
   if (!items.length) { toast(t("No answers yet: nothing to review.")); renderSetup(root, p); return; }
-  const rec = { id: `live-${Date.now()}`, at: new Date().toISOString(), pathId: p.id, pathName: p.name, who: "Anna", level: opts.level,
+  const rec = { id: `live-${Date.now()}`, at: new Date().toISOString(), pathId: p.id, pathName: p.name, who: opts.who === "Nadhem" ? "Nadhem" : "Anna", level: opts.level,
     focus: opts.focus, style: opts.style, target: "", qa: null, mode: "live", ai: true, voice: true, offer: false, offerText: "", notes: [],
     body: null, items, report: null };
   saveRecord(rec);
@@ -1694,7 +1708,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
       h("h2", { class: "!mb-0 serif text-2xl", id: "mockReportTitle", tabindex: "-1" }, t("Your interview report")),
       h("span", { class: "mute text-sm" }, `${new Date(rec.at).toLocaleDateString(LOCALE, { day: "numeric", month: "long" })} · ${rec.pathName}`)),
     h("div", { class: "flex flex-wrap gap-2 text-xs" },
-      rec.mode === "live" ? h("span", { class: "chip" }, t("🎥 Live video (beta)")) : null,
+      rec.mode === "live" ? h("span", { class: "chip" }, rec.who === "Nadhem" ? t("🎙️ Live conversation (beta)") : t("🎥 Live video (beta)")) : null,
       rec.mode === "pitch" ? h("span", { class: "chip" }, t("60-second pitch")) : rec.focus ? h("span", { class: "chip" }, typeLabel(rec.focus)) : null,
       rec.style ? h("span", { class: "chip" }, styleLabel(rec.style)) : null,
       rec.target ? h("span", { class: "chip" }, `🎯 ${rec.target}`) : null),

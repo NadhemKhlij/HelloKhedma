@@ -18,6 +18,8 @@ Mock interview (#/mock, 2026-12-02, step 1): video-call style room, spoken quest
   (Whisper) or typed, AI follow-ups and report for signed-in users; step 2 (body language, replay) later (ROADMAP.md).
   Anna, live video interviewer (beta, 2026-12-04, signed-in users): a real-time spoken call with a Simli avatar driven
   by Google's Gemini Live (js/livecall.js, live-interview function); the learner's voice goes to Google, consent each time.
+  Nadhem, live conversation (beta, 2026-12-04, signed-in users): the same call without Simli ("Live conversation" box with
+  Nadhem chosen): his 3D face drawn in the page, Gemini's voice played there (live-interview who "Nadhem", own daily limit).
 Application support in investment banks (2026-11-24): courses cib-products and cib-trade-lifecycle ("Capital markets" skills in
   js/ats.js), track as-cib on the Application Support roadmap (also listed for ba and fa).
 The selected path adapts the job search, trainings, tools, tips and ATS keywords. Includes an interactive Kanban tracker.
@@ -338,7 +340,8 @@ Read the header comment of any file before modifying it; update the header if be
   scripts/copy-talkinghead.mjs, gitignored; index.html import map "three"), loaded only in the room; mouth shapes per
   word from the browser voice's events (mock.js lips()); no WebGL or reduced motion = his still picture
   (icons/interviewers/nadhem.webp, model nadhem.glb 1.8 MB); a saved "Mehdi" becomes Nadhem
-- js/livecall.js — Anna, the live video interviewer (beta, owner's choice 2026-12-04; opened by mock.js when Anna is chosen,
+- js/livecall.js — Anna, the live video interviewer, and Nadhem's live conversation (who "Nadhem": 3D face, PcmPlayer, no
+  Simli) (beta, owner's choice 2026-12-04; opened by mock.js when Anna is chosen,
   signed-in users, consent box each time): live-interview function → Simli session token + Gemini Live single-use token
   (prompt, model and voice locked on the server); Simli's avatar (js/vendor/simli/, bundled at build by
   scripts/copy-simli.mjs, gitignored) plays Gemini's voice lip-synced; microphone streamed to Gemini (PCM16 16 kHz);

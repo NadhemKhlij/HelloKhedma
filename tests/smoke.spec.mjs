@@ -1421,6 +1421,9 @@ test("mock interview: Anna, the live video interviewer, needs an account; a save
   await expect(page.locator('input[name="who"][value="Sarah"]')).toBeChecked();
   await expect(page.locator("#mockLiveNote")).toContainText("Sign in to talk live with Anna");
   await expect(page.locator(".mock-person img[src$='anna.webp']")).toHaveCount(1);
+  // Nadhem's live conversation is for signed-in users too: no box for a guest.
+  await page.locator('input[name="who"][value="Nadhem"]').check({ force: true });
+  await expect(page.locator("#mockTalkBox")).toHaveCount(0);
 });
 
 // Anna's call ends on the written report (js/mock.js groupLive): her questions with the learner's answers, pieces of one

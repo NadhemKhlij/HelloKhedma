@@ -52,7 +52,8 @@
 //   spoken call instead of this room (js/livecall.js: a Simli avatar speaking with Google's Gemini Live; live-interview
 //   function, LIVE_LIMIT a day). A consent box each time (never remembered): the learner's voice goes live to Google and
 //   Anna's voice to Simli. Uses the set-up page's path, level, type and style; not the pitch drill, the CV or the offer;
-//   no report or history (Anna gives her feedback aloud; the transcript can be downloaded from the end screen).
+//   since 2026-12-04 her call ends on the usual report: the transcript cut into questions and answers (groupLive), kept
+//   in the history (mode "live"), the AI review written from it (step "report"; after the AI notice).
 //   "hk.mock.prefs". countFeature("mock") once a day. Smoke tests: practice mode with typed answers to the report (with
 //   the learner's questions and a retry), the microphone check, the voice choice, the tracker's "Practise".
 // - Set-up page layout (2026-12-04, from the owner's design mock-up): steps (Set-up · Interview · Report), a preview tile
@@ -569,7 +570,8 @@ function renderSetup(root, p) {
       const media = !opts.camera ? mic : mic.then((a) => navigator.mediaDevices.getUserMedia({ video: VIDEO })
         .then((v) => new MediaStream([...a.getAudioTracks(), ...v.getVideoTracks()]), () => a));
       Promise.all([media, import("./livecall.js")]).then(([stream, m]) => {
-        live = m.openLive(root, { p, opts, stream, onDone: () => { live = null; renderMock(); } });
+        live = m.openLive(root, { p, opts, stream, onDone: () => { live = null; renderMock(); },
+          onReport: (lines, reason) => { live = null; liveReport(root, p, opts, lines, reason); } });
         $("#h-mock")?.scrollIntoView({ block: "start" });
       }).catch((err) => {
         media.then((st) => st.getTracks().forEach((tr) => tr.stop())).catch(() => {});
@@ -1252,6 +1254,65 @@ function finishRetry(run, ans, quiet = false) {
   if (!quiet) renderReport($("#mockBody"), rec, false, { focus: index, scoreAttempt: attempt?.ai ? attempt : null });
 }
 
+/* ---------- Anna's call → report ---------- */
+// The live call's transcript as report items (pure, exported for the smoke test): consecutive pieces of one speaker are
+// joined; each turn of Anna with a question starts an item (her lines without a question, acknowledgements and the
+// spoken feedback, are left out; a question asked again before any answer keeps its latest wording); the learner's turns
+// are its answers. At most 8 items (the report's limit): the two shortest neighbours are merged, the second question
+// becoming a follow-up. Lines: [{ who: "interviewer" | "candidate", text, seconds? }].
+export function groupLive(lines, max = 8) {
+  const turns = [];
+  for (const l of lines) {
+    const text = String(l.text || "").replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const last = turns[turns.length - 1];
+    if (last && last.who === l.who) { last.text += ` ${text}`; last.seconds += l.seconds || 0; }
+    else turns.push({ who: l.who === "interviewer" ? "interviewer" : "candidate", text, seconds: l.seconds || 0 });
+  }
+  const clip = (x, n) => (x.length > n ? x.slice(-n).replace(/^\S*\s/, "") : x);
+  let items = [], cur = null;
+  for (const tn of turns) {
+    if (tn.who === "interviewer") {
+      if (!/[?？؟]/.test(tn.text)) continue;
+      const q = clip(tn.text, 600);
+      if (cur && !cur.answers.length) { cur.question = q; cur.exchange[0].text = q; continue; }
+      items.push(cur = { question: q, exchange: [{ who: "interviewer", text: q }], answers: [] });
+    } else if (cur) {
+      const text = tn.text.slice(0, 4400);
+      cur.exchange.push({ who: "candidate", text });
+      cur.answers.push({ text, seconds: tn.seconds, voice: true });
+    }
+  }
+  items = items.filter((it) => it.answers.length);
+  const size = (it) => it.answers.reduce((n, a) => n + a.text.length, 0);
+  while (items.length > max) {
+    let best = 0;
+    for (let i = 1; i < items.length - 1; i++) if (size(items[i]) + size(items[i + 1]) < size(items[best]) + size(items[best + 1])) best = i;
+    const [a, b] = [items[best], items[best + 1]];
+    const exchange = [...a.exchange, { who: "interviewer", text: b.question }, ...b.exchange.slice(1)];
+    // The report takes 9 lines after the question: older lines are joined into one.
+    while (exchange.length > 10) {
+      const [x, y] = exchange.splice(1, 2);
+      exchange.splice(1, 0, { who: "candidate", text: `${x.text} / ${y.text}`.slice(0, 4400) });
+    }
+    items.splice(best, 2, { question: a.question, exchange, answers: [...a.answers, ...b.answers] });
+  }
+  return items;
+}
+
+// Anna's call ended after the learner answered: saved like the other interviews (this browser) and shown as the report;
+// the AI review is written at once when the AI notice was accepted before, otherwise on "Get the AI review".
+function liveReport(root, p, opts, lines, reason) {
+  const items = groupLive(lines).map((it, i) => ({ id: `live:${i}`, kind: "live", model: "", tips: [], why: "", course: null, example: "", ...it }));
+  if (!items.length) { toast(t("No answers yet: nothing to review.")); renderSetup(root, p); return; }
+  const rec = { id: `live-${Date.now()}`, at: new Date().toISOString(), pathId: p.id, pathName: p.name, who: "Anna", level: opts.level,
+    focus: opts.focus, style: opts.style, target: "", qa: null, mode: "live", ai: true, voice: true, offer: false, offerText: "", notes: [],
+    body: null, items, report: null };
+  saveRecord(rec);
+  if (reason) toast(reason);
+  renderReport(root, rec, ls.get(NOTICE_KEY) === "1");
+}
+
 /* ---------- report ---------- */
 const saving = new Map(); // interview id -> the recording being saved (the report waits for it)
 let replayUrl = null;
@@ -1633,6 +1694,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
       h("h2", { class: "!mb-0 serif text-2xl", id: "mockReportTitle", tabindex: "-1" }, t("Your interview report")),
       h("span", { class: "mute text-sm" }, `${new Date(rec.at).toLocaleDateString(LOCALE, { day: "numeric", month: "long" })} · ${rec.pathName}`)),
     h("div", { class: "flex flex-wrap gap-2 text-xs" },
+      rec.mode === "live" ? h("span", { class: "chip" }, t("🎥 Live video (beta)")) : null,
       rec.mode === "pitch" ? h("span", { class: "chip" }, t("60-second pitch")) : rec.focus ? h("span", { class: "chip" }, typeLabel(rec.focus)) : null,
       rec.style ? h("span", { class: "chip" }, styleLabel(rec.style)) : null,
       rec.target ? h("span", { class: "chip" }, `🎯 ${rec.target}`) : null),
@@ -1655,7 +1717,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
 // the click (microphone). The room shows what to improve (the last feedback, or the model answer's tips).
 function retryQuestion(rec, i) {
   const pr = prefs(), it = rec.items[i];
-  const opts = { ...pr, who: interviewerOf(rec.who), level: rec.level, focus: rec.focus || pr.focus, style: rec.style || pr.style,
+  const opts = { ...pr, who: INTERVIEWERS[interviewerOf(rec.who)].live ? "Sarah" : interviewerOf(rec.who), level: rec.level, focus: rec.focus || pr.focus, style: rec.style || pr.style,
     ai: !!(rec.ai && state.user), answer: voiceSupported() && pr.answer === "voice" ? "voice" : "type" };
   const last = it.retries?.[it.retries.length - 1];
   const note = last?.score?.feedback || rec.report?.answers?.[i]?.feedback || (it.tips || []).join("\n");

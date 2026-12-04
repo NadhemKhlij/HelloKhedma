@@ -1423,6 +1423,27 @@ test("mock interview: Anna, the live video interviewer, needs an account; a save
   await expect(page.locator(".mock-person img[src$='anna.webp']")).toHaveCount(1);
 });
 
+// Anna's call ends on the written report (js/mock.js groupLive): her questions with the learner's answers, pieces of one
+// speaker joined, lines without a question left out, at most 8 items (the shortest neighbours merged as a follow-up).
+test("mock interview: Anna's transcript becomes questions and answers for the report", async ({ page }) => {
+  await open(page, "#/mock");
+  const r = await page.evaluate(async () => {
+    const { groupLive } = await import("./js/mock.js");
+    const I = (text) => ({ who: "interviewer", text }), C = (text, seconds = 10) => ({ who: "candidate", text, seconds });
+    const one = groupLive([I("Hello, I'm Anna."), I(" Tell me about"), I(" yourself?"), C("I am a data"), C(" analyst.", 5),
+      I("Thanks."), I("Why this role?"), C("Because I like data."), I("Great, that's all from me. Good luck!")]);
+    const many = groupLive(Array.from({ length: 11 }, (_, i) => [I(`Question ${i}?`), C(`Answer ${i} ${"word ".repeat(i + 1)}`)]).flat());
+    return { one, many: many.map((it) => ({ q: it.question, n: it.answers.length, ex: it.exchange.length })) };
+  });
+  expect(r.one.map((it) => it.question)).toEqual(["Hello, I'm Anna. Tell me about yourself?", "Thanks. Why this role?"]);
+  expect(r.one[0].answers).toEqual([{ text: "I am a data analyst.", seconds: 15, voice: true }]);
+  expect(r.one[1].exchange).toEqual([{ who: "interviewer", text: "Thanks. Why this role?" }, { who: "candidate", text: "Because I like data." }]);
+  expect(r.many).toHaveLength(8);
+  expect(r.many.reduce((n, it) => n + it.n, 0)).toBe(11);
+  expect(r.many.every((it) => it.ex <= 10)).toBe(true);
+  expect(r.many[0].q).toBe("Question 0?");
+});
+
 test("mock interview: a guest practises with typed answers, asks a question, gets the report and tries again", async ({ page }) => {
   const axe = async (where) => {
     const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

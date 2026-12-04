@@ -15,8 +15,12 @@
 //      90 s before, "[time check]" asks Anna to give her feedback. End button, leaving the page, or either service ending
 //      the session stops everything (microphone included).
 // Ported from Simli's Gemini starter (github.com/simliai/create-simli-app-gemini, app/SimliGemini.tsx, MIT).
-// openLive(root, { p, opts, stream, onDone }) → { stop() }; `stream` is the microphone, opened in the click (echo
-// cancellation on), stopped here. onDone() runs when the learner leaves the end screen.
+//   7. The end (2026-12-04, owner: "no feedback after finishing"): when the learner answered, onReport(lines, reason)
+//      hands the transcript to js/mock.js, which turns it into the usual written report (questions, answers, the AI
+//      review on request); otherwise an end screen with the transcript.
+// openLive(root, { p, opts, stream, onDone, onReport }) → { stop() }; `stream` is the microphone, opened in the click (echo
+// cancellation on), stopped here. onDone() runs when the learner leaves the end screen; onReport(lines, reason) with
+// lines = [{ who: "interviewer" | "candidate", text, seconds }].
 import { h, download } from "./lib.js";
 import { t, lang } from "./i18n.js";
 import { sb } from "./supabase.js";
@@ -61,7 +65,7 @@ async function tokens(body) {
   return data;
 }
 
-export function openLive(root, { p, opts, stream, onDone }) {
+export function openLive(root, { p, opts, stream, onDone, onReport }) {
   const video = h("video", { autoplay: true, playsinline: true, disablepictureinpicture: true, class: "mock-live-video" });
   // "Show my camera" ticked: the learner's own picture in the corner of Anna's tile, like a video call. It stays on the
   // device: only the microphone is streamed. The tile gets the video tracks alone and is muted (no echo, as in mock.js).
@@ -90,15 +94,19 @@ export function openLive(root, { p, opts, stream, onDone }) {
     h("p", { class: "mute text-xs" }, t("Anna is an AI-generated interviewer. Your voice goes live to Google (Gemini) and Anna's voice to Simli to make her video; HelloKhedma records nothing. Talk normally: you can interrupt her."))));
 
   let simli = null, ws = null, capture = null, out = null, tick = null, stopped = false, live = false, goAway = false;
-  const lines = []; // [{ who: "Anna" | "You", text }]
+  const lines = []; // [{ who: "Anna" | "You", text, t0, t1 (ms: first and last piece heard), done }]
   const started = Date.now();
+  // Gemini sends both transcripts in pieces, and the two sides can overlap (the learner's words often arrive while
+  // Anna starts answering): each piece goes on the open line of its own speaker, so turns are not cut into each other.
   const say = (who, text) => {
     if (!text) return;
-    const last = lines[lines.length - 1];
-    if (last && last.who === who && !last.done) last.text += text;
-    else lines.push({ who, text: text.trimStart() });
-    if (who === NAME) caption.textContent = lines[lines.length - 1].text;
-    else heard.textContent = lines[lines.length - 1].text;
+    const now = Date.now();
+    let open = null;
+    for (let i = lines.length - 1; i >= 0 && !open; i--) if (lines[i].who === who && !lines[i].done) open = lines[i];
+    if (open) { open.text += text; open.t1 = now; }
+    else lines.push(open = { who, text: text.trimStart(), t0: now, t1: now });
+    if (who === NAME) caption.textContent = open.text;
+    else heard.textContent = open.text;
   };
   const closeTurns = () => { for (const l of lines) l.done = true; };
   const setState = (st, text) => { them.dataset.state = st; if (text != null) status.textContent = text; };
@@ -120,6 +128,12 @@ export function openLive(root, { p, opts, stream, onDone }) {
   function end(reason = "") {
     if (stopped) return;
     cleanup();
+    // The call took place and the learner answered: the written report (js/mock.js), as for the other interviewers.
+    const answered = lines.filter((l) => l.who !== NAME && l.text.trim()).map((l) => l.text).join(" ");
+    if (live && onReport && answered.split(/\s+/).length >= 15) {
+      onReport(lines.map((l) => ({ who: l.who === NAME ? "interviewer" : "candidate", text: l.text.trim(), seconds: Math.round((l.t1 - l.t0) / 1000) })), reason);
+      return;
+    }
     const text = lines.filter((l) => l.text.trim()).map((l) => `${l.who === NAME ? NAME : t("You")}: ${l.text.trim()}`).join("\n\n");
     root.replaceChildren(h("div", { class: "panel grid gap-3", id: "mockLiveEnd" },
       h("h2", { class: "!mb-0" }, t("Interview with Anna ended")),

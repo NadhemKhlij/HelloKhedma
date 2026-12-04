@@ -238,6 +238,73 @@ details > summary.list-none::-webkit-details-marker { display:none; }
 .mock-person input { position:absolute; opacity:0; width:1px; height:1px; }
 .mock-person:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
 .mock-person-pic { width:5rem; display:block; }
+/* Set-up page (2026-12-04, from the owner's design mock-up): steps, a wide two-column page (preview + tools on the left,
+   numbered settings on the right; one column on phones). Choices are real radios / checkboxes: the radio covers its
+   card (opacity 0, so a tap anywhere picks it), the options are switches. */
+[data-page="mock"]:has(.mock-setup) { max-width:72rem; }
+.mock-steps { display:flex; flex-wrap:wrap; gap:.4rem 1.4rem; font-size:.85rem; color:var(--mute); list-style:none; padding:0; margin:0; }
+.mock-steps li { display:flex; align-items:center; gap:.45rem; }
+.mock-steps li > span { width:1.6rem; height:1.6rem; border-radius:999px; display:grid; place-items:center; font-weight:600; font-size:.75rem; border:1px solid var(--line); background:var(--panel); }
+.mock-steps li[aria-current] { color:var(--text); font-weight:600; }
+.mock-steps li[aria-current] > span { background:var(--accent-fill); border-color:var(--accent-fill); color:#fff; }
+.mock-hello { font-size:clamp(1.6rem, 3.6vw, 2.3rem); line-height:1.15; }
+.mock-setup { display:flex; flex-wrap:wrap; gap:1.25rem; align-items:flex-start; }
+.mock-left { flex:999 1 30rem; min-width:0; display:grid; gap:.8rem; }
+@media (min-width: 1024px) { .mock-left { position:sticky; top:1rem; } }
+.mock-settings { flex:1 1 22rem; min-width:0; display:grid; gap:1.1rem; }
+.mock-preview { position:relative; aspect-ratio:16/10; border-radius:1.4rem; overflow:hidden; border:1px solid var(--line);
+  background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, var(--soft)), var(--soft)); display:grid; place-items:center; }
+@media (max-width: 640px) { .mock-preview { aspect-ratio:4/3; } }
+.mock-peek { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+.mock-peek-off { display:grid; justify-items:center; gap:.4rem; text-align:center; padding:1rem 1.5rem; max-width:24rem; }
+.mock-tags { position:absolute; top:.7rem; left:.7rem; display:flex; gap:.4rem; flex-wrap:wrap; }
+.mock-tag { padding:.15rem .6rem; border-radius:999px; font-size:.75rem; font-weight:600; background:color-mix(in srgb, var(--panel) 88%, transparent); color:var(--text); border:1px solid var(--line); }
+.mock-pip { position:absolute; top:.7rem; right:.7rem; display:grid; justify-items:center; gap:.2rem; padding:.45rem .55rem .35rem; border-radius:1rem;
+  background:var(--panel); border:1px solid var(--line); box-shadow:0 8px 24px rgb(0 0 0 / .14); font-size:.8rem; font-weight:600; color:var(--text); }
+.mock-pip .mock-person-pic { width:clamp(3rem, 9vw, 4.6rem); }
+.mock-level { position:absolute; left:.7rem; bottom:.7rem; display:flex; align-items:center; gap:.5rem; padding:.3rem .7rem; border-radius:999px;
+  background:color-mix(in srgb, var(--panel) 88%, transparent); border:1px solid var(--line); font-size:.75rem; color:var(--text); }
+.mock-tools { display:flex; flex-wrap:wrap; gap:.5rem; padding:.5rem; border-radius:1.1rem; background:var(--panel); border:1px solid var(--line); }
+.mock-tool { flex:1 1 6.5rem; min-height:3.5rem; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.25rem; padding:.45rem .5rem;
+  border-radius:.85rem; border:1px solid transparent; background:var(--soft); font-size:.78rem; font-weight:500; text-align:center; cursor:pointer; color:var(--text); }
+.mock-tool:hover { border-color:var(--line); }
+.mock-tool:has(input:checked) { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.mock-tool:has(input:disabled) { opacity:.55; cursor:not-allowed; }
+.mock-tool:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
+.mock-tool-icon { font-size:1.15rem; line-height:1; }
+.mock-switch { appearance:none; -webkit-appearance:none; width:2.1rem; height:1.2rem; border-radius:999px; background:var(--line); position:relative; cursor:inherit; margin:0; flex:none; transition:background .15s; }
+.mock-switch::before { content:""; position:absolute; top:.15rem; left:.15rem; width:.9rem; height:.9rem; border-radius:999px; background:var(--panel); box-shadow:0 1px 2px rgb(0 0 0 / .3); transition:transform .15s; }
+.mock-switch:checked { background:var(--accent-fill); }
+.mock-switch:checked::before { transform:translateX(.9rem); }
+.mock-switch:focus-visible { outline:none; }
+.mock-hints { display:grid; gap:.3rem; font-size:.78rem; color:var(--mute); padding-left:1rem; list-style:disc; margin:0; }
+.mock-privacy { display:flex; gap:.6rem; align-items:flex-start; padding:.75rem .9rem; border-radius:.9rem; background:var(--soft); font-size:.8rem; line-height:1.45; margin:0; }
+.mock-sec { display:grid; gap:.6rem; min-width:0; }
+.mock-sec > legend { display:flex; align-items:center; gap:.5rem; font-weight:600; font-size:.95rem; margin-bottom:.55rem; }
+.mock-num { width:1.45rem; height:1.45rem; border-radius:999px; display:grid; place-items:center; font-size:.72rem; font-weight:700; background:var(--soft); border:1px solid var(--line); }
+.mock-people { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:.5rem; }
+.mock-people .mock-person { position:relative; text-align:center; padding:.6rem .4rem; }
+.mock-people .mock-person-pic { width:min(4.4rem, 100%); }
+.mock-duo { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.5rem; }
+.mock-trio { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:.5rem; }
+.mock-choice, .mock-pill, .mock-seg > label { position:relative; cursor:pointer; border:1px solid var(--line); background:var(--panel); }
+.mock-choice input, .mock-pill input, .mock-seg input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:inherit; }
+.mock-choice { display:grid; gap:.2rem; align-content:start; padding:.65rem .7rem; border-radius:.9rem; font-size:.875rem; }
+.mock-pill { display:inline-flex; align-items:center; min-height:2.6rem; padding:.35rem .95rem; border-radius:999px; font-size:.85rem; }
+.mock-seg { display:flex; padding:.25rem; gap:.25rem; border-radius:.9rem; background:var(--soft); border:1px solid var(--line); }
+.mock-seg > label { flex:1 1 0; display:grid; justify-items:center; gap:.05rem; padding:.45rem .3rem; border-radius:.7rem; border-color:transparent; background:transparent; font-size:.85rem; text-align:center; }
+.mock-choice:has(input:checked), .mock-pill:has(input:checked) { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow:inset 0 0 0 1px var(--accent); }
+.mock-seg > label:has(input:checked) { background:var(--panel); border-color:var(--accent); box-shadow:0 1px 3px rgb(0 0 0 / .1); }
+.mock-choice:has(input:disabled), .mock-pill:has(input:disabled), .mock-seg > label:has(input:disabled) { opacity:.55; cursor:not-allowed; }
+.mock-choice:has(input:focus-visible), .mock-pill:has(input:focus-visible), .mock-seg > label:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
+.mock-bars { display:flex; align-items:flex-end; gap:.18rem; height:1rem; margin-bottom:.15rem; }
+.mock-bars span { width:.32rem; border-radius:2px; background:var(--line); }
+.mock-bars span:nth-child(1) { height:40%; } .mock-bars span:nth-child(2) { height:70%; } .mock-bars span:nth-child(3) { height:100%; }
+.mock-bars span[data-on] { background:var(--accent); }
+.mock-go { display:grid; gap:.6rem; padding-top:1rem; border-top:1px solid var(--line); }
+.mock-summary { font-size:.85rem; margin:0; }
+.mock-summary::before { content:"✓ "; }
+.mock-cta { min-height:3.5rem; justify-content:center; font-size:1.02rem; width:100%; }
 .mock-stage { position:relative; display:grid; gap:.75rem; }
 .mock-tile { position:relative; border-radius:1.1rem; overflow:hidden; background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 16%, var(--soft)), var(--soft));
   border:1px solid var(--line); display:grid; place-items:center; transition:box-shadow .2s ease; }

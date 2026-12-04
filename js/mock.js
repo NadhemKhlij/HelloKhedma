@@ -55,6 +55,10 @@
 //   no report or history (Anna gives her feedback aloud; the transcript can be downloaded from the end screen).
 //   "hk.mock.prefs". countFeature("mock") once a day. Smoke tests: practice mode with typed answers to the report (with
 //   the learner's questions and a retry), the microphone check, the voice choice, the tracker's "Practise".
+// - Set-up page layout (2026-12-04, from the owner's design mock-up): steps (Set-up · Interview · Report), a preview tile
+//   (the chosen interviewer in a corner, the microphone level, "Preview my camera" on request: picture only, stopped at the
+//   start or when the page is left), big tool buttons and switches (microphone check, voice, camera, interviewer's voice,
+//   hands-free, record), the privacy note, then the numbered settings with a summary above the start button.
 import { $, h, ls, toast, download } from "./lib.js";
 import { t, tn, lang, LOCALE, fetchContent } from "./i18n.js";
 import { sb } from "./supabase.js";
@@ -229,6 +233,15 @@ window.addEventListener("hashchange", () => {
 
 // The microphone check of the set-up page ({ media, mic, stream, m, mon }); "Start" hands its microphone to the room.
 let test = null, engineWatch = null;
+// "Preview my camera" on the set-up page: the getUserMedia promise, and how the page puts the tile back.
+let peek = null, stopPeekView = () => {};
+function stopPeek() {
+  if (!peek) return;
+  const got = peek;
+  peek = null;
+  got.then((st) => st.getTracks().forEach((tr) => tr.stop())).catch(() => {});
+  stopPeekView();
+}
 let target = null; // the job to practise for ("🎙️ Practise" in the tracker): { title, company, offer }
 const targetName = (x) => [x.title, x.company].filter(Boolean).join(" · ");
 
@@ -265,6 +278,7 @@ const mediaError = (err) => (err?.name === "NotAllowedError"
   ? t("The browser blocked the microphone or the camera. Allow it in the site settings, or choose typed answers without the camera.")
   : t("The microphone or camera could not start: {msg}", { msg: err?.message || err }));
 function closeTest() {
+  stopPeek();
   if (!test) return;
   const tt = test;
   test = null;
@@ -301,11 +315,14 @@ function renderSetup(root, p) {
   const engineNote = h("p", { class: "mute text-xs", id: "mockEngineNote" });
   let loading = null; // download progress of the speech engine (0..1) once it started
   const meter = h("span", { class: "mock-meter", "aria-hidden": "true" }, h("span"));
-  const micStatus = h("span", { class: "text-sm", "aria-live": "polite" });
-  const micBtn = h("button", { type: "button", class: "btn-ghost", onClick: () => checkMic() }, t("🎙️ Check my microphone"));
-  const micBox = h("div", { class: "flex flex-wrap items-center gap-3" }, micBtn, meter, micStatus);
+  const micStatus = h("p", { class: "text-sm", "aria-live": "polite" });
+  const micLabel = h("span", {}, t("🎙️ Check my microphone"));
+  const micBtn = h("button", { type: "button", class: "mock-tool", onClick: () => checkMic() }, micLabel);
+  const micBox = h("div", { class: "contents" }, micBtn);
+  const meterBox = h("div", { class: "mock-level" }, meter, h("span", { "aria-hidden": "true" }, t("Microphone")));
   const showEngineNote = (voiceChosen) => {
     micBox.hidden = !canVoice || !voiceChosen;
+    meterBox.hidden = micBox.hidden;
     engineNote.textContent = !canVoice ? t("Voice answers need a recent browser with microphone access: answers are typed on this one.")
       : !voiceChosen ? "" : engineReady() ? t("Speech engine ready.")
       : loading != null ? t("Downloading the speech engine: {pct}% (about 100 MB, only the first time). It runs on your device: your voice is never uploaded.", { pct: Math.round(loading * 100) })
@@ -345,7 +362,7 @@ function renderSetup(root, p) {
           micStatus.textContent = t("✓ I can hear you ({name}).", { name });
         },
       });
-      micBtn.textContent = t("Check again");
+      micLabel.textContent = t("Check again");
     }).catch((err) => {
       if (test === tt) closeTest();
       micStatus.style.color = "var(--bad)";
@@ -380,62 +397,152 @@ function renderSetup(root, p) {
     : t("Sign in to talk live with Anna, our video interviewer (beta)."));
   // Anna is a video call: "Show my camera" is ticked when she is chosen (owner, 2026-12-04), until the learner changes it.
   let camTouched = false;
-  const syncLive = () => {
-    const live = !!INTERVIEWERS[new FormData(form).get("who")]?.live;
+  // Keeps the page in step with the form: Anna's note, the camera, the interviewer in the corner of the preview, the
+  // camera's state, the option notes, the speech engine note and the summary above the start button.
+  const sync = () => {
+    const f = new FormData(form), who = f.get("who") || "Sarah", live = !!INTERVIEWERS[who]?.live;
     liveNote.hidden = signedIn && !live;
     const cam = form.elements.camera;
     if (cam && !cam.disabled && !camTouched) cam.checked = live || !!pr.camera;
+    pip.replaceChildren(h("span", { class: "mock-person-pic" }, avatar(who)), h("span", {}, who));
+    const camOn = !!cam?.checked;
+    youChip.textContent = f.get("answer") === "voice" && canVoice ? t("🎙️ Speak") : t("⌨️ Type");
+    if (!peek) camOff.replaceChildren(h("span", { class: "text-3xl", "aria-hidden": "true" }, camOn ? "📷" : "🚫"),
+      h("b", {}, camOn ? t("Camera on for the interview") : t("Camera off")),
+      camOn ? h("button", { type: "button", class: "btn-ghost text-sm", onClick: () => peekCamera() }, t("Preview my camera"))
+        : h("span", { class: "text-sm mute" }, t("You can do the interview with your voice only, or by typing.")));
+    for (const [name, id] of [["camera", "mockHintCamera"], ["handsFree", "mockHintHandsFree"], ["record", "mockHintRecord"]]) {
+      const li = form.querySelector(`#${id}`);
+      if (li) li.hidden = !f.get(name);
+    }
+    showEngineNote(f.get("answer") === "voice");
+    const type = { behavioral: t("HR screening"), technical: t("Technical interview"), mixed: t("Hiring manager") }[f.get("focus")] || "";
+    const level = { junior: t("Junior"), mid: t("Mid-level"), senior: t("Senior") }[f.get("level")] || "";
+    summary.textContent = live ? t("Live video interview with {name} · 10 min", { name: who })
+      : t("{type} · {level} · {n} questions with {name}", { type, level, n: f.get("length") || 5, name: who });
   };
-  const form = h("form", { class: "panel grid gap-5", onSubmit: (e) => { e.preventDefault(); start(); } },
+  // "Preview my camera": the picture only, in the preview tile; stopped at the start, when the camera is unticked or the
+  // page is left (stopPeek).
+  function peekCamera() {
+    stopPeek();
+    const got = navigator.mediaDevices.getUserMedia({ video: VIDEO });
+    peek = got;
+    got.then((st) => {
+      if (peek !== got) { st.getTracks().forEach((tr) => tr.stop()); return; }
+      peekVideo.srcObject = st; peekVideo.hidden = false; camOff.hidden = true;
+      peekVideo.play?.().catch(() => {});
+    }).catch((err) => {
+      if (peek === got) peek = null;
+      toast(err?.name === "NotAllowedError" ? t("The browser blocked the camera. Allow it in the site settings (the icon in the address bar).")
+        : t("The camera could not start: {msg}", { msg: err?.message || err }));
+    });
+  }
+  stopPeekView = () => { peekVideo.srcObject = null; peekVideo.hidden = true; camOff.hidden = false; if (form.isConnected) sync(); };
+  const pip = h("div", { class: "mock-pip", "aria-hidden": "true" });
+  const camOff = h("div", { class: "mock-peek-off" });
+  const peekVideo = h("video", { class: "mock-peek", muted: true, playsinline: true, autoplay: true, hidden: true });
+  peekVideo.muted = true;
+  const youChip = h("span", { class: "mock-tag" });
+  const tile = h("div", { class: "mock-preview" }, peekVideo, camOff,
+    h("div", { class: "mock-tags" }, h("span", { class: "mock-tag" }, t("You")), youChip), pip, meterBox);
+  const hint = (id, text) => h("li", { id, hidden: true }, text);
+  const hints = h("ul", { class: "mock-hints" },
+    hint("mockHintCamera", t("Show my camera, like a video call: eye contact, smile and posture are measured on your device (no picture is kept or sent)")),
+    hint("mockHintHandsFree", t("Hands-free: stop recording when I pause for a few seconds")),
+    hint("mockHintRecord", t("Record the interview to watch it again (your microphone and camera, kept in this browser only, never uploaded; the last 2 interviews)")));
+  const tool = (name, icon, label, extra = {}) => h("label", { class: "mock-tool" },
+    h("span", { class: "mock-tool-icon", "aria-hidden": "true" }, icon), h("span", {}, label),
+    h("input", { type: "checkbox", name, checked: !!pr[name], class: "mock-switch", ...extra }));
+  const num = (n) => h("span", { class: "mock-num", "aria-hidden": "true" }, n);
+  const section = (n, title, ...kids) => h("fieldset", { class: "mock-sec" }, h("legend", {}, num(n), title), ...kids);
+  const pill = (name, value, label, extra = {}) => h("label", { class: "mock-pill" },
+    h("input", { type: "radio", name, value, checked: String(pr[name]) === String(value), ...extra }), h("span", {}, label));
+  const card = (name, value, label, sub, extra = {}, pre = null) => h("label", { class: "mock-choice" },
+    h("input", { type: "radio", name, value, checked: String(pr[name]) === String(value), ...extra }),
+    pre, h("span", { class: "font-medium" }, label), sub ? h("span", { class: "mute text-xs" }, sub) : null);
+  const bars = (n) => h("span", { class: "mock-bars", "aria-hidden": "true" }, [1, 2, 3].map((i) => h("span", { "data-on": i <= n ? "1" : null })));
+  const TONE = { Sarah: t("Drawn portrait"), Nadhem: t("3D"), Anna: t("🎥 Live video · beta") };
+  const summary = h("p", { class: "mock-summary", "aria-live": "polite" });
+
+  const form = h("form", { class: "grid gap-5", onSubmit: (e) => { e.preventDefault(); start(); },
+    onChange: (e) => { if (e.target.name === "camera") { camTouched = true; if (!e.target.checked) stopPeek(); } sync(); } },
+    h("ol", { class: "mock-steps", "aria-label": t("Steps") },
+      h("li", { "aria-current": "step" }, h("span", { "aria-hidden": "true" }, "1"), t("Set-up")),
+      h("li", {}, h("span", { "aria-hidden": "true" }, "2"), t("The interview")),
+      h("li", {}, h("span", { "aria-hidden": "true" }, "3"), t("Your report"))),
     h("div", { class: "grid gap-1" },
-      h("h2", { class: "!mb-0" }, t("Set up your interview")),
-      h("p", { class: "mute text-sm" }, t("{path} · questions recruiters ask for this role", { path: p.name }))),
+      h("h2", { class: "serif !mb-0 mock-hello" }, t("Ready when you are.")),
+      h("p", { class: "mute text-sm" }, t("{path} · questions recruiters ask for this role", { path: p.name }), " · ",
+        t("Check your microphone, choose your interviewer and practise without pressure, as often as you like."))),
     target ? h("div", { class: "flex flex-wrap items-center gap-2 rounded-lg p-3 text-sm", style: "background:var(--soft)", id: "mockTarget" },
       h("span", {}, "🎯 ", t("Practising for: {job}", { job: targetName(target) })),
       h("button", { type: "button", class: "underline mute text-xs ml-auto", onClick: () => { target = null; renderSetup(root, p); } }, t("Not for this job"))) : null,
-    h("fieldset", { class: "grid gap-2" }, h("legend", { class: "font-semibold text-sm mb-1" }, t("Your interviewer")),
-      h("div", { class: "flex flex-wrap gap-3" }, Object.keys(INTERVIEWERS).map((who) => h("label", { class: "mock-person" },
-        h("input", { type: "radio", name: "who", value: who, checked: pr.who === who, disabled: !!INTERVIEWERS[who].live && !signedIn,
-          onChange: () => syncLive() }),
-        h("span", { class: "mock-person-pic" }, avatar(who)), h("span", { class: "font-medium" }, who),
-        INTERVIEWERS[who].live ? h("span", { class: "mute text-xs" }, t("🎥 Live video · beta")) : null))),
-      liveNote,
-      synth ? h("div", {}, h("button", { type: "button", class: "btn-ghost text-sm", onClick: () => hearVoice() }, t("▶ Hear the voice"))) : null),
-    group(t("Interviewer"),
-      radio("ai", "true", t("🤖 AI interviewer"), { disabled: !signedIn }),
-      radio("ai", "false", t("📋 Practice without AI"))),
-    aiNote,
-    group(t("Length"), radio("length", 3, t("3 questions · about 10 min")), radio("length", 5, t("5 questions · about 20 min")), radio("length", 7, t("7 questions · about 30 min"))),
-    group(t("Interview type"), radio("focus", "behavioral", t("HR screening")), radio("focus", "technical", t("Technical interview")),
-      radio("focus", "mixed", t("Hiring manager"))),
-    group(t("Interviewer style"), radio("style", "friendly", t("😊 Friendly")), radio("style", "challenging", t("🧐 Challenging"))),
-    group(t("Level"), radio("level", "junior", t("Junior")), radio("level", "mid", t("Mid-level")), radio("level", "senior", t("Senior"))),
-    group(t("How you answer"),
-      radio("answer", "voice", t("🎙️ Speak"), { disabled: !canVoice, onChange: () => showEngineNote(true) }),
-      radio("answer", "type", t("⌨️ Type"), { onChange: () => showEngineNote(false) })),
-    engineNote,
-    micBox,
-    h("div", { class: "grid gap-2" },
-      check("voiceOn", t("The interviewer speaks aloud")),
-      naturalBox,
-      check("handsFree", t("Hands-free: stop recording when I pause for a few seconds")),
-      check("camera", t("Show my camera, like a video call: eye contact, smile and posture are measured on your device (no picture is kept or sent)"), { disabled: !navigator.mediaDevices?.getUserMedia, onChange: () => { camTouched = true; } }),
-      check("record", t("Record the interview to watch it again (your microphone and camera, kept in this browser only, never uploaded; the last 2 interviews)"), { disabled: !window.MediaRecorder })),
-    signedIn && cv?.text?.trim() ? h("label", { class: "flex items-start gap-2 text-sm", id: "mockCvBox" },
-      h("input", { type: "checkbox", name: "useCv", class: "mt-1" }),
-      h("span", {}, t("Ask me about my CV (AI interviewer): the text of your CV “{name}” is sent to Claude, Anthropic's AI, for this interview only, to ask about your own experience. HelloKhedma does not store it.", { name: cv.name || t("My CV") }))) : null,
-    signedIn ? h("details", { class: "grid gap-2" }, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("Prepare for a specific job offer (AI interviewer)")),
-      h("div", { class: "grid gap-2 mt-2" }, offerPick, offerBox)) : null,
-    h("div", { class: "flex flex-wrap items-center gap-3" },
-      h("button", { type: "submit", class: "btn", id: "mockStart" }, t("Start the interview")),
-      !signedIn ? h("button", { type: "button", class: "btn-ghost", onClick: () => $("#authOpen")?.click() }, t("Sign in")) : null,
-      h("span", { class: "mute text-xs" }, t("Find a quiet place. You can end the interview at any time."))),
-    h("div", { class: "rounded-lg p-3 grid gap-2 text-sm", style: "background:var(--soft)", id: "mockPitchBox" },
-      h("p", {}, h("b", {}, t("⏱️ 60-second pitch")), " · ", t("Practise “Tell me about yourself” in one minute, with the settings above: who you are, what you have done, what you want next.")),
-      h("button", { type: "button", class: "btn-ghost justify-self-start", id: "mockPitchStart", onClick: () => start(true) }, t("Start the pitch drill"))),
-    msg);
+    h("div", { class: "mock-setup" },
+      h("div", { class: "mock-left" },
+        tile,
+        h("div", { class: "mock-tools", role: "group", "aria-label": t("Microphone, camera and sound") },
+          micBox,
+          synth ? h("button", { type: "button", class: "mock-tool", onClick: () => hearVoice() }, h("span", {}, t("▶ Hear the voice"))) : null,
+          tool("camera", "📷", t("Camera"), { disabled: !navigator.mediaDevices?.getUserMedia, "aria-describedby": "mockHintCamera" }),
+          tool("voiceOn", "🗣️", t("Interviewer's voice")),
+          tool("handsFree", "✋", t("Hands-free"), { "aria-describedby": "mockHintHandsFree" }),
+          tool("record", "⏺️", t("Record"), { disabled: !window.MediaRecorder, "aria-describedby": "mockHintRecord" })),
+        micStatus,
+        engineNote,
+        hints,
+        h("p", { class: "mock-privacy" }, h("span", { "aria-hidden": "true" }, "🔒"),
+          h("span", {}, t("Your microphone and camera stay on this device: speech is turned into text in your browser, and a recording, if you choose one, is kept in this browser only. With the AI interviewer, only the text of your answers is sent. Anna (live video) is the exception: her notice comes before the call.")))),
+      h("div", { class: "panel mock-settings" },
+        h("h3", { class: "font-semibold" }, t("Settings")),
+        section("1", t("Your interviewer"),
+          h("div", { class: "mock-people" }, Object.keys(INTERVIEWERS).map((who) => h("label", { class: "mock-person" },
+            h("input", { type: "radio", name: "who", value: who, checked: pr.who === who, disabled: !!INTERVIEWERS[who].live && !signedIn }),
+            h("span", { class: "mock-person-pic" }, avatar(who)), h("span", { class: "font-medium" }, who),
+            h("span", { class: "mute text-xs" }, TONE[who])))),
+          liveNote),
+        section("2", t("AI or practice"),
+          h("div", { class: "mock-duo" },
+            card("ai", "true", t("🤖 AI interviewer"), t("Follow-up questions and a full report"), { disabled: !signedIn }),
+            card("ai", "false", t("📋 Practice without AI"), t("Fixed questions and model answers"))),
+          aiNote),
+        section("3", t("Interview type"),
+          h("div", { class: "flex flex-wrap gap-2" }, pill("focus", "behavioral", t("HR screening")), pill("focus", "technical", t("Technical interview")),
+            pill("focus", "mixed", t("Hiring manager"))),
+          h("fieldset", { class: "grid gap-2" }, h("legend", { class: "text-sm font-medium mb-1" }, t("Interviewer style")),
+            h("div", { class: "flex flex-wrap gap-2" }, pill("style", "friendly", t("😊 Friendly")), pill("style", "challenging", t("🧐 Challenging"))))),
+        section("4", t("Level"),
+          h("div", { class: "mock-trio" },
+            card("level", "junior", t("Junior"), t("0-2 years"), {}, bars(1)),
+            card("level", "mid", t("Mid-level"), t("2-5 years"), {}, bars(2)),
+            card("level", "senior", t("Senior"), t("5+ years"), {}, bars(3)))),
+        section("5", t("Length"),
+          h("div", { class: "mock-seg" },
+            [[3, "10"], [5, "20"], [7, "30"]].map(([n, min]) => h("label", {},
+              h("input", { type: "radio", name: "length", value: n, checked: Number(pr.length) === n,
+                "aria-label": t("{n} questions · about {min} min", { n, min }) }),
+              h("span", { class: "font-medium", "aria-hidden": "true" }, t("{n} questions", { n })), h("span", { class: "text-xs mute", "aria-hidden": "true" }, t("about {min} min", { min })))))),
+        section("6", t("How you answer"),
+          h("div", { class: "mock-seg" },
+            h("label", {}, h("input", { type: "radio", name: "answer", value: "voice", checked: pr.answer === "voice", disabled: !canVoice }), h("span", { class: "font-medium" }, t("🎙️ Speak"))),
+            h("label", {}, h("input", { type: "radio", name: "answer", value: "type", checked: pr.answer !== "voice" }), h("span", { class: "font-medium" }, t("⌨️ Type"))))),
+        h("div", { class: "grid gap-2" },
+          naturalBox,
+          signedIn && cv?.text?.trim() ? h("label", { class: "flex items-start gap-2 text-sm", id: "mockCvBox" },
+            h("input", { type: "checkbox", name: "useCv", class: "mt-1" }),
+            h("span", {}, t("Ask me about my CV (AI interviewer): the text of your CV “{name}” is sent to Claude, Anthropic's AI, for this interview only, to ask about your own experience. HelloKhedma does not store it.", { name: cv.name || t("My CV") }))) : null,
+          signedIn ? h("details", { class: "grid gap-2" }, h("summary", { class: "cursor-pointer text-sm font-medium" }, t("Prepare for a specific job offer (AI interviewer)")),
+            h("div", { class: "grid gap-2 mt-2" }, offerPick, offerBox)) : null),
+        h("div", { class: "mock-go" },
+          summary,
+          h("button", { type: "submit", class: "btn mock-cta", id: "mockStart" }, "▶ ", t("Start the interview")),
+          !signedIn ? h("button", { type: "button", class: "btn-ghost", onClick: () => $("#authOpen")?.click() }, t("Sign in")) : null,
+          h("p", { class: "mute text-xs text-center" }, t("Find a quiet place. You can end the interview at any time.")),
+          h("div", { class: "rounded-lg p-3 grid gap-2 text-sm", style: "background:var(--soft)", id: "mockPitchBox" },
+            h("p", {}, h("b", {}, t("⏱️ 60-second pitch")), " · ", t("Practise “Tell me about yourself” in one minute, with the settings above: who you are, what you have done, what you want next.")),
+            h("button", { type: "button", class: "btn-ghost justify-self-start", id: "mockPitchStart", onClick: () => start(true) }, t("Start the pitch drill"))),
+          msg))));
   if (!signedIn) form.querySelector('input[name="ai"][value="false"]').checked = true;
-  syncLive();
+  sync();
   if (target) { // the job from the tracker: its offer in the offer box, the AI interviewer when signed in
     offerBox.value = String(target.offer || "").slice(0, MAX_OFFER);
     form.querySelector("details")?.setAttribute("open", "");
@@ -505,6 +612,7 @@ function renderSetup(root, p) {
     const questions = !pitch ? chooseQuestions(content, opts.length, opts.focus)
       : intro ? [{ id: intro.id, text: intro.q, model: intro.model || "", tips: intro.tips || [], why: intro.why || "", kind: "behavioral", course: null, example: intro.example || "" }] : [];
     if (!questions.length) { msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("No questions for this path yet."))); return; }
+    stopPeek();
     const got = acquire(opts);
     $("#mockStart").disabled = true;
     $("#mockPitchStart").disabled = true;

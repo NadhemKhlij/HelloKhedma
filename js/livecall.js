@@ -62,14 +62,20 @@ async function tokens(body) {
 }
 
 export function openLive(root, { p, opts, stream, onDone }) {
-  const video = h("video", { autoplay: true, playsinline: true, class: "mock-live-video" });
+  const video = h("video", { autoplay: true, playsinline: true, disablepictureinpicture: true, class: "mock-live-video" });
+  // "Show my camera" ticked: the learner's own picture in the corner of Anna's tile, like a video call. It stays on the
+  // device: only the microphone is streamed. The tile gets the video tracks alone and is muted (no echo, as in mock.js).
+  const camTracks = stream?.getVideoTracks() || [];
+  const selfView = camTracks.length ? h("video", { autoplay: true, playsinline: true, class: "mock-video" }) : null;
+  if (selfView) { selfView.muted = true; selfView.volume = 0; selfView.srcObject = new MediaStream(camTracks); }
   const audio = h("audio", { autoplay: true });
   const them = h("div", { class: "mock-tile mock-them mock-them-live", "data-state": "thinking" },
     h("span", { class: "mock-portrait", "aria-hidden": "true" },
       h("img", { src: "icons/interviewers/anna.svg", alt: "", class: "mock-face", decoding: "async" })),
     h("div", { class: "mock-3d", "aria-hidden": "true" }, video), audio,
     h("span", { class: "mock-name" }, NAME, h("span", { class: "mute" }, ` · ${t("AI-generated interviewer")}`)),
-    h("span", { class: "mock-dots", "aria-hidden": "true" }, h("span"), h("span"), h("span")));
+    h("span", { class: "mock-dots", "aria-hidden": "true" }, h("span"), h("span"), h("span")),
+    selfView ? h("div", { class: "mock-tile mock-me" }, selfView, h("span", { class: "mock-name" }, t("You"))) : null);
   const status = h("p", { class: "mock-status", role: "status" }, t("Connecting to Anna…"));
   const caption = h("p", { class: "mock-caption", "aria-live": "polite" });
   const heard = h("p", { class: "mock-live", "aria-label": t("What Anna heard") });

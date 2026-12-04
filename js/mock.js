@@ -450,7 +450,10 @@ function renderSetup(root, p) {
     const go = h("button", { type: "button", class: "btn", disabled: true, id: "mockLiveGo", onClick: () => {
       msg.replaceChildren(h("p", { class: "mute text-sm" }, t("Connecting…")));
       closeTest();
-      const media = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, ...AUDIO } });
+      const mic = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, ...AUDIO } });
+      // "Show my camera": asked in the same click; if it is refused, the call goes on without it.
+      const media = !opts.camera ? mic : mic.then((a) => navigator.mediaDevices.getUserMedia({ video: VIDEO })
+        .then((v) => new MediaStream([...a.getAudioTracks(), ...v.getVideoTracks()]), () => a));
       Promise.all([media, import("./livecall.js")]).then(([stream, m]) => {
         live = m.openLive(root, { p, opts, stream, onDone: () => { live = null; renderMock(); } });
         $("#h-mock")?.scrollIntoView({ block: "start" });

@@ -18,6 +18,13 @@
 //   7. The end (2026-12-04, owner: "no feedback after finishing"): when the learner answered, onReport(lines, reason)
 //      hands the transcript to js/mock.js, which turns it into the usual written report (questions, answers, the AI
 //      review on request); otherwise an end screen with the transcript.
+//   8. Your words (2026-12-04, owner: "the transcript was full of errors"): Gemini's transcript of the learner is a
+//      quick side transcription (weak on accents, French and tech words), and the written report and its AI review are
+//      built on it. So the learner's microphone is also transcribed on the device by Whisper (js/speech.js, as for Sarah
+//      and Nadhem; the audio does not leave the device for this): it listens while Anna is silent (Simli "silent" →
+//      listen, "speaking" → stop), and each piece replaces Gemini's text of the lines said in that window. Gemini's
+//      text stays where Whisper has nothing (engine still loading, the learner talking over Anna). The end waits for the
+//      last pieces (WHISPER_WAIT_MS at most) before the report.
 // openLive(root, { p, opts, stream, onDone, onReport }) → { stop() }; `stream` is the microphone, opened in the click (echo
 // cancellation on), stopped here. onDone() runs when the learner leaves the end screen; onReport(lines, reason) with
 // lines = [{ who: "interviewer" | "candidate", text, seconds }].
@@ -25,9 +32,10 @@ import { h, download } from "./lib.js";
 import { t, lang } from "./i18n.js";
 import { sb } from "./supabase.js";
 import { GeminiToSimli, PCM_16K, bytesToBase64, startMicCapture } from "./liveaudio.js";
+import { voiceSupported, loadEngine, openMic } from "./speech.js";
 
 const GEMINI_WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
-const MIC_CHUNK_MS = 40, SETUP_TIMEOUT_MS = 15_000, TIME_CHECK_S = 90;
+const MIC_CHUNK_MS = 40, SETUP_TIMEOUT_MS = 15_000, TIME_CHECK_S = 90, WHISPER_WAIT_MS = 20_000;
 const NAME = "Anna";
 const utf8 = new TextDecoder();
 const L = lang === "fr" ? "fr" : "en";
@@ -94,7 +102,24 @@ export function openLive(root, { p, opts, stream, onDone, onReport }) {
     h("p", { class: "mute text-xs" }, t("Anna is an AI-generated interviewer. Your voice goes live to Google (Gemini) and Anna's voice to Simli to make her video; HelloKhedma records nothing. Talk normally: you can interrupt her."))));
 
   let simli = null, ws = null, capture = null, out = null, tick = null, stopped = false, live = false, goAway = false;
-  const lines = []; // [{ who: "Anna" | "You", text, t0, t1 (ms: first and last piece heard), done }]
+  const lines = []; // [{ who: "Anna" | "You", text, t0, t1 (ms: first and last piece heard), done, win, whisper }]
+  // Whisper on the learner's microphone (step 8): win = the listening window a line was said in.
+  let mic = null, listening = null, win = 0;
+  const pending = [];
+  const startWindow = () => {
+    if (!mic || listening || stopped) return;
+    const w = ++win;
+    const l = mic.listen({ lang: L, autoStop: false });
+    listening = l;
+    pending.push(l.done.then((r) => {
+      const said = lines.filter((x) => x.who !== NAME && x.win === w);
+      const text = (r?.text || "").trim();
+      if (!said.length || !text) return;
+      said[0].whisper = text; // the whole window's words on its first line, the others emptied
+      for (const x of said.slice(1)) x.whisper = "";
+    }).catch(() => {}));
+  };
+  const stopWindow = () => { const l = listening; listening = null; l?.stop(); };
   const started = Date.now();
   // Gemini sends both transcripts in pieces, and the two sides can overlap (the learner's words often arrive while
   // Anna starts answering): each piece goes on the open line of its own speaker, so turns are not cut into each other.
@@ -104,7 +129,7 @@ export function openLive(root, { p, opts, stream, onDone, onReport }) {
     let open = null;
     for (let i = lines.length - 1; i >= 0 && !open; i--) if (lines[i].who === who && !lines[i].done) open = lines[i];
     if (open) { open.text += text; open.t1 = now; }
-    else lines.push(open = { who, text: text.trimStart(), t0: now, t1: now });
+    else lines.push(open = { who, text: text.trimStart(), t0: now, t1: now, win: listening ? win : 0 });
     if (who === NAME) caption.textContent = open.text;
     else heard.textContent = open.text;
   };
@@ -114,6 +139,7 @@ export function openLive(root, { p, opts, stream, onDone, onReport }) {
   function cleanup() {
     stopped = true;
     clearInterval(tick);
+    stopWindow();
     capture?.stop(); capture = null;
     stream?.getTracks().forEach((tr) => tr.stop());
     const sock = ws; ws = null;
@@ -122,12 +148,20 @@ export function openLive(root, { p, opts, stream, onDone, onReport }) {
     s?.stop?.().catch?.(() => {});
     out = null;
     window.removeEventListener("pagehide", cleanup);
+    mic?.close(); mic = null;
   }
 
   // The end screen: why it ended, the transcript (in memory only), back to the set-up page.
-  function end(reason = "") {
+  async function end(reason = "") {
     if (stopped) return;
+    stopWindow();
     cleanup();
+    // The last pieces Whisper is still transcribing, then its words in place of Gemini's (step 8).
+    if (pending.length) {
+      setState("thinking", t("Finishing the transcript…"));
+      await Promise.race([Promise.all(pending), new Promise((r) => setTimeout(r, WHISPER_WAIT_MS))]);
+      for (const l of lines) if (typeof l.whisper === "string") l.text = l.whisper;
+    }
     // The call took place and the learner answered: the written report (js/mock.js), as for the other interviewers.
     const answered = lines.filter((l) => l.who !== NAME && l.text.trim()).map((l) => l.text).join(" ");
     if (live && onReport && answered.split(/\s+/).length >= 15) {
@@ -139,7 +173,7 @@ export function openLive(root, { p, opts, stream, onDone, onReport }) {
       h("h2", { class: "!mb-0" }, t("Interview with Anna ended")),
       reason ? h("p", { class: "text-sm", style: "color:var(--warn)" }, reason) : null,
       h("p", { class: "mute text-sm" }, live
-        ? t("Anna gave her feedback aloud at the end. The transcript below is Gemini's, in this page only: download it to keep it.")
+        ? t("Anna gave her feedback aloud at the end. The transcript below stays in this page only: download it to keep it.")
         : t("The call did not start.")),
       text ? h("details", { class: "text-sm rounded-lg p-3", style: "background:var(--soft)" },
         h("summary", { class: "cursor-pointer font-medium" }, t("Transcript")), h("p", { class: "mt-2 whitespace-pre-wrap" }, text)) : null,
@@ -180,8 +214,8 @@ export function openLive(root, { p, opts, stream, onDone, onReport }) {
       const s = new SimliClient(tk.simli, video, audio, null, LogLevel.ERROR);
       s.on("error", (detail) => { if (simli === s) end(t("Anna's video stopped: {msg}", { msg: String(detail) })); });
       s.on("stop", () => { if (simli === s) end(t("Anna's video session ended.")); });
-      s.on("speaking", () => { if (simli === s) setState("speaking", t("Anna is speaking…")); });
-      s.on("silent", () => { if (simli === s && live) setState("listening", t("Listening…")); });
+      s.on("speaking", () => { if (simli === s) { stopWindow(); setState("speaking", t("Anna is speaking…")); } });
+      s.on("silent", () => { if (simli === s && live) { startWindow(); setState("listening", t("Listening…")); } });
       simli = s;
       await s.start();
       if (stopped) return;
@@ -216,6 +250,11 @@ export function openLive(root, { p, opts, stream, onDone, onReport }) {
         sock.send(JSON.stringify({ realtimeInput: { audio: { data: bytesToBase64(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)), mimeType: `audio/pcm;rate=${PCM_16K}` } } }));
       });
       if (stopped) { capture.stop(); return; }
+      // Whisper on the same microphone (step 8): its engine loads in the background (cached after the first time).
+      if (voiceSupported()) {
+        loadEngine().catch((err) => console.warn("Speech engine:", err?.message));
+        mic = await openMic(stream).catch((err) => { console.warn("Whisper microphone:", err?.message); return null; });
+      }
       sock.send(JSON.stringify({ realtimeInput: { text: "Hello!" } })); // Anna greets first
       live = true;
       setState("listening", t("Anna is starting…"));

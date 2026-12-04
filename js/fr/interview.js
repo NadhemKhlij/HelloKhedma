@@ -408,7 +408,8 @@ export default {
   // Anna, the live video interviewer (js/livecall.js, js/mock.js, 2026-12-04)
   "AI-generated interviewer": "recruteuse générée par IA",
   "Anna (beta) talks with you live, like a video call: you speak, she answers and asks follow-up questions, then gives spoken feedback. Your voice goes live to Google (Gemini) and her video is made by Simli. 10 minutes, up to {n} live interviews a day. The settings below that apply: interview type, style and level.": "Anna (bêta) parle avec vous en direct, comme en visio : vous parlez, elle répond et pose des questions de relance, puis vous fait un retour à l’oral. Votre voix part en direct chez Google (Gemini) et sa vidéo est produite par Simli. 10 minutes, jusqu’à {n} entretiens en direct par jour. Réglages ci-dessous pris en compte : type d’entretien, style et niveau.",
-  "Anna gave her feedback aloud at the end. The transcript below is Gemini's, in this page only: download it to keep it.": "Anna vous a fait son retour à l’oral à la fin. La transcription ci-dessous est celle de Gemini, sur cette page seulement : téléchargez-la pour la garder.",
+  "Anna gave her feedback aloud at the end. The transcript below stays in this page only: download it to keep it.": "Anna a donné son retour à voix haute à la fin. La transcription ci-dessous reste dans cette page uniquement : téléchargez-la pour la garder.",
+  "Finishing the transcript…": "Fin de la transcription…",
   "Anna is an AI-generated interviewer. Your voice goes live to Google (Gemini) and Anna's voice to Simli to make her video; HelloKhedma records nothing. Talk normally: you can interrupt her.": "Anna est une recruteuse générée par IA. Votre voix part en direct chez Google (Gemini) et celle d’Anna chez Simli pour produire sa vidéo ; HelloKhedma n’enregistre rien. Parlez normalement : vous pouvez l’interrompre.",
   "Anna is speaking…": "Anna parle…",
   "Anna is starting…": "Anna commence…",

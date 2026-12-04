@@ -378,7 +378,14 @@ function renderSetup(root, p) {
   const liveNote = h("p", { class: "mute text-xs", id: "mockLiveNote" }, signedIn
     ? t("Anna (beta) talks with you live, like a video call: you speak, she answers and asks follow-up questions, then gives spoken feedback. Your voice goes live to Google (Gemini) and her video is made by Simli. 10 minutes, up to {n} live interviews a day. The settings below that apply: interview type, style and level.", { n: LIVE_LIMIT })
     : t("Sign in to talk live with Anna, our video interviewer (beta)."));
-  const syncLive = () => { liveNote.hidden = signedIn && !INTERVIEWERS[new FormData(form).get("who")]?.live; };
+  // Anna is a video call: "Show my camera" is ticked when she is chosen (owner, 2026-12-04), until the learner changes it.
+  let camTouched = false;
+  const syncLive = () => {
+    const live = !!INTERVIEWERS[new FormData(form).get("who")]?.live;
+    liveNote.hidden = signedIn && !live;
+    const cam = form.elements.camera;
+    if (cam && !cam.disabled && !camTouched) cam.checked = live || !!pr.camera;
+  };
   const form = h("form", { class: "panel grid gap-5", onSubmit: (e) => { e.preventDefault(); start(); } },
     h("div", { class: "grid gap-1" },
       h("h2", { class: "!mb-0" }, t("Set up your interview")),
@@ -412,7 +419,7 @@ function renderSetup(root, p) {
       check("voiceOn", t("The interviewer speaks aloud")),
       naturalBox,
       check("handsFree", t("Hands-free: stop recording when I pause for a few seconds")),
-      check("camera", t("Show my camera, like a video call: eye contact, smile and posture are measured on your device (no picture is kept or sent)"), { disabled: !navigator.mediaDevices?.getUserMedia }),
+      check("camera", t("Show my camera, like a video call: eye contact, smile and posture are measured on your device (no picture is kept or sent)"), { disabled: !navigator.mediaDevices?.getUserMedia, onChange: () => { camTouched = true; } }),
       check("record", t("Record the interview to watch it again (your microphone and camera, kept in this browser only, never uploaded; the last 2 interviews)"), { disabled: !window.MediaRecorder })),
     signedIn && cv?.text?.trim() ? h("label", { class: "flex items-start gap-2 text-sm", id: "mockCvBox" },
       h("input", { type: "checkbox", name: "useCv", class: "mt-1" }),

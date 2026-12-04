@@ -78,7 +78,7 @@ const L = lang === "fr" ? "fr" : "en";
 const INTERVIEWERS = {
   Sarah: { gender: "F", pic: "sarah" },
   // Anna (2026-12-04): the live video interviewer (js/livecall.js), signed-in users; a placeholder picture on the set-up page.
-  Anna: { gender: "F", live: true, still: "icons/interviewers/anna.svg" },
+  Anna: { gender: "F", live: true, still: "icons/interviewers/anna.webp" },
   Nadhem: { gender: "M", still: "icons/interviewers/nadhem.webp",
     model: { url: "icons/interviewers/nadhem.glb", body: "M",
       baseline: { headRotateX: -0.2, eyeBlinkLeft: -0.1, eyeBlinkRight: -0.1, eyeLookUpLeft: 0, eyeLookUpRight: 0, eyeLookDownLeft: -0.3, eyeLookDownRight: -0.3 } } },

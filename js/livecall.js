@@ -71,7 +71,7 @@ export function openLive(root, { p, opts, stream, onDone }) {
   const audio = h("audio", { autoplay: true });
   const them = h("div", { class: "mock-tile mock-them mock-them-live", "data-state": "thinking" },
     h("span", { class: "mock-portrait", "aria-hidden": "true" },
-      h("img", { src: "icons/interviewers/anna.svg", alt: "", class: "mock-face", decoding: "async" })),
+      h("img", { src: "icons/interviewers/anna.webp", alt: "", class: "mock-face", decoding: "async" })),
     h("div", { class: "mock-3d", "aria-hidden": "true" }, video), audio,
     h("span", { class: "mock-name" }, NAME, h("span", { class: "mute" }, ` · ${t("AI-generated interviewer")}`)),
     h("span", { class: "mock-dots", "aria-hidden": "true" }, h("span"), h("span"), h("span")),

@@ -1379,7 +1379,7 @@ test("mock interview: Anna, the live video interviewer, needs an account; a save
   await expect(anna).toBeDisabled();
   await expect(page.locator('input[name="who"][value="Sarah"]')).toBeChecked();
   await expect(page.locator("#mockLiveNote")).toContainText("Sign in to talk live with Anna");
-  await expect(page.locator(".mock-person img[src$='anna.svg']")).toHaveCount(1);
+  await expect(page.locator(".mock-person img[src$='anna.webp']")).toHaveCount(1);
 });
 
 test("mock interview: a guest practises with typed answers, asks a question, gets the report and tries again", async ({ page }) => {

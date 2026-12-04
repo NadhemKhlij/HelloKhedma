@@ -5,7 +5,10 @@
 // in the room. The browser's own voice still speaks: TalkingHead's English / French rules turn each word into mouth
 // shapes (visemes), timed by the voice's word events when it sends them, otherwise by the syllables of the sentence
 // (same timing as the drawn interviewers' mouth, mock.js lips()). Everything runs on the device; nothing is sent.
-// mount3d(el, model, lang) → a controller { start(text), word(charIndex, charLength), end(), stop() } or null when it
+// Live conversation (js/livecall.js, 2026-12-04): Gemini Live speaks instead of the browser voice; say(text, from) queues
+// the words of each streamed transcript piece one after the other, from the time its audio plays; clear() on barge-in.
+// mount3d(el, model, lang) → a controller { start(text), word(charIndex, charLength), end(), say(text, from), clear(),
+// stop() } or null when it
 // cannot run (no WebGL, reduced motion, a load error, 25 s without the model): mock.js then keeps the still portrait.
 const VISEMES = ["sil", "PP", "FF", "TH", "DD", "kk", "CH", "SS", "nn", "RR", "aa", "E", "I", "O", "U"].map((v) => `viseme_${v}`);
 const MS_PER_SYLLABLE = 190;
@@ -69,7 +72,7 @@ export async function mount3d(el, model, lang = "en") {
   }
   frame = requestAnimationFrame(tick);
 
-  let words = [], timedByWords = false;
+  let words = [], timedByWords = false, cursor = 0;
   const api = {
     head,
     // A sentence starts being heard: its rhythm from the syllables, until the voice sends word events.
@@ -89,6 +92,14 @@ export async function mount3d(el, model, lang = "en") {
       word(m[0], at());
     },
     end() { events = []; head.isSpeaking = false; },
+    // Live: words follow each other from `from` (performance.now() ms, when their audio plays) or the last queued word.
+    say(text, from = at()) {
+      let t = Math.max(from, cursor, at());
+      for (const m of String(text).matchAll(/\S+/g)) t = word(m[0], t) + (/[.!?…]$/.test(m[0]) ? 320 : /[,;:]$/.test(m[0]) ? 200 : 40);
+      cursor = t;
+      head.isSpeaking = true;
+    },
+    clear() { events = []; cursor = 0; head.isSpeaking = false; },
     stop() {
       stopped = true;
       cancelAnimationFrame(frame);

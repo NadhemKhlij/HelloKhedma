@@ -1,6 +1,7 @@
-// Audio for the live video interviewer (#/mock, Anna; js/livecall.js), ported from Simli's Gemini starter
+// Audio for the live interviewers (#/mock, Anna and Nadhem; js/livecall.js), ported from Simli's Gemini starter
 // (github.com/simliai/create-simli-app-gemini, app/utils/audio.ts, MIT). No DOM, nothing sent from here:
 //   microphone (Float32, 44.1/48 kHz) → PCM16 16 kHz → Gemini Live     startMicCapture(stream, rate, ms, onChunk)
+//   Gemini (base64 PCM16 24 kHz)      → played in the page (Nadhem)    new PcmPlayer().push(b64, mime) / reset() / close()
 //   Gemini (base64 PCM16 24 kHz)      → PCM16 16 kHz → Simli           new GeminiToSimli().push(b64, mime) / flush() / reset()
 // Simli takes raw PCM16 little-endian, 16 kHz, mono, no header. Gemini Live takes PCM16 16 kHz in and sends 24 kHz out.
 export const PCM_16K = 16000;
@@ -167,4 +168,47 @@ export async function startMicCapture(stream, rate, chunkMs, onChunk) {
     void ctx?.close().catch(() => {});
     throw err;
   }
+}
+
+// Plays Gemini's voice (base64 PCM16, normally 24 kHz) in this page, gapless (Nadhem's live conversation, js/livecall.js:
+// no Simli, his 3D face is drawn here). push() returns when that piece starts playing in performance.now() ms, so the
+// mouth can follow; endsAt() is when everything queued has been heard; reset() on barge-in; close() at the end.
+export class PcmPlayer {
+  constructor(rate = 24000) {
+    this.ctx = new AudioContext({ sampleRate: rate });
+    this.rate = rate;
+    this.next = 0;
+    this.sources = new Set();
+    this.odd = null;
+  }
+  resume() { return this.ctx.state === "suspended" ? this.ctx.resume() : Promise.resolve(); }
+  push(b64, mime) {
+    let bytes = base64ToBytes(b64);
+    if (this.odd !== null) { const j = new Uint8Array(bytes.length + 1); j[0] = this.odd; j.set(bytes, 1); bytes = j; this.odd = null; }
+    if (bytes.length % 2) { this.odd = bytes[bytes.length - 1]; bytes = bytes.subarray(0, bytes.length - 1); }
+    const pcm = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
+    if (!pcm.length) return this.wall(Math.max(this.next, this.ctx.currentTime));
+    const buf = this.ctx.createBuffer(1, pcm.length, pcmRate(mime, this.rate));
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.ctx.destination);
+    const start = Math.max(this.next, this.ctx.currentTime + 0.05);
+    src.start(start);
+    this.next = start + buf.duration;
+    this.sources.add(src);
+    src.onended = () => this.sources.delete(src);
+    return this.wall(start);
+  }
+  wall(ctxTime) { return performance.now() + (ctxTime - this.ctx.currentTime) * 1000; }
+  endsAt() { return this.wall(Math.max(this.next, this.ctx.currentTime)); }
+  playing() { return this.next > this.ctx.currentTime; }
+  reset() {
+    for (const s of this.sources) { try { s.stop(); } catch { /* not started */ } }
+    this.sources.clear();
+    this.next = 0;
+    this.odd = null;
+  }
+  close() { this.reset(); void this.ctx.close().catch(() => {}); }
 }

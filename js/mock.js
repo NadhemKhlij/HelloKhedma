@@ -53,6 +53,9 @@
 //   function, LIVE_LIMIT a day). A consent box each time (never remembered): the learner's voice goes live to Google and
 //   Anna's voice to Simli. Uses the set-up page's path, level, type and style; not the pitch drill, the CV or the offer;
 //   no report or history (Anna gives her feedback aloud; the transcript can be downloaded from the end screen).
+// - Nadhem, live conversation (beta, signed-in users, 2026-12-04): "🎙️ Live conversation" ticked under his picture opens
+//   the same live call (js/livecall.js) with his 3D face speaking Gemini's voice, no Simli (LIVE_3D_LIMIT a day); same
+//   consent box (the voice goes to Google), same limits of the live mode.
 //   "hk.mock.prefs". countFeature("mock") once a day. Smoke tests: practice mode with typed answers to the report (with
 //   the learner's questions and a retry), the microphone check, the voice choice, the tracker's "Practise".
 import { $, h, ls, toast, download } from "./lib.js";
@@ -69,7 +72,7 @@ import { loadFaceModel, watchFace, bodyChecks, bodyLine } from "./bodylang.js";
 import { startRecording, saveRecording, loadRecording, deleteRecording } from "./mockrecord.js";
 
 const PREFS_KEY = "hk.mock.prefs", HISTORY_KEY = "hk.mock", NOTICE_KEY = "hk.mockOk", HISTORY = 10;
-const AI_LIMIT = 3, LIVE_LIMIT = 2, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_CV = 8000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
+const AI_LIMIT = 3, LIVE_LIMIT = 2, LIVE_3D_LIMIT = 3, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_CV = 8000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
 const WRAP_UP = 120, FINISH = 180, PITCH = 60, TYPED_WORDS = 250; // answer timer (s) and the typed equivalent (words)
 const L = lang === "fr" ? "fr" : "en";
 // The interviewers. Sarah: drawn portrait (icons/interviewers/sarah*.svg). Nadhem (owner's choice 2026-12-03, in place
@@ -112,7 +115,9 @@ function saveRecord(rec) {
 }
 
 let S = null; // the running interview (room), or null
-let live = null; // the live video call with Anna (js/livecall.js { stop }) or its end screen, or null
+let live = null; // the live call with Anna or Nadhem (js/livecall.js { stop }) or its end screen, or null
+// The live call: Anna always, Nadhem when "Live conversation" is ticked.
+const isLive = (o) => !!INTERVIEWERS[o.who]?.live || (o.who === "Nadhem" && !!o.liveTalk);
 let content = null, contentPath = null;
 
 /* ---------- content ---------- */
@@ -378,7 +383,14 @@ function renderSetup(root, p) {
   const liveNote = h("p", { class: "mute text-xs", id: "mockLiveNote" }, signedIn
     ? t("Anna (beta) talks with you live, like a video call: you speak, she answers and asks follow-up questions, then gives spoken feedback. Your voice goes live to Google (Gemini) and her video is made by Simli. 10 minutes, up to {n} live interviews a day. The settings below that apply: interview type, style and level.", { n: LIVE_LIMIT })
     : t("Sign in to talk live with Anna, our video interviewer (beta)."));
-  const syncLive = () => { liveNote.hidden = signedIn && !INTERVIEWERS[new FormData(form).get("who")]?.live; };
+  const talkBox = h("label", { class: "flex items-start gap-2 text-sm", id: "mockTalkBox" },
+    h("input", { type: "checkbox", name: "liveTalk", class: "mt-1", checked: !!pr.liveTalk }),
+    h("span", {}, t("🎙️ Live conversation with Nadhem (beta): talk naturally and he answers in real time, with his 3D face. Your voice goes live to Google (Gemini). 10 minutes, up to {n} a day.", { n: LIVE_3D_LIMIT })));
+  const syncLive = () => {
+    const who = new FormData(form).get("who");
+    liveNote.hidden = signedIn && !INTERVIEWERS[who]?.live;
+    talkBox.hidden = !signedIn || who !== "Nadhem";
+  };
   const form = h("form", { class: "panel grid gap-5", onSubmit: (e) => { e.preventDefault(); start(); } },
     h("div", { class: "grid gap-1" },
       h("h2", { class: "!mb-0" }, t("Set up your interview")),
@@ -392,7 +404,7 @@ function renderSetup(root, p) {
           onChange: () => syncLive() }),
         h("span", { class: "mock-person-pic" }, avatar(who)), h("span", { class: "font-medium" }, who),
         INTERVIEWERS[who].live ? h("span", { class: "mute text-xs" }, t("🎥 Live video · beta")) : null))),
-      liveNote,
+      liveNote, talkBox,
       synth ? h("div", {}, h("button", { type: "button", class: "btn-ghost text-sm", onClick: () => hearVoice() }, t("▶ Hear the voice"))) : null),
     group(t("Interviewer"),
       radio("ai", "true", t("🤖 AI interviewer"), { disabled: !signedIn }),
@@ -441,18 +453,20 @@ function renderSetup(root, p) {
       focus: f.get("focus") || "mixed", level: f.get("level") || "junior", style: f.get("style") === "challenging" ? "challenging" : "friendly",
       answer: canVoice && f.get("answer") === "voice" ? "voice" : "type",
       voiceOn: !!f.get("voiceOn"), naturalVoice: !!f.get("naturalVoice"), handsFree: !!f.get("handsFree"), camera: !!f.get("camera"),
-      record: !!f.get("record"), useCv: signedIn && f.get("ai") !== "false" && !!f.get("useCv") };
+      record: !!f.get("record"), useCv: signedIn && f.get("ai") !== "false" && !!f.get("useCv"), liveTalk: signedIn && !!f.get("liveTalk") };
   }
 
-  // Anna: a consent box each time (never remembered), then the live call opens with the microphone asked in the click.
+  // Live call (Anna, or Nadhem's live conversation): a consent box each time (never remembered), then the call opens with
+  // the microphone asked in the click.
   function startLive(opts) {
+    const who = opts.who === "Nadhem" ? "Nadhem" : "Anna", face = INTERVIEWERS[who];
     const ok = h("input", { type: "checkbox", class: "mt-1", id: "mockLiveOk" });
     const go = h("button", { type: "button", class: "btn", disabled: true, id: "mockLiveGo", onClick: () => {
       msg.replaceChildren(h("p", { class: "mute text-sm" }, t("Connecting…")));
       closeTest();
       const media = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, ...AUDIO } });
       Promise.all([media, import("./livecall.js")]).then(([stream, m]) => {
-        live = m.openLive(root, { p, opts, stream, onDone: () => { live = null; renderMock(); } });
+        live = m.openLive(root, { p, opts, stream, who, still: face.still, model: face.model || null, onDone: () => { live = null; renderMock(); } });
         $("#h-mock")?.scrollIntoView({ block: "start" });
       }).catch((err) => {
         media.then((st) => st.getTracks().forEach((tr) => tr.stop())).catch(() => {});
@@ -462,19 +476,21 @@ function renderSetup(root, p) {
     ok.addEventListener("change", () => { go.disabled = !ok.checked; });
     msg.replaceChildren(h("div", { class: "rounded-lg p-3 text-sm grid gap-2", style: "background:var(--bg);border:1px solid var(--accent)", id: "mockLiveConsent" },
       h("label", { class: "flex items-start gap-2" }, ok,
-        h("span", {}, t("I understand that during this live interview my voice is streamed to Google (Gemini) to understand me and answer, and that Anna's voice goes to Simli, which makes her video. Anna is an AI-generated interviewer. HelloKhedma does not record or store the call. I won't give personal data I wouldn't tell a recruiter."))),
+        h("span", {}, who === "Anna"
+          ? t("I understand that during this live interview my voice is streamed to Google (Gemini) to understand me and answer, and that Anna's voice goes to Simli, which makes her video. Anna is an AI-generated interviewer. HelloKhedma does not record or store the call. I won't give personal data I wouldn't tell a recruiter.")
+          : t("I understand that during this live conversation my voice is streamed to Google (Gemini) to understand me and answer. Nadhem's voice is generated by Gemini and his face is drawn in my browser: he is an AI interviewer. HelloKhedma does not record or store the call. I won't give personal data I wouldn't tell a recruiter."))),
       h("div", { class: "flex flex-wrap gap-2" }, go,
         h("button", { type: "button", class: "btn-ghost", onClick: () => msg.replaceChildren() }, t("Cancel")))));
   }
 
   function start(pitch = false) {
     const opts = read();
-    if (INTERVIEWERS[opts.who]?.live) {
-      if (pitch) { msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("The 60-second pitch drill runs with Sarah or Nadhem."))); return; }
-      savePrefs({ ...prefs(), who: opts.who, length: opts.length, focus: opts.focus, level: opts.level, style: opts.style });
+    if (isLive(opts) && !pitch) {
+      savePrefs({ ...prefs(), who: opts.who, length: opts.length, focus: opts.focus, level: opts.level, style: opts.style, liveTalk: opts.liveTalk });
       startLive(opts);
       return;
     }
+    if (INTERVIEWERS[opts.who]?.live) { msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("The 60-second pitch drill runs with Sarah or Nadhem."))); return; }
     const { useCv, ...keep } = opts; // the CV box is never remembered: ticked for one interview at a time
     savePrefs({ ...keep, ai: opts.ai || pr.ai });
     const offer = signedIn && opts.ai ? offerBox.value.trim().slice(0, MAX_OFFER) : "";

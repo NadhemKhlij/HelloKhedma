@@ -18,6 +18,7 @@ Mock interview (#/mock, 2026-12-02, step 1): video-call style room, spoken quest
   (Whisper) or typed, AI follow-ups and report for signed-in users; step 2 (body language, replay) later (ROADMAP.md).
   Anna, live video interviewer (beta, 2026-12-04, signed-in users): a real-time spoken call with a Simli avatar driven
   by Google's Gemini Live (js/livecall.js, live-interview function); the learner's voice goes to Google, consent each time.
+  Nadhem, live conversation (beta, 2026-12-04): the same live call with his 3D face speaking Gemini's voice (no Simli).
 Application support in investment banks (2026-11-24): courses cib-products and cib-trade-lifecycle ("Capital markets" skills in
   js/ats.js), track as-cib on the Application Support roadmap (also listed for ba and fa).
 The selected path adapts the job search, trainings, tools, tips and ATS keywords. Includes an interactive Kanban tracker.
@@ -111,7 +112,7 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
 | LBA_API_TOKEN (La bonne alternance), CAREERJET_API_KEY (Careerjet publisher key, hellokhedma.io) | Supabase → Edge Functions → Secrets (job-search) |
 | ANTHROPIC_API_KEY; CV_TAILOR_DAILY_LIMIT, CV_TAILOR_MODEL (optional) | Supabase → Edge Functions → Secrets (cv-tailor) |
 | EXPLAIN_DAILY_LIMIT, EXPLAIN_MODEL, ASK_DAILY_LIMIT, MOCK_DAILY_LIMIT, MOCK_DAILY_CALLS (optional; uses ANTHROPIC_API_KEY) | Supabase → Edge Functions → Secrets (explain-mistake) |
-| SIMLI_API_KEY, GEMINI_API_KEY; SIMLI_FACE_ID, LIVE_MODEL, LIVE_VOICE, LIVE_DAILY_LIMIT (optional) | Supabase → Edge Functions → Secrets (live-interview) |
+| SIMLI_API_KEY (Anna), GEMINI_API_KEY; SIMLI_FACE_ID, LIVE_MODEL, LIVE_VOICE, LIVE_DAILY_LIMIT, LIVE_VOICE_NADHEM, LIVE_3D_DAILY_LIMIT (optional) | Supabase → Edge Functions → Secrets (live-interview) |
 | RESEND_API_KEY, CRON_SECRET; REMINDERS_FROM, SITE_URL (optional) | Supabase → Edge Functions → Secrets (follow-up-reminders, search-alerts; CRON_SECRET also lets search-alerts call job-search) |
 | ALERTS_DAILY_MAX (optional, default 120 alert searches a day) | Supabase → Edge Functions → Secrets (search-alerts) |
 | REMINDERS_CRON_SECRET (same value as CRON_SECRET) | GitHub → Actions → Secrets (reminders.yml only) |
@@ -341,7 +342,9 @@ Read the header comment of any file before modifying it; update the header if be
   (prompt, model and voice locked on the server); Simli's avatar (js/vendor/simli/, bundled at build by
   scripts/copy-simli.mjs, gitignored) plays Gemini's voice lip-synced; microphone streamed to Gemini (PCM16 16 kHz);
   live captions from Gemini's transcripts, transcript downloadable from the end screen, nothing saved; 10-minute call,
-  "[time check]" 90 s before the end. js/liveaudio.js — its audio (microphone capture, 24 → 16 kHz resampler), no DOM.
+  "[time check]" 90 s before the end. Nadhem's live conversation (ticked under his picture): the same call, no Simli: his
+  3D face (interviewer3d.js say() / clear()) follows Gemini's transcript from the time its audio plays (PcmPlayer).
+  js/liveaudio.js — its audio (microphone capture, 24 → 16 kHz resampler, PcmPlayer), no DOM.
   Ported from Simli's create-simli-app-gemini (MIT). icons/interviewers/anna.svg is a placeholder picture
 - js/speech.js + js/speechworker.js + js/speechworklet.js — speech-to-text on the device: microphone tap (AudioWorklet,
   to the output through a gain of 0; monitor() for the microphone check), engine download progress, pieces cut at pauses and transcribed by Whisper base (transformers.js + ONNX Runtime Web in a worker) while the learner
@@ -436,8 +439,8 @@ Read the header comment of any file before modifying it; update the header if be
   out, then cv-tailor/checks.mjs checks the answer without AI (numbers, years, employers, schools, certifications,
   contacts, language, tense, length; plain JS also tested in Node by the smoke tests) and asks Claude once more when
   something is invented (same request, not counted again in the daily limit); explain-mistake: why a course answer is wrong, "Ask about this lesson" (mode "ask") and the mock interview (mode "interview"), Claude Sonnet 5.5; follow-up-reminders: the opt-in daily e-mail, called by .github/workflows/reminders.yml; search-alerts: the opt-in offer
-  alerts e-mail, called by the same workflow until nothing remains; live-interview: Anna's tokens (Simli + Gemini Live),
-  LIVE_DAILY_LIMIT a day, usage kind "mock_live", migration 20261204000100)
+  alerts e-mail, called by the same workflow until nothing remains; live-interview: the live interviewers' tokens (Anna:
+  Simli + Gemini Live, LIVE_DAILY_LIMIT a day; Nadhem: Gemini Live only, voice Achird, LIVE_3D_DAILY_LIMIT a day), usage kind "mock_live", migration 20261204000100)
 - scripts/gen-pages.mjs — static, indexable course and career pages (EN + FR, JSON-LD Course / FAQPage) + sitemap.xml at
   deploy time; js/i18n.js reads `?lang=`, js/app.js `?path=` (guide.js pathFromLink keeps the first-visit guide)
 - scripts/whats-new.sh — before a deploy: what main got since your branch started, shared files, other branches

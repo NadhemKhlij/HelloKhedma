@@ -1,30 +1,35 @@
-// The mock interview's live video interviewer (#/mock, "Anna – live video (beta)", owner's choice 2026-12-04; js/mock.js
-// opens it): a real-time spoken conversation with Anna, an AI-generated face by Simli (simli.com) speaking with the voice
-// of Google's Gemini Live. Signed-in users only, after a consent box each time (js/mock.js). Unlike the other
-// interviewers, the learner's voice leaves the device: it streams live to Google; Anna's voice goes to Simli, which sends
-// back her video with the lip-synced voice. HelloKhedma records and stores nothing of the call.
-//   1. The live-interview function (daily limit LIVE_DAILY_LIMIT, counts "mock_live") checks the account and mints two
-//      short-lived tokens: Simli's session and Gemini's single-use token, locked on the server to Anna's prompt (with the
-//      set-up page's path, level, type, style and language), model and voice.
-//   2. Simli starts first (js/vendor/simli/, scripts/copy-simli.mjs; loaded only here): start() resolves when Anna is on
-//      screen. 3. Then the Gemini Live WebSocket opens with the token; the microphone streams PCM16 16 kHz to it
-//      (js/liveaudio.js) and Anna greets first. 4. Gemini's voice (PCM16 24 kHz) is resampled to 16 kHz and sent to
-//      Simli, never played directly: the learner hears Simli's in-sync voice. Barge-in clears Simli's buffer.
+// The mock interview's live interviewers (#/mock, js/mock.js opens them; owner's choices 2026-12-04): a real-time spoken
+// conversation with Google's Gemini Live (speech in, speech out). Signed-in users only, after a consent box each time
+// (js/mock.js). Unlike the other modes, the learner's voice leaves the device: it streams live to Google.
+//   - Anna, live video (beta): an AI-generated face by Simli (simli.com, paid per minute) speaks Gemini's voice; Simli
+//     gets her voice and sends back the video with the lip-synced voice.
+//   - Nadhem, live conversation (beta): his 3D face (js/interviewer3d.js, drawn in the browser) speaks Gemini's voice,
+//     played here (js/liveaudio.js PcmPlayer); the mouth follows Gemini's transcript of his words from the time their
+//     audio plays (interviewer3d say()). No Simli. No WebGL or reduced motion: his still picture, the voice goes on.
+// HelloKhedma records and stores nothing of the call.
+//   1. The live-interview function (daily limits LIVE_DAILY_LIMIT / LIVE_3D_DAILY_LIMIT, counts "mock_live") checks the
+//      account and mints short-lived tokens: Gemini's single-use token, locked on the server to the prompt (with the
+//      set-up page's path, level, type, style and language), model and voice; for Anna also Simli's session.
+//   2. Anna: Simli starts first (js/vendor/simli/, scripts/copy-simli.mjs; loaded only here): start() resolves when she is
+//      on screen. Nadhem: the 3D face loads while the call connects. 3. Then the Gemini Live WebSocket opens with the
+//      token; the microphone streams PCM16 16 kHz to it (js/liveaudio.js) and the interviewer greets first.
+//   4. Gemini's voice (PCM16 24 kHz): Anna → resampled to 16 kHz and sent to Simli (the learner hears Simli's in-sync
+//      voice); Nadhem → played in the page. Barge-in clears what is not yet heard.
 //   5. Captions: Gemini's transcripts of both sides (shown live, kept in memory for the end screen and "Download the
-//      transcript"; never saved). 6. Time: the call stops after `seconds` (10 min, also capped by Simli and the token);
-//      90 s before, "[time check]" asks Anna to give her feedback. End button, leaving the page, or either service ending
-//      the session stops everything (microphone included).
+//      transcript"; never saved). 6. Time: the call stops after `seconds` (10 min, also capped by the token and Simli);
+//      90 s before, "[time check]" asks for the feedback. End button, leaving the page, or a service ending the session
+//      stops everything (microphone included).
 // Ported from Simli's Gemini starter (github.com/simliai/create-simli-app-gemini, app/SimliGemini.tsx, MIT).
-// openLive(root, { p, opts, stream, onDone }) → { stop() }; `stream` is the microphone, opened in the click (echo
-// cancellation on), stopped here. onDone() runs when the learner leaves the end screen.
+// openLive(root, { p, opts, stream, onDone, who = "Anna", still, model }) → { stop() }; `stream` is the microphone, opened in
+// the click (echo cancellation on), stopped here; `still` the picture shown until the face is ready; `model` Nadhem's 3D
+// model (mock.js INTERVIEWERS). onDone() runs when the learner leaves the end screen.
 import { h, download } from "./lib.js";
 import { t, lang } from "./i18n.js";
 import { sb } from "./supabase.js";
-import { GeminiToSimli, PCM_16K, bytesToBase64, startMicCapture } from "./liveaudio.js";
+import { GeminiToSimli, PcmPlayer, PCM_16K, bytesToBase64, startMicCapture } from "./liveaudio.js";
 
 const GEMINI_WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
 const MIC_CHUNK_MS = 40, SETUP_TIMEOUT_MS = 15_000, TIME_CHECK_S = 90;
-const NAME = "Anna";
 const utf8 = new TextDecoder();
 const L = lang === "fr" ? "fr" : "en";
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, "0")}`;
@@ -35,7 +40,7 @@ const ERRORS = {
   not_configured: "The live interviewer is not set up yet.",
   unreachable: "The live interviewer can't be reached (no connection, or not set up yet).",
   simli: "Anna's video could not start. Try again in a minute.",
-  gemini: "Anna's voice could not start. Try again in a minute.",
+  gemini: "The interviewer's voice could not start. Try again in a minute.",
 };
 
 // Gemini closes the socket to report most problems; Google's reason text is shown as is.
@@ -61,37 +66,42 @@ async function tokens(body) {
   return data;
 }
 
-export function openLive(root, { p, opts, stream, onDone }) {
-  const video = h("video", { autoplay: true, playsinline: true, class: "mock-live-video" });
-  const audio = h("audio", { autoplay: true });
+export function openLive(root, { p, opts, stream, onDone, who = "Anna", still = "icons/interviewers/anna.svg", model = null }) {
+  const name = who, video3d = who !== "Anna"; // Anna: Simli's video; Nadhem: his 3D face in the page
+  const stage = h("div", { class: "mock-3d", "aria-hidden": "true" });
+  const video = video3d ? null : h("video", { autoplay: true, playsinline: true, class: "mock-live-video" });
+  const audio = video3d ? null : h("audio", { autoplay: true });
+  if (video) stage.append(video);
   const them = h("div", { class: "mock-tile mock-them mock-them-live", "data-state": "thinking" },
-    h("span", { class: "mock-portrait", "aria-hidden": "true" },
-      h("img", { src: "icons/interviewers/anna.svg", alt: "", class: "mock-face", decoding: "async" })),
-    h("div", { class: "mock-3d", "aria-hidden": "true" }, video), audio,
-    h("span", { class: "mock-name" }, NAME, h("span", { class: "mute" }, ` · ${t("AI-generated interviewer")}`)),
+    h("span", { class: "mock-portrait", "aria-hidden": "true" }, h("img", { src: still, alt: "", class: "mock-face", decoding: "async" })),
+    stage, audio,
+    h("span", { class: "mock-name" }, name, h("span", { class: "mute" }, ` · ${t("AI-generated interviewer")}`)),
     h("span", { class: "mock-dots", "aria-hidden": "true" }, h("span"), h("span"), h("span")));
-  const status = h("p", { class: "mock-status", role: "status" }, t("Connecting to Anna…"));
+  const status = h("p", { class: "mock-status", role: "status" }, t("Connecting to {name}…", { name }));
   const caption = h("p", { class: "mock-caption", "aria-live": "polite" });
-  const heard = h("p", { class: "mock-live", "aria-label": t("What Anna heard") });
+  const heard = h("p", { class: "mock-live", "aria-label": t("What {name} heard", { name }) });
   const timer = h("span", { class: "mute text-sm tabular-nums" });
   const endBtn = h("button", { type: "button", class: "btn-ghost", onClick: () => end() }, t("End the interview"));
   root.replaceChildren(h("div", { class: "mock-room grid gap-3" },
     h("div", { class: "flex flex-wrap items-center gap-2" },
-      h("span", { class: "chip" }, t("🎥 Live video (beta)")), h("span", { class: "chip" }, p.name), timer,
+      h("span", { class: "chip" }, video3d ? t("🎙️ Live conversation (beta)") : t("🎥 Live video (beta)")), h("span", { class: "chip" }, p.name), timer,
       h("span", { class: "ml-auto flex flex-wrap gap-2" }, endBtn)),
     h("div", { class: "mock-stage" }, them),
     status, caption, heard,
-    h("p", { class: "mute text-xs" }, t("Anna is an AI-generated interviewer. Your voice goes live to Google (Gemini) and Anna's voice to Simli to make her video; HelloKhedma records nothing. Talk normally: you can interrupt her."))));
+    h("p", { class: "mute text-xs" }, video3d
+      ? t("{name} is an AI interviewer with a 3D face drawn in your browser. Your voice goes live to Google (Gemini); HelloKhedma records nothing. Talk normally: you can interrupt.", { name })
+      : t("Anna is an AI-generated interviewer. Your voice goes live to Google (Gemini) and Anna's voice to Simli to make her video; HelloKhedma records nothing. Talk normally: you can interrupt her."))));
 
-  let simli = null, ws = null, capture = null, out = null, tick = null, stopped = false, live = false, goAway = false;
-  const lines = []; // [{ who: "Anna" | "You", text }]
+  let simli = null, ws = null, capture = null, out = null, player = null, face = null, tick = null, beat = null;
+  let stopped = false, live = false, goAway = false, turnFrom = null;
+  const lines = []; // [{ who: name | "You", text }]
   const started = Date.now();
-  const say = (who, text) => {
+  const say = (by, text) => {
     if (!text) return;
     const last = lines[lines.length - 1];
-    if (last && last.who === who && !last.done) last.text += text;
-    else lines.push({ who, text: text.trimStart() });
-    if (who === NAME) caption.textContent = lines[lines.length - 1].text;
+    if (last && last.who === by && !last.done) last.text += text;
+    else lines.push({ who: by, text: text.trimStart() });
+    if (by === name) caption.textContent = lines[lines.length - 1].text;
     else heard.textContent = lines[lines.length - 1].text;
   };
   const closeTurns = () => { for (const l of lines) l.done = true; };
@@ -100,12 +110,15 @@ export function openLive(root, { p, opts, stream, onDone }) {
   function cleanup() {
     stopped = true;
     clearInterval(tick);
+    clearInterval(beat);
     capture?.stop(); capture = null;
     stream?.getTracks().forEach((tr) => tr.stop());
     const sock = ws; ws = null;
     if (sock && sock.readyState <= WebSocket.OPEN) sock.close(1000);
     const s = simli; simli = null;
     s?.stop?.().catch?.(() => {});
+    player?.close(); player = null;
+    face?.stop(); face = null;
     out = null;
     window.removeEventListener("pagehide", cleanup);
   }
@@ -114,17 +127,17 @@ export function openLive(root, { p, opts, stream, onDone }) {
   function end(reason = "") {
     if (stopped) return;
     cleanup();
-    const text = lines.filter((l) => l.text.trim()).map((l) => `${l.who === NAME ? NAME : t("You")}: ${l.text.trim()}`).join("\n\n");
+    const text = lines.filter((l) => l.text.trim()).map((l) => `${l.who === name ? name : t("You")}: ${l.text.trim()}`).join("\n\n");
     root.replaceChildren(h("div", { class: "panel grid gap-3", id: "mockLiveEnd" },
-      h("h2", { class: "!mb-0" }, t("Interview with Anna ended")),
+      h("h2", { class: "!mb-0" }, t("Interview with {name} ended", { name })),
       reason ? h("p", { class: "text-sm", style: "color:var(--warn)" }, reason) : null,
       h("p", { class: "mute text-sm" }, live
-        ? t("Anna gave her feedback aloud at the end. The transcript below is Gemini's, in this page only: download it to keep it.")
+        ? t("The feedback was given aloud at the end. The transcript below is Gemini's, in this page only: download it to keep it.")
         : t("The call did not start.")),
       text ? h("details", { class: "text-sm rounded-lg p-3", style: "background:var(--soft)" },
         h("summary", { class: "cursor-pointer font-medium" }, t("Transcript")), h("p", { class: "mt-2 whitespace-pre-wrap" }, text)) : null,
       h("div", { class: "flex flex-wrap gap-2" },
-        text ? h("button", { type: "button", class: "btn-ghost", onClick: () => download(`hellokhedma-anna-${new Date().toISOString().slice(0, 10)}.txt`, text) }, t("Download the transcript")) : null,
+        text ? h("button", { type: "button", class: "btn-ghost", onClick: () => download(`hellokhedma-${name.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.txt`, text) }, t("Download the transcript")) : null,
         h("button", { type: "button", class: "btn", onClick: () => onDone?.() }, t("Back to the set-up")))));
   }
 
@@ -137,41 +150,71 @@ export function openLive(root, { p, opts, stream, onDone }) {
     if (c) {
       for (const part of c.modelTurn?.parts || []) {
         const b = part.inlineData;
-        if (b?.data && out && (!b.mimeType || b.mimeType.startsWith("audio/pcm"))) toSimli(out.push(b.data, b.mimeType));
+        if (!b?.data || (b.mimeType && !b.mimeType.startsWith("audio/pcm"))) continue;
+        if (player) { const from = player.push(b.data, b.mimeType); turnFrom ??= from; }
+        else if (out) toSimli(out.push(b.data, b.mimeType));
       }
       if (c.inputTranscription?.text) say(t("You"), c.inputTranscription.text);
-      if (c.outputTranscription?.text) say(NAME, c.outputTranscription.text);
-      if (c.interrupted) { out?.reset(); simli?.ClearBuffer?.(); closeTurns(); }
-      else if (c.turnComplete || c.generationComplete) { if (out) toSimli(out.flush()); if (c.turnComplete) closeTurns(); }
+      if (c.outputTranscription?.text) { say(name, c.outputTranscription.text); face?.say(c.outputTranscription.text, turnFrom ?? performance.now()); }
+      if (c.interrupted) { out?.reset(); simli?.ClearBuffer?.(); player?.reset(); face?.clear(); turnFrom = null; closeTurns(); }
+      else if (c.turnComplete || c.generationComplete) {
+        if (out) toSimli(out.flush());
+        if (c.turnComplete) { closeTurns(); turnFrom = null; }
+      }
     }
     if (msg.goAway) goAway = true;
+  }
+
+  async function startSimli(tk) {
+    const { SimliClient, LogLevel } = await import("./vendor/simli/simli-client.mjs");
+    if (stopped) return;
+    const s = new SimliClient(tk.simli, video, audio, null, LogLevel.ERROR);
+    s.on("error", (detail) => { if (simli === s) end(t("Anna's video stopped: {msg}", { msg: String(detail) })); });
+    s.on("stop", () => { if (simli === s) end(t("Anna's video session ended.")); });
+    s.on("speaking", () => { if (simli === s) setState("speaking", t("{name} is speaking…", { name })); });
+    s.on("silent", () => { if (simli === s && live) setState("listening", t("Listening…")); });
+    simli = s;
+    await s.start();
+    if (!stopped) them.classList.add("mock-them-3d"); // the video replaces the picture
+    out = new GeminiToSimli();
+  }
+
+  // Nadhem: his 3D face (or his still picture) and the page's own audio player.
+  function start3d() {
+    player = new PcmPlayer(24000);
+    player.resume().catch(() => {});
+    if (model) {
+      import("./interviewer3d.js").then((m) => m.mount3d(stage, model, L)).then((f) => {
+        if (!f) { stage.remove(); return; }
+        if (stopped) { f.stop(); return; }
+        face = f;
+        them.classList.add("mock-them-3d");
+      }).catch(() => stage.remove());
+    }
+    let was = null;
+    beat = setInterval(() => { // speaking while queued audio is still being heard
+      if (!live || !player) return;
+      const now = player.playing();
+      if (now === was) return;
+      was = now;
+      if (now) setState("speaking", t("{name} is speaking…", { name }));
+      else { setState("listening", t("Listening…")); if (face?.head) face.head.isSpeaking = false; }
+    }, 200);
   }
 
   async function run() {
     window.addEventListener("pagehide", cleanup);
     try {
-      const tk = await tokens({ lang: L, path: p.id, level: opts.level, focus: opts.focus, style: opts.style });
+      if (video3d) start3d(); // inside the click's activation: the audio context may start
+      const tk = await tokens({ who, lang: L, path: p.id, level: opts.level, focus: opts.focus, style: opts.style });
       if (stopped) return;
       const seconds = Number(tk.seconds) || 600;
-
-      // Anna's face first: she must be on screen before she says anything.
-      const { SimliClient, LogLevel } = await import("./vendor/simli/simli-client.mjs");
-      if (stopped) return;
-      const s = new SimliClient(tk.simli, video, audio, null, LogLevel.ERROR);
-      s.on("error", (detail) => { if (simli === s) end(t("Anna's video stopped: {msg}", { msg: String(detail) })); });
-      s.on("stop", () => { if (simli === s) end(t("Anna's video session ended.")); });
-      s.on("speaking", () => { if (simli === s) setState("speaking", t("Anna is speaking…")); });
-      s.on("silent", () => { if (simli === s && live) setState("listening", t("Listening…")); });
-      simli = s;
-      await s.start();
-      if (stopped) return;
-      them.classList.add("mock-them-3d"); // the video replaces the picture
+      if (!video3d) { await startSimli(tk); if (stopped) return; } // Anna on screen before she says anything
 
       // Gemini Live, with the single-use token (prompt, voice and model are locked in it).
       const sock = new WebSocket(`${GEMINI_WS}?access_token=${encodeURIComponent(tk.gemini)}`);
       sock.binaryType = "arraybuffer";
       ws = sock;
-      out = new GeminiToSimli();
       let ready = false, done, failed;
       const setup = new Promise((res, rej) => { done = res; failed = rej; });
       sock.onopen = () => sock.send(JSON.stringify({ setup: { model: `models/${tk.model}` } }));
@@ -196,9 +239,9 @@ export function openLive(root, { p, opts, stream, onDone }) {
         sock.send(JSON.stringify({ realtimeInput: { audio: { data: bytesToBase64(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)), mimeType: `audio/pcm;rate=${PCM_16K}` } } }));
       });
       if (stopped) { capture.stop(); return; }
-      sock.send(JSON.stringify({ realtimeInput: { text: "Hello!" } })); // Anna greets first
+      sock.send(JSON.stringify({ realtimeInput: { text: L === "fr" ? "Bonjour !" : "Hello!" } })); // the interviewer greets first, in the interface language
       live = true;
-      setState("listening", t("Anna is starting…"));
+      setState("listening", t("{name} is starting…", { name }));
       let warned = false;
       const show = () => {
         const left = seconds - Math.round((Date.now() - started) / 1000);

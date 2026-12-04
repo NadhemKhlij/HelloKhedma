@@ -442,4 +442,22 @@ export default {
   "Anna's video could not start. Try again in a minute.": "La vidéo d’Anna n’a pas pu démarrer. Réessayez dans une minute.",
   "Anna's voice could not start. Try again in a minute.": "La voix d’Anna n’a pas pu démarrer. Réessayez dans une minute.",
   "Live video interviews": "Entretiens vidéo en direct",
+  /* ---------- mock interview: salary check (2026-12-04) ---------- */
+  "No figure heard in your salary answer. Dodging is fine in a first call, but have a range ready: a gross yearly range whose bottom you would accept.":
+    "Aucun chiffre entendu dans votre réponse sur le salaire. Esquiver passe lors d’un premier appel, mais ayez une fourchette prête : un brut annuel dont le bas vous conviendrait.",
+  "Your salary ask is below the market ({n}% under the median): you may be leaving money on the table. Aim for the middle half, {range}.":
+    "Votre prétention est sous le marché ({n} % sous la médiane) : vous risquez de vous sous-payer. Visez la moitié centrale, {range}.",
+  "Your salary ask is above most offers (+{n}% vs the median): back it with two results, or expect the recruiter to push back.":
+    "Votre prétention dépasse la plupart des offres (+{n} % par rapport à la médiane) : appuyez-la sur deux résultats, ou attendez-vous à ce que le recruteur négocie.",
+  "Your salary ask sits in the market's middle half: a credible range.": "Votre prétention se situe dans la moitié centrale du marché : une fourchette crédible.",
+  "Your salary ask and the market are in different currencies: compare them yourself.": "Votre prétention et le marché sont dans des devises différentes : comparez-les vous-même.",
+  "No market figure to compare with yet: run a few searches on the Offers page and their salaries build your reference.":
+    "Pas encore de chiffre du marché pour comparer : lancez quelques recherches sur la page Offres, leurs salaires construisent votre référence.",
+  "Your range is wide: the recruiter will hear its bottom, so keep it within about 10 to 15%.": "Votre fourchette est large : le recruteur en retiendra le bas, gardez un écart d’environ 10 à 15 %.",
+  "A narrow range (e.g. 48 to 52k) leaves more room than a single figure.": "Une fourchette étroite (par ex. 48 à 52 k€) laisse plus de marge qu’un chiffre unique.",
+  "Salary check": "Vérification du salaire",
+  "You asked: ": "Votre demande : ",
+  "No figure heard in your answer.": "Aucun chiffre entendu dans votre réponse.",
+  "Salaries are rarely published in this country, so HelloKhedma shows no market figure: ask for the range early in the process.":
+    "Les salaires sont rarement publiés dans ce pays, HelloKhedma n’affiche donc pas de chiffre du marché : demandez la fourchette tôt dans le processus.",
 };

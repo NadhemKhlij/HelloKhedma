@@ -1453,6 +1453,48 @@ test("mock interview: a guest practises with typed answers, asks a question, get
   await expect(page.getByRole("button", { name: "Open the report" })).toHaveCount(1);
 });
 
+// Salary expectations (ROADMAP mock interview #3): an HR screening of 5 questions ends with "What are your salary
+// expectations?"; the report reads the figure and places it on the path's market (here the salaries of the offers seen,
+// 40 to 60 k€: middle half 48–56 k€, median 50 k€). askedPay / judgePay (js/mocksalary.js) on spoken and typed wording.
+test("mock interview: the salary expectations answer is checked against the market", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("hk.path", "de");
+    localStorage.setItem("hk.mock.prefs", JSON.stringify({ voiceOn: false }));
+    const rows = [40, 44, 48, 50, 52, 56, 60].map((k, i) => ({ k: `o${i}`, at: Date.now(), s: [], r: null, l: null, p: 1, e: k * 1000 }));
+    localStorage.setItem("hk.pulse.de", JSON.stringify(rows));
+  });
+  await open(page, "#/mock");
+  const r = await page.evaluate(async () => {
+    const { askedPay, judgePay } = await import("./js/mocksalary.js");
+    const m = { low: 48000, median: 50000, high: 56000, currency: "EUR" };
+    const one = (s) => { const a = askedPay(s); return [a && a.yearMin, a && a.yearMax, judgePay(a, m).key]; };
+    return ["I'm looking at 48 to 54k euros gross per year.", "between 48 and 54 thousand", "Entre 48 et 54 000 euros brut par an",
+      "around 3 000 € per month", "I'd say 70k", "It depends on the whole package.", "$120,000 to $140,000"].map(one)
+      .concat([[judgePay(askedPay("40 to 60k"), m).wide, judgePay(askedPay("50k"), m).single, judgePay(askedPay("50k"), null).key]]);
+  });
+  expect(r).toEqual([[48000, 54000, "in"], [48000, 54000, "in"], [48000, 54000, "in"], [36000, 36000, "below"], [70000, 70000, "above"],
+    [null, null, "none"], [120000, 140000, "currency"], [true, true, "nomarket"]]);
+  await page.locator('input[name="answer"][value="type"]').check();
+  await page.locator('input[name="length"][value="5"]').check();
+  await page.locator('input[name="focus"][value="behavioral"]').check();
+  await page.locator("#mockStart").click();
+  for (let i = 0; i < 5; i++) {
+    await expect(page.locator(".mock-room .chip")).toHaveText(`Question ${i + 1} of 5`);
+    if (i === 4) await expect(page.locator(".mock-caption")).toContainText("salary expectations");
+    await page.locator("#mockAnswer").fill(i === 4 ? "I'm looking at 40k euros gross per year." : `I cut the refresh time by 40%. Answer ${i + 1}.`);
+    await page.getByRole("button", { name: "Send my answer" }).click();
+  }
+  await page.getByRole("button", { name: "I have no questions" }).click();
+  const card = page.locator("#mockQ4");
+  await expect(card.locator("[data-pay]")).toHaveAttribute("data-pay", "below", { timeout: 10_000 });
+  await expect(card).toContainText("Market for");
+  await expect(card).toContainText("below the market");
+  await expect(page.locator("#mockReview")).toContainText("below the market");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.mock"))[0]);
+  expect(saved.items[4].id).toBe("b-salary");
+  expect(saved.market).toMatchObject({ low: 48000, median: 50000, high: 56000, currency: "EUR", source: "seen" });
+});
+
 // Owner's test 2026-12-03 (Mehdi's mouth out of sync, a data analyst's "Tell me about yourself" for a support engineer):
 // with a stand-in browser voice that starts 0.4 s after it is asked and sends word events, the mouth opens only while a
 // sentence is heard (between its start and end events), per syllable, and is closed when the question is on screen;

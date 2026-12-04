@@ -47,6 +47,10 @@
 //   now" at 3; a typed one gets the same hint at 250 words. "⏱️ 60-second pitch" (set-up page): "Tell me about
 //   yourself" alone with a 60 s countdown (a spoken answer stops 3 s after), no follow-ups, then the report with "Your
 //   pitch" (time used); rec.mode "pitch", left out of "Your progress"; its retries keep the countdown.
+// - Salary expectations (ROADMAP mock #3, 2026-12-04): an HR screening of 5 questions or more ends with "What are your
+//   salary expectations?" (b-salary). The report's card for it reads the figure given (js/mocksalary.js) and places it on
+//   the path's market range (pulse.js marketPay, fetched once and kept as rec.market; none in Tunisia); a figure below,
+//   above, or a missing one goes to the points to work on.
 // - History: the last HISTORY interviews in this browser ("hk.mock"; answers included, never synced), settings in
 // - Anna, live video (beta, signed-in users, owner's choice 2026-12-04): a third interviewer choice that opens a real-time
 //   spoken call instead of this room (js/livecall.js: a Simli avatar speaking with Google's Gemini Live; live-interview
@@ -67,6 +71,9 @@ import { recentOffers, offerAsText, takePractice } from "./offerpick.js";
 import { activeCv } from "./cvs.js";
 import { loadFaceModel, watchFace, bodyChecks, bodyLine } from "./bodylang.js";
 import { startRecording, saveRecording, loadRecording, deleteRecording } from "./mockrecord.js";
+import { askedPay, judgePay } from "./mocksalary.js";
+import { marketPay, payReferenceHere } from "./pulse.js";
+import { formatSalary } from "./salary.js";
 
 const PREFS_KEY = "hk.mock.prefs", HISTORY_KEY = "hk.mock", NOTICE_KEY = "hk.mockOk", HISTORY = 10;
 const AI_LIMIT = 3, LIVE_LIMIT = 2, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_CV = 8000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
@@ -137,7 +144,8 @@ function chooseQuestions(c, n, focus) {
   const role = c.role, tech = c.tech.length ? c.tech : c.role;
   const rest = n - (opener ? 1 : 0);
   let body;
-  if (focus === "behavioral") body = pick(behav, rest, seen);
+  const salary = c.common.behavioral.find((q) => q.id === "b-salary");
+  if (focus === "behavioral") body = salary && n >= 5 ? [...pick(behav, rest - 1, seen), salary] : pick(behav, rest, seen); // salary last
   else if (focus === "technical") {
     const r = pick(role, Math.ceil(rest / 2), seen), tq = pick(tech.filter((q) => !r.includes(q)), rest - r.length, seen);
     body = r.flatMap((q, i) => [q, tq[i]]).filter(Boolean);
@@ -1324,7 +1332,9 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
     const okChecks = d.checks.filter((c) => c.level === "ok"), warnChecks = d.checks.filter((c) => c.level !== "ok");
     const body = bodyChecks(rec.body) || [];
     const good = rep ? rep.overall.strengths : [...okChecks.map((c) => checkText(c, d)[0]), ...body.filter((c) => c.level === "ok").map((c) => bodyText(c)[0])];
-    const work = rep ? rep.overall.improve : [...warnChecks.map((c) => checkText(c, d)[1]), ...body.filter((c) => c.level !== "ok").map((c) => bodyText(c)[1])];
+    const pay = payOf();
+    const work = [...(rep ? rep.overall.improve : [...warnChecks.map((c) => checkText(c, d)[1]), ...body.filter((c) => c.level !== "ok").map((c) => bodyText(c)[1])]),
+      ...(pay && pay.v.level !== "ok" && pay.v.key !== "nomarket" ? [payText(pay)] : [])];
     const col = (icon, title, list, empty) => h("div", { class: "grid gap-1 content-start" },
       h("h3", { class: "font-semibold" }, h("span", { "aria-hidden": "true" }, `${icon} `), title),
       list.length ? h("ul", { class: "list-disc pl-5 text-sm grid gap-1" }, list.map((x) => h("li", {}, x))) : h("p", { class: "mute text-sm" }, empty));
@@ -1471,6 +1481,55 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
     draw();
   }
 
+  // Salary expectations: the figure in the answer(s) to b-salary and where it sits on the market (rec.market: fetched
+  // once for the interview's path, then kept with the interview). null when the interview had no salary question.
+  function payOf() {
+    const it = rec.items.find((x) => x.id === "b-salary");
+    if (!it) return null;
+    const text = it.answers.map((a) => a.text).filter(Boolean).join(" ");
+    const m = rec.market || null, ask = askedPay(text, m?.currency || "EUR");
+    return { ask, m, v: judgePay(ask, m) };
+  }
+  function payText({ ask, m, v }) {
+    const money = (lo, hi, cur) => formatSalary({ min: Math.round(lo / 500) * 500, max: Math.round(hi / 500) * 500, currency: cur, period: "year", estimated: false });
+    const diff = ask && m ? Math.round((((ask.yearMin + ask.yearMax) / 2 - m.median) / m.median) * 100) : 0;
+    return {
+      none: t("No figure heard in your salary answer. Dodging is fine in a first call, but have a range ready: a gross yearly range whose bottom you would accept."),
+      below: t("Your salary ask is below the market ({n}% under the median): you may be leaving money on the table. Aim for the middle half, {range}.", { n: Math.abs(diff), range: m && money(m.low, m.high, m.currency) }),
+      above: t("Your salary ask is above most offers (+{n}% vs the median): back it with two results, or expect the recruiter to push back.", { n: diff }),
+      in: t("Your salary ask sits in the market's middle half: a credible range."),
+      currency: t("Your salary ask and the market are in different currencies: compare them yourself."),
+      nomarket: t("No market figure to compare with yet: run a few searches on the Offers page and their salaries build your reference."),
+    }[v.key] + (v.wide ? ` ${t("Your range is wide: the recruiter will hear its bottom, so keep it within about 10 to 15%.")}` : "")
+      + (v.single ? ` ${t("A narrow range (e.g. 48 to 52k) leaves more room than a single figure.")}` : "");
+  }
+  let marketAsked = false;
+  function payBlock() {
+    const pay = payOf();
+    if (!pay) return null;
+    // Look up the market once, for the interview's own path, then keep it with the interview.
+    if (rec.market === undefined && !marketAsked && path()?.id === rec.pathId) {
+      marketAsked = true;
+      marketPay(path()).then((m) => { rec.market = m ? { low: m.low, median: m.median, high: m.high, currency: m.currency, n: m.n, source: m.source, title: m.title } : null; })
+        .catch(() => { rec.market = null; }).finally(() => { saveRecord(rec); draw(); });
+    }
+    const { ask, m, v } = pay;
+    const money = (lo, hi, cur) => formatSalary({ min: Math.round(lo / 500) * 500, max: Math.round(hi / 500) * 500, currency: cur, period: "year", estimated: false });
+    const loading = rec.market === undefined && marketAsked;
+    return h("div", { class: "grid gap-1 rounded-lg p-3 text-sm", style: "background:var(--soft)", "data-pay": v.key },
+      h("p", { class: "text-xs font-medium" }, t("Salary check")),
+      h("p", {}, ask ? [h("b", {}, t("You asked: ")), money(ask.yearMin, ask.yearMax, ask.currency), ask.period !== "year" ? h("span", { class: "mute" }, t(" (from {pay})", { pay: formatSalary({ ...ask, estimated: false }) })) : null]
+        : h("span", { class: "mute" }, t("No figure heard in your answer."))),
+      m ? h("p", {}, h("b", {}, t("Market for {title}: ", { title: m.title })), money(m.low, m.high, m.currency),
+        h("span", { class: "mute" }, t(" (middle half) · median {median}", { median: money(m.median, m.median, m.currency) }))) : null,
+      loading ? h("p", { class: "mute" }, t("Loading the market…"))
+        : !m && !payReferenceHere() ? h("p", { class: "mute" }, t("Salaries are rarely published in this country, so HelloKhedma shows no market figure: ask for the range early in the process."))
+        : h("p", { class: "font-medium", style: `color:var(--${v.level === "ok" ? "ok" : "warn"})` }, payText(pay)),
+      m ? h("p", { class: "mute text-xs" }, m.source === "adzuna"
+        ? t("Source: {n} salaries advertised on Adzuna for this title. Advertised pay, not what people finally signed.", { n: m.n })
+        : t("Source: {n} salaries given in the offers you looked at on HelloKhedma.", { n: m.n })) : null);
+  }
+
   function questionCard(rec, it, i) {
     const a = rec.report?.answers?.[i];
     return h("article", { class: "panel grid gap-3", id: `mockQ${i}` },
@@ -1492,6 +1551,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
             h("p", { class: "whitespace-pre-wrap rounded-lg p-3", style: "background:var(--soft)" }, it.model)))
           : null,
       courseLink(it, a),
+      it.id === "b-salary" ? payBlock() : null,
       it.retries?.length ? attemptBlock(it, i) : null,
       h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: () => retryQuestion(rec, i) }, t("↻ Try this question again")));
   }

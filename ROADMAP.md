@@ -299,7 +299,7 @@ Improvements (owner's picks 2026-12-03, from the list "what can we enhance in th
 |---|---|---|
 | 1 | "🎙️ Practise" on an interview in the tracker / Interview prep: the mock interview opens on that job, offer prefilled | Built 2026-12-03 |
 | 2 | "Do you have any questions for us?" at the end: AI answers in role, the report rates the questions | Built 2026-12-03 |
-| 3 | Salary expectations question judged against the market range (pulse.js / Adzuna statistics) | Next |
+| 3 | Salary expectations question judged against the market range (pulse.js / Adzuna statistics): an HR screening of 5+ questions ends with it, the report reads the figure (js/mocksalary.js) and places it on the market (below / in the middle half / above, range too wide, no figure) | Built 2026-12-04 |
 | 4 | Interview type (HR screening, technical, hiring manager) and interviewer style (friendly, challenging) | Built 2026-12-03 |
 | 5 | Faster turn-taking: an instant "mm-hmm" while the AI prepares its follow-up | Built 2026-12-03 |
 | 6 | Questions about the learner's CV ("Ask me about my CV", opt-in each interview: the third case where CV text leaves the browser, owner's decision 2026-12-03) | Built 2026-12-03 |
@@ -315,7 +315,6 @@ Still to do (proposed 2026-12-03, in the order recommended):
 |---|---|---|
 | 13 | Debrief a real interview: from a tracker card after the interview date, note the questions asked; AI comments; "Practise these questions" opens a mock interview with exactly them | Medium |
 | 14 | Technical round with a live exercise: in a technical interview, one question becomes a short SQL / Python / Excel task in the course runners (already in the site), scored with the answer | Medium |
-| 3 | Salary expectations question judged against the market range (pulse.js / Adzuna statistics, offer coach) | Small |
 | 15 | Weak answers come back in "Review today" (spaced repetition with the feedback and the stronger answer) | Small |
 | 16 | Interview language independent of the interface (an English interview with a French interface, for international jobs) | Small |
 | 17 | Panel interview: Sarah (HR) and Mehdi (team lead) take turns | Medium |

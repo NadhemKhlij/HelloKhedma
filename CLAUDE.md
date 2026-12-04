@@ -323,6 +323,8 @@ Read the header comment of any file before modifying it; update the header if be
   interviews a day) and MOCK_DAILY_CALLS (60 calls), usage kind "mock_interview"; only text goes out. Practice mode (guests):
   model answers and tips. History on the device ("hk.mock", newest 10), settings "hk.mock.prefs"
 - js/mockdelivery.js — the report's delivery measures (pace, filler words, hedging, I / we, numbers, length), no DOM
+- js/mocksalary.js — salary expectations in the mock interview: askedPay() reads the figure of the "b-salary" answer (an HR
+  screening of 5+ questions ends with it), judgePay() places it on pulse.js marketPay() (kept as rec.market), no DOM
 - js/bodylang.js — body language on the device while the learner answers, camera on (MediaPipe Face Landmarker, self-hosted
   in js/vendor/mediapipe/ by scripts/copy-mediapipe.mjs, ~19 MB, gitignored, cached in CI, skipped by sw.js): face
   visible, eye contact, smile, head movement, framing; counts only (rec.body), "How you looked on camera"

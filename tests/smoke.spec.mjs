@@ -1989,6 +1989,20 @@ test("static pages: course, career and interview questions pages, sitemap, and t
   expect(sitemap).toContain("https://hellokhedma.io/fr/metiers/grc/");
   expect(sitemap).toContain("https://hellokhedma.io/interview-questions/da/");
   expect(sitemap).toContain("https://hellokhedma.io/fr/questions-entretien/da/");
+  expect(sitemap).toContain("<loc>https://hellokhedma.io/fr/</loc>");
+
+  // The French twin of Home (/fr/) and the app's own head: hreflang both ways, a real title, the large link preview.
+  await page.goto("/fr/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await expect(page.locator("h1")).toHaveText("L’outil tout-en-un pour décrocher votre prochain poste.");
+  await expect(page.locator('link[hreflang="en"]')).toHaveAttribute("href", "https://hellokhedma.io/");
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://hellokhedma.io/icons/og-fr.png");
+  expect(await page.locator('main a[href^="/fr/metiers/"]').count()).toBeGreaterThan(10);
+  await expect(page.locator("a.btn").first()).toHaveAttribute("href", "/?lang=fr");
+  expect((await request.get("/icons/og.png")).ok()).toBe(true);
+  await page.goto("/index.html#/");
+  await expect(page.locator('link[hreflang="fr"]')).toHaveAttribute("href", "https://hellokhedma.io/fr/");
+  await expect(page).toHaveTitle(/^HelloKhedma: job offers, CV score/);
 
   // Interview questions page: role, behavioural and technical questions, FAQPage data, links to the mock and the coach.
   await page.goto("/interview-questions/da/");

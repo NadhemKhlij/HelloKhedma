@@ -240,6 +240,7 @@ export default {
   "What HelloKhedma does": "Ce que fait HelloKhedma",
   "welcome|Start": "Commencer",
   "land|Free · no account · your CV stays on your device": "Gratuit · sans compte · votre CV reste sur votre appareil",
+  "HelloKhedma: job offers, CV score, AI mock interviews and free courses": "HelloKhedma : offres d’emploi, score de CV, entretiens blancs avec une IA et cours gratuits",
   "land|The all-in-one toolkit to": "L’outil tout-en-un pour",
   "land|land your next role.": "décrocher votre prochain poste.",
   "land|Offers from more than 10 sources in one search, a CV scored and fixed, and interview practice with an AI recruiter. All in one place.": "Les offres de plus de 10 sources en une recherche, un CV noté et corrigé, et un entraînement d’entretien avec un recruteur IA. Tout au même endroit.",

@@ -10,6 +10,8 @@
 //                               with model answers, behavioural questions (why, tips; a model answer when written for
 //                               the path), technical questions from the path's courses, questions to ask, the STAR
 //                               method, links to the mock interview and the Interview coach; FAQPage JSON-LD
+//   /fr/                        the French twin of the app's home (the app answers in the visitor's language, which
+//                               search engines cannot choose; owner 2026-12-05, SEO fixes)
 //   /sitemap.xml                every page above, with hreflang alternates
 //   /content/paths.json         the career paths as career_paths rows, drawn on Home before Supabase answers
 //                               (js/app.js; audit 2026-11-23 P3: the path cards stayed empty while loading)
@@ -78,6 +80,18 @@ const W = {
     practiseMock: "Les travailler en entretien blanc", practiseCoach: "Préparer vos réponses avec le coach d’entretien",
     practiseText: "Sur HelloKhedma, vous pouvez répondre à ces questions à voix haute dans un entretien blanc avec un recruteur IA et recevoir un bilan, ou construire chaque réponse pas à pas avec le coach d’entretien.",
     allIq: (k) => `Les ${k} questions d’entretien`, otherCareers: "Questions d’entretien pour les autres métiers",
+    home: "/fr/", homeTitle: "HelloKhedma : offres d’emploi, score de CV, entretiens blancs avec une IA et cours gratuits",
+    homeDesc: "Les offres de plus de 10 sources en une recherche, un CV noté et corrigé, des entretiens blancs avec un recruteur IA et des cours gratuits, pour 12 métiers. Gratuit, sans compte.",
+    homeH1: "L’outil tout-en-un pour décrocher votre prochain poste.",
+    homeLead: "Les offres de plus de 10 sources en une recherche, un CV noté et corrigé, et un entraînement d’entretien avec un recruteur IA. Tout au même endroit, gratuitement, sans compte : votre CV reste sur votre appareil.",
+    homeStart: "Commencer gratuitement",
+    homeFeats: [
+      ["Offres d’emploi", "Adzuna, Careerjet, La bonne alternance, Jooble, les pages carrières des entreprises et les sites de télétravail en une seule recherche, en France, en Tunisie et dans 10 autres pays. Les doublons sont fusionnés, les offres douteuses signalées, chaque offre est comparée à votre CV.", "offers"],
+      ["Score ATS et création de CV", "Un score sur 100 qui dit ce qui manque, dans l’ordre : les mots-clés du métier, les lignes à renforcer, la mise en page. Le créateur de CV produit un PDF sur une colonne que les logiciels de recrutement lisent.", "cv"],
+      ["Entretiens blancs avec une IA", "Sarah, Nadhem en 3D ou Anna en appel vidéo posent les questions de votre métier ; vous répondez à voix haute et recevez un bilan, une note et une meilleure réponse pour chaque question. Le coach d’entretien aide à préparer chaque réponse avec la méthode STAR.", "mock"],
+      ["Cours gratuits et suivi des candidatures", "Des cours courts avec exercices corrigés (SQL, Python, Excel…), un parcours de formation par métier, et un tableau pour suivre chaque candidature avec relances.", "training"],
+    ],
+    homePaths: "12 métiers",
   },
 };
 const LEVEL_FR = { "Beginner": "Débutant", "Intermediate": "Intermédiaire", "Advanced": "Avancé", "Beginner → Intermediate": "Débutant → Intermédiaire", "Intermediate → Advanced": "Intermédiaire → Avancé" };
@@ -186,10 +200,12 @@ function page({ lang, path, alt, title, description, body, jsonld }) {
 <meta property="og:url" content="${href(lang, path)}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
-<meta property="og:image" content="${SITE}/icons/icon-512.png">
+<meta property="og:image" content="${SITE}/icons/${lang === "fr" ? "og-fr" : "og"}.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta property="og:site_name" content="HelloKhedma">
 <meta property="og:locale" content="${lang === "fr" ? "fr_FR" : "en_GB"}">
-<meta name="twitter:card" content="summary">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/favicon-32.png" sizes="32x32">
 <style>${CSS}</style>${ld}
@@ -318,9 +334,29 @@ ${PATHS.map((p) => {
   return page({ lang, path: w.learn, alt: other.learn, body, title: `${w.coursesTitle} | HelloKhedma`, description: clip(w.coursesIntro) });
 }
 
+/* ---------- French home page ---------- */
+// The app's home ("/") answers in the visitor's language, which search engines cannot pick: /fr/ is its indexable
+// French twin (hreflang both ways, index.html), linking into the app with ?lang=fr.
+function frHomePage() {
+  const w = W.fr;
+  const body = `<h1>${esc(w.homeH1)}</h1>
+<p>${esc(w.homeLead)}</p>
+<a class="btn" href="/?lang=fr">${w.homeStart}</a>
+${w.homeFeats.map(([t, d, hash]) => `<div class="panel"><h2><a href="${appLink("fr", hash)}">${esc(t)}</a></h2><p>${esc(d)}</p></div>`).join("\n")}
+<h2>${esc(w.homePaths)}</h2>
+<ul class="cards">${PATHS.map((p) => `<li class="panel"><h3><a href="${w.career(p.id)}">${esc(p.name.fr)}</a></h3><p class="mute">${esc(p.blurb.fr)}</p><p><a href="${w.iq(p.id)}">${esc(w.iqTitle(p.name.fr))}</a></p></li>`).join("\n")}</ul>
+<p><a href="${w.learn}">${w.allCourses}</a> · <a href="${w.iqHub}">${w.iqNav}</a></p>
+<a class="btn" href="/?lang=fr">${w.homeStart}</a>`;
+  return page({ lang: "fr", path: w.home, alt: "/", body, title: w.homeTitle, description: clip(w.homeDesc),
+    jsonld: { "@context": "https://schema.org", "@type": "WebApplication", name: "HelloKhedma", url: `${SITE}/`, inLanguage: ["fr", "en"],
+      applicationCategory: "BusinessApplication", operatingSystem: "Web", isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" }, description: w.homeDesc } });
+}
+
 /* ---------- write everything ---------- */
 const urls = []; // [en path, fr path]
 const write = (urlPath, html) => { const dir = join(OUT, urlPath); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, "index.html"), html); };
+write(W.fr.home, frHomePage());
 for (const lang of ["en", "fr"]) {
   write(W[lang].learn, hubPage(lang));
   for (const c of COURSES) write(W[lang].course(c.id), coursePage(c, lang));
@@ -328,7 +364,7 @@ for (const lang of ["en", "fr"]) {
   write(W[lang].iqHub, iqHubPage(lang));
   for (const p of PATHS) write(W[lang].iq(p.id), iqPage(p, lang));
 }
-urls.push(["/", "/"], [W.en.learn, W.fr.learn]);
+urls.push(["/", W.fr.home], [W.en.learn, W.fr.learn]);
 for (const p of PATHS) urls.push([W.en.career(p.id), W.fr.career(p.id)]);
 urls.push([W.en.iqHub, W.fr.iqHub]);
 for (const p of PATHS) urls.push([W.en.iq(p.id), W.fr.iq(p.id)]);

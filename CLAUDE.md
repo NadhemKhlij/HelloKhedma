@@ -34,7 +34,8 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
 - Static pages for search engines: `node scripts/gen-pages.mjs _site` (deploy.yml, after "Assemble site") writes
   /learn/<course>/, /careers/<path>/ and their French twins /fr/formation/…, /fr/metiers/… (one page per course and career
   path, from content/ and supabase/seed.sql), /interview-questions/<path>/ and /fr/questions-entretien/<path>/ (every
-  question of the path with model answers, FAQPage data; 2026-12-05) and the full sitemap.xml. Their buttons open the app with `?lang=` and `?path=`.
+  question of the path with model answers, FAQPage data; 2026-12-05), /fr/ (the French twin of Home, hreflang both ways with
+  index.html) and the full sitemap.xml. Link previews: icons/og.png and og-fr.png (1200 x 630), from scripts/gen-og.mjs (run by hand). Their buttons open the app with `?lang=` and `?path=`.
 - `npm run check-content`: checks every content JSON (structure, French copies, identical code, skills known to
   js/ats.js, projects, AI track scripts). CI runs it before the smoke tests; a problem stops the deploy.
 - Translations: `perl scripts/check-i18n.pl js` (every t() text has French, no French key in two js/fr/ files; CI runs it) and

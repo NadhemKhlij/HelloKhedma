@@ -48,7 +48,7 @@ export function showRoute(moveFocus) {
   document.querySelectorAll("[data-route]").forEach((a) => {
     if (a.dataset.route === nav) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  document.title = r === "home" ? "HelloKhedma" : `${t(ROUTES[r])} · HelloKhedma`;
+  document.title = r === "home" ? t("HelloKhedma: job offers, CV score, AI mock interviews and free courses") : `${t(ROUTES[r])} · HelloKhedma`;
   if (moveFocus) window.scrollTo(0, 0);
   if (r === "course") {
     Promise.all([coursesReady, page("course")]).then(([, m]) => m.renderCourse(param)).then(() => { if (moveFocus) $("#h-course")?.focus({ preventScroll: true }); });

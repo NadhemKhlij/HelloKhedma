@@ -3,8 +3,13 @@
 // plain HTML page per course and per career path, in English and French, plus the hub pages and a full sitemap:
 //   /learn/                     /fr/formation/                  all courses, grouped by career path
 //   /learn/<course id>/         /fr/formation/<course id>/      a course: summary, lessons and key points, interview Q&A
-//   /careers/<path id>/         /fr/metiers/<path id>/          a career path: job titles, courses, interview questions
-//                                                               with model answers, portfolio projects
+//   /careers/<path id>/         /fr/metiers/<path id>/          a career path: job titles, courses, the first interview
+//                                                               questions (link to the full list), portfolio projects
+//   /interview-questions/       /fr/questions-entretien/        every career's interview questions page (2026-12-05,
+//   /interview-questions/<id>/  /fr/questions-entretien/<id>/   owner: "make it searchable on Google"): role questions
+//                               with model answers, behavioural questions (why, tips; a model answer when written for
+//                               the path), technical questions from the path's courses, questions to ask, the STAR
+//                               method, links to the mock interview and the Interview coach; FAQPage JSON-LD
 //   /sitemap.xml                every page above, with hreflang alternates
 //   /content/paths.json         the career paths as career_paths rows, drawn on Home before Supabase answers
 //                               (js/app.js; audit 2026-11-23 P3: the path cards stayed empty while loading)
@@ -40,6 +45,16 @@ const W = {
     openPath: (n) => `Open the ${n} path`, allCourses: "All courses", careers: "Career paths", hours: (h) => `about ${h} h`,
     privacy: "Privacy", legal: "Legal notice", tagline: "Job offers, CV score, free courses and interview prep.", answer: "Model answer",
     titleSuffix: "free course", aiTrack: "AI engineer track",
+    iqHub: "/interview-questions/", iq: (id) => `/interview-questions/${id}/`, iqNav: "Interview questions",
+    iqHubTitle: "Interview questions and model answers, by career", iqHubIntro: "Real interview questions for each career, with why recruiters ask them, model answers and tips. Free, in English and French.",
+    iqTitle: (n) => `${n} interview questions and answers`, iqCount: (k) => `${k} questions`,
+    iqIntro: (n) => `The questions recruiters ask in a ${n} interview: questions about the job, behavioural questions and technical questions, with why they ask them and model answers you can adapt to your own experience.`,
+    starTitle: "How to answer: the STAR method", starText: "For questions about a past situation (\"Tell me about a time…\"), answer in four parts: the Situation (the context, in one or two sentences), your Task (your goal or responsibility), the Actions you took yourself (\"I…\", the longest part) and the Result (with a number when you can, and what you learned). Aim for one to two minutes.",
+    behavioral: "Behavioural questions", technical: "Technical questions", askTitle: "Questions to ask the recruiter",
+    whyAsk: "Why they ask", tips: "Tips", fromCourse: "From the course",
+    practiseMock: "Practise them in a mock interview", practiseCoach: "Prepare your answers with the Interview coach",
+    practiseText: "On HelloKhedma you can answer these questions aloud in a mock interview with an AI interviewer and get a report, or build each answer step by step with the Interview coach.",
+    allIq: (k) => `All ${k} interview questions`, otherCareers: "Interview questions for other careers",
   },
   fr: {
     learn: "/fr/formation/", course: (id) => `/fr/formation/${id}/`, career: (id) => `/fr/metiers/${id}/`, other: "en", switchLabel: "English",
@@ -53,6 +68,16 @@ const W = {
     openPath: (n) => `Ouvrir le parcours ${n}`, allCourses: "Tous les cours", careers: "Métiers", hours: (h) => `environ ${h} h`,
     privacy: "Confidentialité", legal: "Mentions légales", tagline: "Offres d’emploi, score de CV, cours gratuits et préparation aux entretiens.", answer: "Réponse modèle",
     titleSuffix: "cours gratuit", aiTrack: "Parcours AI engineer",
+    iqHub: "/fr/questions-entretien/", iq: (id) => `/fr/questions-entretien/${id}/`, iqNav: "Questions d’entretien",
+    iqHubTitle: "Questions d’entretien et réponses modèles, par métier", iqHubIntro: "De vraies questions d’entretien pour chaque métier, avec pourquoi les recruteurs les posent, des réponses modèles et des conseils. Gratuit, en français et en anglais.",
+    iqTitle: (n) => `Questions d’entretien ${n} et réponses`, iqCount: (k) => `${k} questions`,
+    iqIntro: (n) => `Les questions posées en entretien pour un poste ${n} : questions sur le métier, questions comportementales et questions techniques, avec pourquoi le recruteur les pose et des réponses modèles à adapter à votre expérience.`,
+    starTitle: "Comment répondre : la méthode STAR", starText: "Pour les questions sur une situation passée (« Racontez-moi une fois où… »), répondez en quatre temps : la Situation (le contexte, en une ou deux phrases), votre Tâche (votre objectif ou votre responsabilité), les Actions que vous avez menées vous-même (« J’ai… », la partie la plus longue) et le Résultat (chiffré si possible, et ce que vous en avez appris). Visez une à deux minutes.",
+    behavioral: "Questions comportementales", technical: "Questions techniques", askTitle: "Questions à poser au recruteur",
+    whyAsk: "Pourquoi on la pose", tips: "Conseils", fromCourse: "Tirées du cours",
+    practiseMock: "Les travailler en entretien blanc", practiseCoach: "Préparer vos réponses avec le coach d’entretien",
+    practiseText: "Sur HelloKhedma, vous pouvez répondre à ces questions à voix haute dans un entretien blanc avec un recruteur IA et recevoir un bilan, ou construire chaque réponse pas à pas avec le coach d’entretien.",
+    allIq: (k) => `Les ${k} questions d’entretien`, otherCareers: "Questions d’entretien pour les autres métiers",
   },
 };
 const LEVEL_FR = { "Beginner": "Débutant", "Intermediate": "Intermédiaire", "Advanced": "Avancé", "Beginner → Intermediate": "Débutant → Intermédiaire", "Intermediate → Advanced": "Intermédiaire → Avancé" };
@@ -107,6 +132,17 @@ const projectsOf = (pid, lang) => {
   return (lang === "fr" ? maybe("content", "projects", "fr", `${pid}.json`) : null)?.projects
     || maybe("content", "projects", `${pid}.json`)?.projects || [];
 };
+// Behavioural questions for a path (as js/catalog.js pathBehavioral): the common ones, the path's own version replacing
+// a common one; the common model answers are written for data jobs, so other paths show them only when rewritten.
+const DATA_PATHS = ["da", "de"];
+const commonOf = (lang) => (lang === "fr" ? maybe("content", "interview", "fr", "common.json") : null) || read("content", "interview", "common.json");
+function behavioralOf(pid, lang) {
+  const file = (lang === "fr" ? maybe("content", "interview", "fr", `${pid}.json`) : null) || maybe("content", "interview", `${pid}.json`) || {};
+  const own = new Map((file.behavioral || []).map((x) => [x.id, x]));
+  return (commonOf(lang).behavioral || []).map((q) => (own.has(q.id) ? { ...q, ...own.get(q.id) } : DATA_PATHS.includes(pid) ? q : { ...q, model: "" }));
+}
+const techOf = (pid, lang) => coursesOf(pid).map((c) => ({ c, qs: c[lang].file.interview || [] })).filter((x) => x.qs.length);
+const iqCount = (pid, lang) => interviewOf(pid, lang).length + behavioralOf(pid, lang).length + techOf(pid, lang).reduce((n, x) => n + x.qs.length, 0);
 const interviewOf = (pid, lang) => (lang === "fr" ? maybe("content", "interview", "fr", `${pid}.json`) : null)?.role
   || maybe("content", "interview", `${pid}.json`)?.role || [];
 
@@ -163,7 +199,7 @@ function page({ lang, path, alt, title, description, body, jsonld }) {
 <main>
 ${body}
 </main>
-<footer><div class="in"><p class="mute">HelloKhedma · ${esc(w.tagline)}</p><a href="${w.learn}">${w.allCourses}</a><a href="/?lang=${lang}#/privacy">${w.privacy}</a><a href="/?lang=${lang}#/legal">${w.legal}</a></div></footer>
+<footer><div class="in"><p class="mute">HelloKhedma · ${esc(w.tagline)}</p><a href="${w.learn}">${w.allCourses}</a><a href="${w.iqHub}">${w.iqNav}</a><a href="/?lang=${lang}#/privacy">${w.privacy}</a><a href="/?lang=${lang}#/legal">${w.legal}</a></div></footer>
 </body>
 </html>
 `;
@@ -217,15 +253,54 @@ function careerPage(p, lang) {
 <h2>${w.titles}</h2>
 <div class="chips">${[...new Set([...p.titles[lang], ...p.titles.en])].map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</div>
 ${courses.length ? `<h2>${w.pathCourses}</h2>\n<ul class="cards">${courses.map((c) => `<li class="panel"><h3><a href="${w.course(c.id)}">${esc(c[lang].name)}</a></h3><p class="mute">${esc(c[lang].summary)}</p></li>`).join("\n")}</ul>` : ""}
-${qs.length ? `<h2>${w.roleQuestions}</h2>\n${qs.map((q) => `<details><summary>${esc(q.q)}</summary>${q.why ? `<p class="mute">${esc(q.why)}</p>` : ""}<p><strong>${w.answer}:</strong> ${esc(q.model || q.a || "")}</p></details>`).join("\n")}` : ""}
+${qs.length ? `<h2>${w.roleQuestions}</h2>\n${qs.slice(0, 3).map((q) => `<details><summary>${esc(q.q)}</summary>${q.why ? `<p class="mute">${esc(q.why)}</p>` : ""}<p><strong>${w.answer}:</strong> ${esc(q.model || q.a || "")}</p></details>`).join("\n")}\n<p><a href="${w.iq(p.id)}">${esc(w.allIq(iqCount(p.id, lang)))} →</a></p>` : ""}
 ${projects.length ? `<h2>${w.projects}</h2>\n<ul class="cards">${projects.map((pr) => `<li class="panel"><h3><a href="${appLink(lang, `project/${pr.id}`, p.id)}">${esc(pr.title)}</a></h3><p class="mute">${esc(pr.summary)}</p></li>`).join("\n")}</ul>` : ""}
 <a class="btn" href="${appLink(lang, "", p.id)}">${esc(w.openPath(name))}</a>`;
   return page({
     lang, path: w.career(p.id), alt: other.career(p.id), body,
     title: `${w.careerTitle(name)} | HelloKhedma`, description: clip(`${name} : ${p.blurb[lang]}. ${w.careerIntro(name)}`.replace(" : ", lang === "fr" ? " : " : ": ")),
-    jsonld: qs.length ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: qs.map((q) => ({
-      "@type": "Question", name: q.q, acceptedAnswer: { "@type": "Answer", text: q.model || q.a || "" } })) } : null,
+    jsonld: null, // the questions' FAQPage is on the interview questions page
   });
+}
+
+/* ---------- interview questions pages ---------- */
+function iqPage(p, lang) {
+  const w = W[lang], other = W[w.other], name = p.name[lang];
+  const role = interviewOf(p.id, lang), beh = behavioralOf(p.id, lang), tech = techOf(p.id, lang), ask = commonOf(lang).ask || [];
+  const total = iqCount(p.id, lang);
+  const qa = (q, a, why, tips) => `<details><summary>${esc(q)}</summary>${why ? `<p class="mute"><strong>${w.whyAsk}:</strong> ${esc(why)}</p>` : ""}${(tips || []).length ? `<p><strong>${w.tips}:</strong></p><ul>${tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${a ? `<p><strong>${w.answer}:</strong> ${esc(a)}</p>` : ""}</details>`;
+  const ctas = `<p><a class="btn" href="${appLink(lang, "mock", p.id)}">${w.practiseMock}</a> <a class="btn" href="${appLink(lang, "coach", p.id)}">${w.practiseCoach}</a></p>`;
+  const body = `<div class="stripe" style="background:${p.color}"></div>
+<h1>${esc(w.iqTitle(name))}</h1>
+<p>${esc(w.iqIntro(name))}</p>
+<div class="chips"><span class="chip">${esc(w.iqCount(total))}</span><span class="chip">${w.free}</span><a class="chip" href="${w.career(p.id)}">${esc(name)}</a></div>
+${ctas}
+${role.length ? `<h2>${w.roleQuestions}</h2>\n${role.map((q) => qa(q.q, q.model || q.a, q.why)).join("\n")}` : ""}
+<h2>${w.behavioral}</h2>
+<div class="panel"><h3>${w.starTitle}</h3><p>${esc(w.starText)}</p></div>
+${beh.map((q) => qa(q.q, q.model, q.why, q.tips)).join("\n")}
+${tech.length ? `<h2>${w.technical}</h2>\n${tech.map(({ c, qs }) => `<h3>${w.fromCourse} <a href="${w.course(c.id)}">${esc(c[lang].name)}</a></h3>\n${qs.map((q) => qa(q.q, q.a)).join("\n")}`).join("\n")}` : ""}
+${ask.length ? `<h2>${w.askTitle}</h2>\n<ul>${ask.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+<div class="panel"><p>${esc(w.practiseText)}</p>${ctas}</div>
+<h2>${w.otherCareers}</h2>
+<div class="chips">${PATHS.filter((x) => x.id !== p.id).map((x) => `<a class="chip" href="${w.iq(x.id)}">${esc(x.name[lang])}</a>`).join("")}</div>`;
+  const faq = [...role.map((q) => [q.q, q.model || q.a]), ...beh.filter((q) => q.model).map((q) => [q.q, q.model]), ...tech.flatMap(({ qs }) => qs.map((q) => [q.q, q.a]))].filter(([, a]) => a);
+  return page({
+    lang, path: w.iq(p.id), alt: other.iq(p.id), body,
+    title: `${w.iqTitle(name)} (${w.iqCount(total)}) | HelloKhedma`, description: clip(w.iqIntro(name)),
+    jsonld: faq.length ? { "@context": "https://schema.org", "@type": "FAQPage", inLanguage: lang, mainEntity: faq.map(([q, a]) => ({
+      "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) } : null,
+  });
+}
+
+function iqHubPage(lang) {
+  const w = W[lang], other = W[w.other];
+  const body = `<h1>${esc(w.iqHubTitle)}</h1>
+<p>${esc(w.iqHubIntro)}</p>
+<a class="btn" href="/?lang=${lang}#/interview">${w.openApp}</a>
+<ul class="cards">${PATHS.map((p) => `<li class="panel"><h3><a href="${w.iq(p.id)}">${esc(w.iqTitle(p.name[lang]))}</a></h3><p class="mute">${esc(w.iqCount(iqCount(p.id, lang)))} · ${esc(p.blurb[lang])}</p></li>`).join("\n")}</ul>
+<div class="panel"><h3>${w.starTitle}</h3><p>${esc(w.starText)}</p></div>`;
+  return page({ lang, path: w.iqHub, alt: other.iqHub, body, title: `${w.iqHubTitle} | HelloKhedma`, description: clip(w.iqHubIntro) });
 }
 
 /* ---------- hub page ---------- */
@@ -250,9 +325,13 @@ for (const lang of ["en", "fr"]) {
   write(W[lang].learn, hubPage(lang));
   for (const c of COURSES) write(W[lang].course(c.id), coursePage(c, lang));
   for (const p of PATHS) write(W[lang].career(p.id), careerPage(p, lang));
+  write(W[lang].iqHub, iqHubPage(lang));
+  for (const p of PATHS) write(W[lang].iq(p.id), iqPage(p, lang));
 }
 urls.push(["/", "/"], [W.en.learn, W.fr.learn]);
 for (const p of PATHS) urls.push([W.en.career(p.id), W.fr.career(p.id)]);
+urls.push([W.en.iqHub, W.fr.iqHub]);
+for (const p of PATHS) urls.push([W.en.iq(p.id), W.fr.iq(p.id)]);
 for (const c of COURSES) urls.push([W.en.course(c.id), W.fr.course(c.id)]);
 
 const today = new Date().toISOString().slice(0, 10);
@@ -260,7 +339,7 @@ const entry = (loc, en, fr) => `  <url><loc>${SITE}${loc}</loc><lastmod>${today}
     <xhtml:link rel="alternate" hreflang="en" href="${SITE}${en}"/>
     <xhtml:link rel="alternate" hreflang="fr" href="${SITE}${fr}"/>`}</url>`;
 writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
-<!-- Written by scripts/gen-pages.mjs at deploy time: the app (hash routes) plus one static page per course and career path. -->
+<!-- Written by scripts/gen-pages.mjs at deploy time: the app (hash routes) plus one static page per course and career path, and the interview questions pages. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${urls.flatMap(([en, fr]) => (en === fr ? [entry(en, en, fr)] : [entry(en, en, fr), entry(fr, en, fr)])).join("\n")}
 </urlset>
@@ -271,4 +350,4 @@ writeFileSync(join(OUT, "content", "paths.json"), JSON.stringify(PATHS.map((p) =
   id: p.id, name: p.name.en, blurb: p.blurb.en, name_fr: p.name.fr, blurb_fr: p.blurb.fr, color: p.color,
   job_titles: p.titles.en, job_titles_fr: p.titles.fr, sort_order: p.sort,
 }))));
-console.log(`gen-pages: ${COURSES.length} courses and ${PATHS.length} career paths, ${(COURSES.length + PATHS.length + 1) * 2} pages, ${urls.length * 2 - 1} sitemap URLs in ${OUT}`);
+console.log(`gen-pages: ${COURSES.length} courses and ${PATHS.length} career paths, ${(COURSES.length + PATHS.length * 2 + 2) * 2} pages, ${urls.length * 2 - 1} sitemap URLs in ${OUT}`);

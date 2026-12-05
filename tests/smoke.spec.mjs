@@ -118,6 +118,7 @@ test("guided first visit: role, CV, first search, then closed", async ({ page })
   await page.route("**/functions/v1/job-search", (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" },
     body: JSON.stringify({ warnings: [], jobs: [] }) }));
   await open(page, "#/");
+  await page.locator("[data-welcome] .btn-primary").click(); // the landing first (welcome.js)
   const guide = page.locator("#homeGuide");
   await expect(guide).toContainText("Get started in 3 steps");
   await expect(guide).toContainText("0 of 3 done");
@@ -148,6 +149,7 @@ test("guided first visit: not shown to someone who already used the site, and ca
   await expect(page.locator("#homeGuide")).toBeEmpty();
   await page.evaluate(() => { localStorage.clear(); });
   await page.reload();
+  await page.locator("[data-welcome] .btn-primary").click();
   await expect(page.locator("#homeGuide")).toContainText("Get started");
   await page.locator("#homeGuide").getByRole("button", { name: "Skip the guide" }).click();
   await expect(page.locator("#homeGuide")).toBeEmpty();
@@ -155,8 +157,8 @@ test("guided first visit: not shown to someone who already used the site, and ca
 
 test("home shows the career paths and a path can be selected", async ({ page }) => {
   await open(page);
-  // A newcomer first sees the welcome screen's promise (welcome.js); "Start" brings the greeting back.
-  await expect(page.locator("#h-home")).toHaveText("Land your next job, one step at a time.");
+  // A newcomer first sees the landing's promise (welcome.js); "Start" brings the greeting back.
+  await expect(page.locator("#h-home")).toHaveText("Your next job, better prepared.");
   await page.locator("[data-welcome] .btn-primary").click();
   await expect(page.locator("#h-home")).toHaveText(/Good (morning|afternoon|evening)/);
   const paths = page.locator("#paths button");
@@ -2555,23 +2557,37 @@ test("a saved session: the CV page offers the AI improvement, not a sign-in", as
   await expect(box).not.toContainText("Sign in to use it");
 });
 
-// The newcomer's first screen (welcome.js, 2026-12-04): one promise, one primary button, a demo made of the real
-// product (the example CV's real score, the sources, the path's own first interview question). "Start" closes it for
-// good and puts the focus on the guide's first step; someone who already used the site never sees it.
-test("welcome screen: promise, one primary button, real demo, gone after Start", async ({ page }) => {
+// The newcomer's landing (welcome.js, mock-up A "Safran", 2026-12-05): the promise as the page's one h1, one primary
+// button, product cards made of the real product (the example CV's real score, the sources, the path's own first
+// interview question) that the tabs bring into view, the sections below, and nothing else of Home. "Start" closes it for
+// good, gives Home back its greeting and puts the focus on the guide's first step; on a phone the top bar is lighter.
+test("landing: promise, one primary button, real product cards, gone after Start", async ({ page }) => {
   await open(page, "#/");
   const w = page.locator("[data-welcome]");
   await expect(w).toBeVisible();
+  await expect(page.locator("h1:visible")).toHaveCount(1);
+  await expect(w.locator("h1#h-home")).toHaveText("Your next job, better prepared.");
   await expect(w.locator(".btn-primary")).toHaveCount(1);
-  await expect(page.locator("#homeLead")).toBeHidden();
-  await expect(w.locator("[role=tabpanel]")).toContainText("ATS"); // the example CV's score, from the real scoring
+  await expect(page.locator("#homeGuide")).toBeHidden(); // the rest of Home waits for "Start"
+  await expect(page.locator("#pathsFold")).toBeHidden();
+  await expect(page.locator("#welcomePanel-cv")).toContainText("ATS score"); // the example CV's score, from the real scoring
+  await expect(page.locator("#welcomePanel-cv .land-ring")).toHaveText(/^\d+$/);
   await w.getByRole("tab", { name: "Interview" }).click();
   await expect(w.getByRole("tab", { name: "Interview" })).toHaveAttribute("aria-selected", "true");
-  await expect(w.locator("blockquote")).toContainText("«");
+  await expect(page.locator("#welcomePanel-interview .land-bubble")).toContainText("«");
   await w.getByRole("tab", { name: "Offers" }).click();
-  await expect(w.locator("[role=tabpanel]")).toContainText("Careerjet");
+  await expect(page.locator("#welcomePanel-offers")).toContainText("Careerjet");
+  await expect(w).toContainText("Made for");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator("#pathSelect")).toBeHidden(); // phone: logo, language and sign-in only
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.goto("/index.html#/offers");
+  await expect(page.locator("#pathSelect")).toBeVisible(); // only on the landing
+  await page.goto("/index.html#/");
+  await page.setViewportSize({ width: 1280, height: 800 });
   await w.locator(".btn-primary").click();
   await expect(page.locator("#homeWelcome")).toBeEmpty();
+  await expect(page.locator("#h-home")).toHaveText(/Good (morning|afternoon|evening)/);
   await expect(page.locator("#homeLead")).toBeVisible();
   await expect(page.locator("#homeGuide button").first()).toBeFocused();
   await page.reload();

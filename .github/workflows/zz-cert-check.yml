@@ -1,0 +1,24 @@
+# Temporary diagnostic (2026-12-05): the site fails in browsers with "Non sécurisé" / ERR_FAILED. Checks the real
+# certificate and response of hellokhedma.io from GitHub's runners. To be deleted after use.
+name: Certificate check (temporary)
+on:
+  push:
+    branches: [claude/awesome-cannon-17lkgm]
+    paths: [.github/workflows/zz-cert-check.yml]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Certificate and response
+        run: |
+          for d in hellokhedma.io www.hellokhedma.io; do
+            echo "== $d"
+            dig +short $d A; dig +short $d CNAME; dig +short $d AAAA
+            C=$(echo | timeout 20 openssl s_client -connect $d:443 -servername $d 2>&1)
+            echo "$C" | grep -E "Verify return code|verify error" | head -3
+            I=$(echo "$C" | openssl x509 -noout -subject -issuer -dates -ext subjectAltName 2>&1 | tr '\n' ' ')
+            echo "$I"
+            V=$(echo "$C" | grep -m1 "Verify return code")
+            H=$(curl -sS -o /dev/null -m 20 -w "%{http_code} %{ssl_verify_result}" https://$d/ 2>&1)
+            echo "::warning title=$d::$V | $I | curl: $H"
+          done

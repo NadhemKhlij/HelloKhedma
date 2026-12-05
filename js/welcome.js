@@ -9,7 +9,8 @@
 //   - CV: the real ATS score (atsscore.js) of the example CV for the selected path (samplecv.js), its two biggest fixes
 //     and missing keywords;
 //   - Offers: the sources the Offers page searches, and three example offers marked as examples (no real company);
-//   - Interview: the path's own first interview question, the real interviewers' portraits.
+//   - Interview: the path's own first interview question, the real interviewers' portraits (Nadhem cut out of his ivory
+//     ground, icons/interviewers/nadhem-cut.webp, so he sits in the office; no fake camera tile).
 // "Start" (and the closing button) closes the landing for good and moves the focus to the guide's first step.
 // Nothing is stored but "hk.welcome" = "done"; nothing is sent.
 import { $, h, ls } from "./lib.js";
@@ -65,8 +66,7 @@ function callVisual(who) {
   const anna = who === "anna";
   const call = h("div", { class: `land-call${anna ? " anna" : ""}` },
     h("span", { class: "land-live" }, t("land|Live")),
-    h("img", { src: `${IMG}${anna ? "anna" : "nadhem"}.webp`, alt: anna ? t("land|Anna, the video interviewer") : t("land|Nadhem, the 3D interviewer"), loading: "lazy" }),
-    h("span", { class: "land-self", "aria-hidden": "true" }));
+    h("img", { src: `${IMG}${anna ? "anna" : "nadhem-cut"}.webp`, alt: anna ? t("land|Anna, the video interviewer") : t("land|Nadhem, the 3D interviewer"), loading: "lazy" }));
   if (anna) return call;
   const face = (img, name) => h("span", {}, h("img", { src: `${IMG}${img}`, alt: "" }), name);
   return h("div", { class: "land-stage" }, call,

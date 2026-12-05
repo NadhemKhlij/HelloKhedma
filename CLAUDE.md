@@ -348,7 +348,7 @@ Read the header comment of any file before modifying it; update the header if be
   scripts/copy-simli.mjs, gitignored) plays Gemini's voice lip-synced; microphone streamed to Gemini (PCM16 16 kHz);
   live captions from Gemini's transcripts, transcript downloadable from the end screen, nothing saved; 10-minute call,
   "[time check]" 90 s before the end. js/liveaudio.js — its audio (microphone capture, 24 → 16 kHz resampler), no DOM.
-  Ported from Simli's create-simli-app-gemini (MIT). icons/interviewers/anna.webp is a still of her Simli face (owner's screenshot of a call, 2026-12-04)
+  Ported from Simli's create-simli-app-gemini (MIT). icons/interviewers/anna.webp is a still of her Simli face (owner's screenshot of a call, 2026-12-04); icons/interviewers/nadhem-cut.webp is nadhem.webp with its ivory ground made transparent (the Home landing's call card)
 - js/speech.js + js/speechworker.js + js/speechworklet.js — speech-to-text on the device: microphone tap (AudioWorklet,
   to the output through a gain of 0; monitor() for the microphone check), engine download progress, pieces cut at pauses and transcribed by Whisper base (transformers.js + ONNX Runtime Web in a worker) while the learner
   speaks; nothing leaves the browser. Engine and model self-hosted in js/vendor/whisper/ (~100 MB, gitignored, written by

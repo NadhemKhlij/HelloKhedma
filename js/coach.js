@@ -10,7 +10,7 @@
 //     what works, what to change, the STAR parts found, a stronger version keeping the learner's facts, three follow-ups
 //     a recruiter would ask (each can become a question of its own). Own daily limit (COACH_DAILY_LIMIT, default 20).
 //     A notice before the first send ("hk.coachOk").
-//   - "🎙️ Practise aloud with Nadhem": a live coaching call (js/livecall.js with coach = { question, draft },
+//   - "🎙️ Practise aloud with Nadhem" (or Amal, 2026-12-05: "with" menu, "hk.coachWho" on this device): a live coaching call (js/livecall.js with coach = { question, draft },
 //     live-interview mode "coach", LIVE_COACH_DAILY_LIMIT, default 3 a day), consent box each time; the learner's voice
 //     and the question + draft go to Google (Gemini). At the end "Use what I said as my answer" puts the learner's words
 //     into the free answer.
@@ -126,7 +126,7 @@ export async function renderCoach() {
   if (!state.user) {
     root.replaceChildren(h("div", { class: "panel grid gap-3", id: "coachSignedOut" },
       h("h2", { class: "!mb-0" }, t("Sign in to use the Interview coach")),
-      h("p", { class: "mute text-sm" }, t("Prepare your answers one question at a time: write them with the STAR method, get AI coaching and a stronger version that keeps your own facts, then practise aloud with Nadhem in a live conversation. Your answers are saved to your account.")),
+      h("p", { class: "mute text-sm" }, t("Prepare your answers one question at a time: write them with the STAR method, get AI coaching and a stronger version that keeps your own facts, then practise aloud with Nadhem or Amal in a live conversation. Your answers are saved to your account.")),
       h("button", { type: "button", class: "btn justify-self-start", onClick: () => $("#authOpen")?.click() }, t("Sign in"))));
     return;
   }
@@ -295,7 +295,11 @@ function editorOf(root, p, list, q) {
   aiDraw();
 
   const aiBtn = h("button", { type: "button", class: "btn", id: "coachAiBtn", onClick: askAi }, t("🤖 Coach my answer"));
-  const liveBtn = h("button", { type: "button", class: "btn-ghost", id: "coachLiveBtn", onClick: () => startLive(root, p, q, rec, text()) }, t("🎙️ Practise aloud with Nadhem"));
+  // The live coach: Nadhem or Amal, the 3D coaches (remembered on this device).
+  const liveLabel = () => t("🎙️ Practise aloud with {name}", { name: coachWho() });
+  const liveBtn = h("button", { type: "button", class: "btn-ghost", id: "coachLiveBtn", onClick: () => startLive(root, p, q, rec, text()) }, liveLabel());
+  const whoPick = h("select", { id: "coachWho", class: "input !py-1", onChange: (e) => { ls.set(WHO_KEY, e.target.value); liveBtn.textContent = liveLabel(); } },
+    Object.keys(COACHES).map((n) => h("option", { value: n, selected: n === coachWho() }, n)));
   const readyBox = h("input", { type: "checkbox", id: "coachReady", checked: !!rec.ready, onChange: () => { rec.ready = readyBox.checked; save(); } });
   const del = q.kind === "own" ? h("button", { type: "button", class: "btn-ghost text-sm", onClick: () => {
     if (!confirm(t("Delete this question and your answer?"))) return;
@@ -314,6 +318,7 @@ function editorOf(root, p, list, q) {
       box,
       checks,
       h("div", { class: "flex flex-wrap items-center gap-2" }, aiBtn, liveBtn,
+        h("label", { class: "text-sm flex items-center gap-1", for: "coachWho" }, t("with"), whoPick),
         h("label", { class: "text-sm flex items-center gap-1 ml-auto", for: "coachLevel" }, t("Level"), level)),
       msg,
       h("label", { class: "flex items-center gap-2 text-sm", for: "coachReady" }, readyBox, t("This answer is ready for the interview")),
@@ -322,7 +327,7 @@ function editorOf(root, p, list, q) {
     aiBox);
 }
 
-/* ---------- live coaching with Nadhem ---------- */
+/* ---------- live coaching with Nadhem or Amal ---------- */
 function startLive(root, p, q, rec, draft) {
   const host = $("#coachEditor .panel") || root;
   $("#coachLive")?.remove();
@@ -334,10 +339,11 @@ function startLive(root, p, q, rec, draft) {
     Promise.all([media, import("./livecall.js")]).then(([stream, m]) => {
       const room = h("div", { class: "grid gap-4", id: "coachRoom" });
       root.replaceChildren(room);
-      live = m.openLive(room, { p, opts: { level: ui.level }, stream, who: "Nadhem", still: "icons/interviewers/nadhem.webp", model: NADHEM_MODEL,
+      const who = coachWho(), c = COACHES[who];
+      live = m.openLive(room, { p, opts: { level: ui.level }, stream, who, still: c.still, model: c.model,
         coach: { question: q.q, draft: draft.slice(0, 4000) },
         onDone: () => { live = null; renderCoach(); },
-        onReport: (lines, reason) => { live = null; liveEnd(root, p, q, lines, reason); } });
+        onReport: (lines, reason) => { live = null; liveEnd(root, p, q, lines, reason, who); } });
       $("#h-coach")?.scrollIntoView({ block: "start" });
     }).catch((err) => {
       media.then((st) => st.getTracks().forEach((tr) => tr.stop())).catch(() => {});
@@ -347,20 +353,25 @@ function startLive(root, p, q, rec, draft) {
   } }, t("Start the live session"));
   ok.addEventListener("change", () => { go.disabled = !ok.checked; });
   box.append(h("label", { class: "flex items-start gap-2" }, ok,
-      h("span", {}, t("I understand that during this live session my voice, this question and my written draft go to Google (Gemini) so Nadhem can understand me and coach me. His voice is generated by Gemini and his face is drawn in my browser: he is an AI coach. HelloKhedma does not record or store the call. I won't give personal data I wouldn't tell a recruiter."))),
+      h("span", {}, t("I understand that during this live session my voice, this question and my written draft go to Google (Gemini) so {name} can understand me and coach me. {name}'s voice is generated by Gemini and the face is drawn in my browser: {name} is an AI coach. HelloKhedma does not record or store the call. I won't give personal data I wouldn't tell a recruiter.", { name: coachWho() }))),
     h("div", { class: "flex flex-wrap gap-2" }, go, h("button", { type: "button", class: "btn-ghost", onClick: () => box.remove() }, t("Cancel"))));
   host.append(box);
   ok.focus();
 }
-// Nadhem's 3D model and resting face, as in js/mock.js INTERVIEWERS.
-const NADHEM_MODEL = { url: "icons/interviewers/nadhem.glb", body: "M",
-  baseline: { headRotateX: -0.2, eyeBlinkLeft: -0.1, eyeBlinkRight: -0.1, eyeLookUpLeft: 0, eyeLookUpRight: 0, eyeLookDownLeft: -0.3, eyeLookDownRight: -0.3 } };
+// The 3D coaches: picture, model and resting face, as in js/mock.js INTERVIEWERS.
+const COACHES = {
+  Nadhem: { still: "icons/interviewers/nadhem.webp", model: { url: "icons/interviewers/nadhem.glb", body: "M",
+    baseline: { headRotateX: -0.2, eyeBlinkLeft: -0.1, eyeBlinkRight: -0.1, eyeLookUpLeft: 0, eyeLookUpRight: 0, eyeLookDownLeft: -0.3, eyeLookDownRight: -0.3 } } },
+  Amal: { still: "icons/interviewers/amal.webp", model: { url: "icons/interviewers/amal.glb", body: "F" } },
+};
+const WHO_KEY = "hk.coachWho";
+const coachWho = () => (COACHES[ls.get(WHO_KEY)] ? ls.get(WHO_KEY) : "Nadhem");
 
 // The session ended after the learner spoke: what they said, to keep as their answer, and the transcript.
-function liveEnd(root, p, q, lines, reason) {
+function liveEnd(root, p, q, lines, reason, who = "Nadhem") {
   const mine = lines.filter((l) => l.who === "candidate" && l.text).map((l) => l.text);
   const last = mine.reduce((a, b) => (b.split(/\s+/).length >= 20 ? b : a), mine[mine.length - 1] || "");
-  const transcript = lines.filter((l) => l.text).map((l) => `${l.who === "candidate" ? t("You") : "Nadhem"}: ${l.text}`).join("\n\n");
+  const transcript = lines.filter((l) => l.text).map((l) => `${l.who === "candidate" ? t("You") : who}: ${l.text}`).join("\n\n");
   const pickBox = h("textarea", { id: "coachSaid", class: "input", rows: 8, maxlength: MAX.text });
   pickBox.value = last;
   root.replaceChildren(h("div", { class: "panel grid gap-3", id: "coachLiveEnd" },

@@ -1,6 +1,11 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **In progress (2026-12-05), branch `claude/amal-interviewer`:** Amal, a second 3D interviewer (Amal's own Avaturn
+  avatar, T2 export) in the mock interview and the Interview coach ("with Nadhem / Amal" for Practise aloud), live
+  conversation and coaching through live-interview (O75). scripts/prep-avatar.mjs prepares any Avaturn T2 export (checks
+  the face shapes, compresses to ~2.4 MB). The model in icons/interviewers/amal.glb is a stand-in (her model-6 export):
+  Amal is re-exporting with longer hair; run the script on it and redo amal.webp. Needs the owner's go to merge.
 - **Just finished (2026-11-09, evening), branch `claude/awesome-cannon-17lkgm`:** livelier lessons after the owner found
   the courses dull: step-by-step reading with a progress bar, coloured code, a quick check in each lesson, a
   celebration when a lesson is done, a path map of the lessons, streak and XP in the course header. Owner confirmed
@@ -82,6 +87,7 @@ Update this file whenever an item changes. Last update: 2026-10-29.
 
 | # | Where | Task | Why it matters | Links / details |
 |---|---|---|---|---|
+| O75 | GitHub → Actions → "Deploy Supabase function" → `live-interview`, branch main (or tell Claude "deploy live-interview"), once Amal's branch is merged | Amal (3D interviewer, owner's go needed) is in the mock interview and the Interview coach; her live conversation and live coaching need the new function (it knows her name and voice). Until then, choosing her for a live call fails with "not set up"; the regular mock interview works at once. Optional secret LIVE_VOICE_AMAL (default Aoede, a female Gemini voice) | supabase/functions/live-interview/index.ts |
 | O74 | Tell Claude "deploy explain-mistake and live-interview" (or GitHub → Actions → "Deploy Supabase function", branch main, once each) | Deploy both functions after the Interview coach is published (2026-12-05) | Until then "🤖 Coach my answer" and "🎙️ Practise aloud with Nadhem" answer with an error; live-interview's deploy also brings the calmer turn-taking (no more interruptions) | Optional secrets: COACH_DAILY_LIMIT (default 20 a day), LIVE_COACH_DAILY_LIMIT (default 3), LIVE_SILENCE_MS (default 1600, 800-3000). No migration |
 | O72 | GitHub → Actions → "Deploy Supabase function" → explain-mistake, branch main (or tell Claude "deploy explain-mistake") | Optional: redeploy explain-mistake so the written report of a call with Anna names her (2026-12-04) | Until then the report works, but the AI sees the interviewer as "Sarah" in the transcript | No secret or limit change |
 | O71 | simli.com, ai.google.dev terms, aistudio.google.com, index.html (#/privacy) | Anna is live (set-up done 2026-12-04, see Done). Before opening her to everyone: **1.** check Simli's and Google's terms (the Gemini free tier may not be allowed for users in the EU, and may let Google use the calls) and add both to the processor DPAs (O21); **2.** switch GEMINI_API_KEY in Supabase → Edge Functions → Secrets to a paid (billing-enabled) Gemini key; **3.** confirm Simli's legal entity and name it in the privacy policy (FR + EN) | Free-tier terms and the missing legal entity block a public launch; Simli bills each minute of video; optional secret LIVE_DAILY_LIMIT (default 2) | Function: supabase/functions/live-interview/index.ts; privacy policy updated 2026-12-04 (FR + EN) |

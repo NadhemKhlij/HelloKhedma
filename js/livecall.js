@@ -32,6 +32,8 @@
 //      Simli's speaking / silent events. No WebGL or reduced motion: his still picture, the voice goes on.
 //  10. Coaching (Interview coach, #/coach, js/coach.js, 2026-12-05): coach = { question, draft } runs Nadhem's call as an
 //      interview coach on that one question (live-interview mode "coach", its own daily limit); same call, coach's words.
+//  11. Amal (2026-12-05): a second 3D interviewer and coach, run exactly like Nadhem (who = "Amal", her model from mock.js,
+//      her own Gemini voice chosen by the server). Anything but "Anna" is a 3D face drawn in the page.
 // openLive(root, { p, opts, stream, onDone, onReport, who = "Anna", still, model, coach }) → { stop() }; `stream` is the
 // microphone, opened in the click (echo cancellation on), stopped here; `still` the picture until the face is ready. onDone() runs when the learner leaves the end screen; onReport(lines, reason) with
 // lines = [{ who: "interviewer" | "candidate", text, seconds }].
@@ -49,7 +51,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStar
 
 const ERRORS = {
   signed_out: "Sign in to use the live interviewer.",
-  limit: "Daily limit reached ({n} live interviews a day). Try again tomorrow, or choose Sarah or Nadhem.",
+  limit: "Daily limit reached ({n} live interviews a day). Try again tomorrow, or choose Sarah, Nadhem or Amal without the live call.",
   not_configured: "The live interviewer is not set up yet.",
   unreachable: "The live interviewer can't be reached (no connection, or not set up yet).",
   simli: "Anna's video could not start. Try again in a minute.",
@@ -80,7 +82,7 @@ async function tokens(body) {
 }
 
 export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna", still = "icons/interviewers/anna.webp", model = null, coach = null }) {
-  const NAME = coach ? "Nadhem" : who, video3d = NAME !== "Anna"; // Anna: Simli's video; Nadhem: his 3D face drawn in the page (step 9)
+  const NAME = coach && who === "Anna" ? "Nadhem" : who, video3d = NAME !== "Anna"; // Anna: Simli's video; Nadhem, Amal: a 3D face drawn in the page (steps 9, 11)
   const stage = h("div", { class: "mock-3d", "aria-hidden": "true" });
   const video = video3d ? null : h("video", { autoplay: true, playsinline: true, disablepictureinpicture: true, class: "mock-live-video" });
   if (video) stage.append(video);
@@ -109,7 +111,7 @@ export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna"
     h("div", { class: "mock-stage" }, them),
     status, caption, heard,
     h("p", { class: "mute text-xs" }, coach
-      ? t("Nadhem is an AI interview coach with a 3D face drawn in your browser. Your voice goes live to Google (Gemini) with the question and your draft; HelloKhedma records nothing. Talk normally: you can interrupt.")
+      ? t("{name} is an AI interview coach with a 3D face drawn in your browser. Your voice goes live to Google (Gemini) with the question and your draft; HelloKhedma records nothing. Talk normally: you can interrupt.", { name: NAME })
       : video3d
       ? t("{name} is an AI interviewer with a 3D face drawn in your browser. Your voice goes live to Google (Gemini); HelloKhedma records nothing. Talk normally: you can interrupt.", { name: NAME })
       : t("Anna is an AI-generated interviewer. Your voice goes live to Google (Gemini) and Anna's voice to Simli to make her video; HelloKhedma records nothing. Talk normally: you can interrupt her."))));
@@ -265,7 +267,7 @@ export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna"
     try {
       if (video3d) start3d(); // inside the click's activation: the audio context may start
       const tk = await tokens(coach
-        ? { mode: "coach", who: "Nadhem", lang: L, path: p.id, level: opts.level, question: coach.question, draft: coach.draft || "" }
+        ? { mode: "coach", who: NAME, lang: L, path: p.id, level: opts.level, question: coach.question, draft: coach.draft || "" }
         : { who, lang: L, path: p.id, level: opts.level, focus: opts.focus, style: opts.style });
       if (stopped) return;
       const seconds = Number(tk.seconds) || 600;

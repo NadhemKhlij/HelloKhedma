@@ -341,7 +341,8 @@ Read the header comment of any file before modifying it; update the header if be
   interviews, preview builds their own), chapters per question, never uploaded; the report plays it back
 - icons/interviewers/ — the interviewers' portraits (mouth closed + "-talk"), Notionists by Zoish (CC0) through DiceBear,
   written by scripts/gen-avatars.mjs (run by hand, packages not in package.json); fixed ivory ground in both themes
-- js/interviewer3d.js — Nadhem, the 3D interviewer (owner's choice 2026-12-03, in place of the drawn Mehdi; an Avaturn avatar
+- js/interviewer3d.js — the 3D interviewers: Amal (2026-12-05, Amal's own Avaturn T2 avatar, icons/interviewers/amal.glb,
+  prepared by scripts/prep-avatar.mjs, which any new 3D interviewer goes through; coach too: coach.js "with" menu) and Nadhem, the 3D interviewer (owner's choice 2026-12-03, in place of the drawn Mehdi; an Avaturn avatar
   of HelloKhedma's founder, prepared in the private repository NadhemKhlij/3D-AVATAR: mouth shapes built from its face
   shapes, resting head and eyes): TalkingHead + three.js (MIT, copied into js/vendor/ at build by
   scripts/copy-talkinghead.mjs, gitignored; index.html import map "three"), loaded only in the room; mouth shapes per
@@ -453,7 +454,7 @@ Read the header comment of any file before modifying it; update the header if be
 - scripts/gen-pages.mjs — static, indexable course and career pages (EN + FR, JSON-LD Course / FAQPage) + sitemap.xml at
   deploy time; js/i18n.js reads `?lang=`, js/app.js `?path=` (guide.js pathFromLink keeps the first-visit guide)
 - scripts/whats-new.sh — before a deploy: what main got since your branch started, shared files, other branches
-- scripts/ — write-config.mjs (build config), copy-pyodide.mjs (build: Python engine into js/vendor/pyodide/), copy-whisper.mjs (build: speech-to-text engine and model into js/vendor/whisper/), copy-mediapipe.mjs (build: face tracker into js/vendor/mediapipe/), copy-talkinghead.mjs (build: 3D interviewer engine into js/vendor/three/ and js/vendor/talkinghead/), copy-simli.mjs (build: Simli's browser client bundled with esbuild into js/vendor/simli/), gen-avatars.mjs (mock interview portraits), check-links.mjs (link checker), preview-cdn.sh + serve.ps1 (preview without Node),
+- scripts/ — write-config.mjs (build config), copy-pyodide.mjs (build: Python engine into js/vendor/pyodide/), copy-whisper.mjs (build: speech-to-text engine and model into js/vendor/whisper/), copy-mediapipe.mjs (build: face tracker into js/vendor/mediapipe/), copy-talkinghead.mjs (build: 3D interviewer engine into js/vendor/three/ and js/vendor/talkinghead/), copy-simli.mjs (build: Simli's browser client bundled with esbuild into js/vendor/simli/), gen-avatars.mjs (mock interview portraits), prep-avatar.mjs (an Avaturn T2 export → a 3D interviewer model, run by hand), check-links.mjs (link checker), preview-cdn.sh + serve.ps1 (preview without Node),
   gen-practice-2e.mjs (rebuilds the dwh / payments datasets and the payments log, fixed seed)
 - .github/workflows/deploy.yml — build, smoke tests, publish to GitHub Pages (main only)
 - .github/workflows/deploy-functions.yml — deploy one Edge Function on demand (Run workflow)

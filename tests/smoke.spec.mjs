@@ -1981,11 +1981,28 @@ for (const lang of ["en", "fr"]) {
 }
 
 // Static pages for search engines (scripts/gen-pages.mjs, written into _site by deploy.yml): a course page and a career
-// page in both languages, the sitemap, and the link into the app, which opens in the page's language and path.
-test("static pages: course and career pages, sitemap, and the link into the app keeps language and path", async ({ page, request }) => {
+// page in both languages, the interview questions pages, the sitemap, and the link into the app, which opens in the
+// page's language and path.
+test("static pages: course, career and interview questions pages, sitemap, and the link into the app keeps language and path", async ({ page, request }) => {
   const sitemap = await (await request.get("/sitemap.xml")).text();
   expect(sitemap).toContain("https://hellokhedma.io/learn/grc-iso27001/");
   expect(sitemap).toContain("https://hellokhedma.io/fr/metiers/grc/");
+  expect(sitemap).toContain("https://hellokhedma.io/interview-questions/da/");
+  expect(sitemap).toContain("https://hellokhedma.io/fr/questions-entretien/da/");
+
+  // Interview questions page: role, behavioural and technical questions, FAQPage data, links to the mock and the coach.
+  await page.goto("/interview-questions/da/");
+  await expect(page.locator("h1")).toHaveText("Data Analyst interview questions and answers");
+  await expect(page.locator('link[hreflang="fr"]')).toHaveAttribute("href", "https://hellokhedma.io/fr/questions-entretien/da/");
+  const faq = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  expect(faq["@type"]).toBe("FAQPage");
+  expect(faq.mainEntity.length).toBeGreaterThan(20);
+  expect(await page.locator("details").count()).toBeGreaterThan(20);
+  await expect(page.locator("main h2")).toContainText(["Interview questions with model answers", "Behavioural questions", "Technical questions", "Questions to ask the recruiter"]);
+  await expect(page.locator('a.btn[href="/?lang=en&path=da#/coach"]').first()).toBeVisible();
+  await page.goto("/fr/questions-entretien/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  expect(await page.locator('main a[href^="/fr/questions-entretien/"]').count()).toBeGreaterThan(10);
 
   await page.goto("/learn/grc-iso27001/");
   await expect(page.locator("h1")).toHaveText("ISO 27001 and audits in practice");
@@ -1998,7 +2015,8 @@ test("static pages: course and career pages, sitemap, and the link into the app 
   await page.goto("/fr/metiers/grc/");
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await expect(page.locator("h1")).toContainText("Analyste GRC");
-  expect(await page.locator("details").count()).toBeGreaterThan(5); // interview questions with model answers
+  expect(await page.locator("details").count()).toBe(3); // the first interview questions, then the full page
+  await expect(page.locator('main a[href="/fr/questions-entretien/grc/"]')).toContainText("questions d’entretien");
   const course = page.locator('main a[href="/fr/formation/grc-iso27001/"]');
   await expect(course).toBeVisible();
   await course.click();

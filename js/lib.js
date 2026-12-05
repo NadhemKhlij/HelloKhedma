@@ -45,7 +45,8 @@ export function inkFor(hex, mode) {
 // Preview builds are served under preview/<branch>/ next to the live site (same origin, see deploy.yml). They keep
 // their own browser data, stored as "preview:hk.…", so testing never touches the live site's data. Theme and language
 // stay shared (index.html reads them before the app loads).
-export const PREVIEW = (location.pathname.match(/\/preview\/([^/]+)\//) || [])[1] || null;
+// The whole branch name, slashes included ("claude/awesome-cannon-17lkgm"): the page sits at preview/<branch>/.
+export const PREVIEW = (location.pathname.match(/\/preview\/(.+)\/[^/]*$/) || [])[1] || null;
 // Technical details for developers only (audit 2026-11-23 P2: "Job sources" was logged on every search): shown in the
 // console on a local server, or after localStorage.setItem("hk.debug", "1") in the browser console.
 export const debugLog = (...args) => {

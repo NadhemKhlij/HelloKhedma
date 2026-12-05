@@ -384,15 +384,17 @@ details > summary.list-none::-webkit-details-marker { display:none; }
 :root { --brand:#7758f5; --land-g1:rgba(255,178,80,.16); --land-g2:rgba(119,88,245,.18); --land-hl:rgba(255,196,90,.42);
   --land-deep:#171320; --land-end:#2c2416; --land-disp:"Plus Jakarta Sans",Inter,system-ui,sans-serif; }
 :root[data-theme="light"] { --land-g1:#ffe2b8; --land-g2:#fff3df; --land-hl:#ffcf6e; --land-deep:#241c3d; --land-end:#fff0cf; }
-html[data-landing] body { overflow-x:clip; }
+/* Full-bleed colours without anything wider than the screen (iPhone Safari zooms the page out otherwise, 2026-12-05):
+   the hero glow is the page background, bands paint their colour sideways with a clipped box-shadow. */
+html[data-landing] body { overflow-x:clip; background:radial-gradient(70rem 42rem at 50% 0, var(--land-g1) 0%, var(--land-g2) 45%, transparent 80%) no-repeat, var(--bg); }
 html[data-landing] .home-head, html[data-landing] #homeGuide, html[data-landing] #homeSummary, html[data-landing] #homeActions,
 html[data-landing] #homePulse, html[data-landing] #pathsFold { display:none !important; }
 @media (max-width:639px) { html[data-landing]:has(section[data-page="home"]:not([hidden])) :is(#pathSelect, #themeToggle) { display:none; } }
-.land { display:grid; gap:0; margin-top:-1.5rem; }
-.land-band { position:relative; isolation:isolate; padding-block:clamp(2.5rem,6vw,5.5rem); }
-.land-band::before { content:""; position:absolute; inset:0 calc(50% - 50vw); z-index:-1; background:var(--bandbg, transparent); }
+.land { display:grid; grid-template-columns:minmax(0,1fr); gap:0; margin-top:-1.5rem; }
+.land > *, .land-rail { min-width:0; }
+.land-band { padding-block:clamp(2.5rem,6vw,5.5rem); }
+.land-dark, .land-end { background:var(--bandbg); box-shadow:0 0 0 100vmax var(--bandbg); clip-path:inset(0 -100vmax); }
 .land-hero { text-align:center; padding-top:clamp(2rem,5vw,4.5rem); padding-bottom:1rem; }
-.land-hero::before { background:radial-gradient(80% 60% at 50% 0%, var(--land-g1) 0%, var(--land-g2) 45%, transparent 80%); }
 .land-pill { display:inline-flex; align-items:center; gap:.5rem; font-size:.875rem; font-weight:600; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:.45rem .9rem; }
 .land-dot { width:.5rem; height:.5rem; border-radius:50%; background:var(--ok); flex:none; }
 html[data-landing] #h-home { font-family:var(--land-disp); font-weight:800; font-size:clamp(2.5rem,7vw,5rem); line-height:1.04; letter-spacing:-.03em; max-width:15ch; margin:1.25rem auto 1rem; }
@@ -405,7 +407,7 @@ html[data-landing] #h-home { font-family:var(--land-disp); font-weight:800; font
 .land-tabs[role="tablist"] { margin:2.5rem auto 1.25rem; padding:.35rem; border-radius:999px; background:var(--panel); border:1px solid var(--line); box-shadow:var(--shadow-hover); }
 .land-tabs [role="tab"] { border-radius:999px; padding:.7rem 1.25rem; font-weight:600; color:var(--text); }
 .land-tabs [role="tab"][aria-selected="true"] { background:var(--text); color:var(--bg); }
-.land-rail { display:flex; gap:1.25rem; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; padding:.5rem max(4%, calc(50% - 26rem)) 1.75rem; margin-inline:calc(50% - 50vw); }
+.land-rail { display:flex; gap:1.25rem; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; padding:.5rem max(4%, calc(50% - 26rem)) 1.75rem; margin-inline:-1rem; }
 .land-rail::-webkit-scrollbar { display:none; }
 .land-card { flex:0 0 min(52rem, 88%); scroll-snap-align:center; text-align:left; background:var(--panel); border:2px solid var(--line); border-radius:1.75rem; padding:clamp(1.1rem,3vw,1.9rem); box-shadow:var(--shadow-hover); opacity:.5; transform:scale(.97); transition:opacity .3s, transform .3s, border-color .3s; }
 .land-card.on { opacity:1; transform:none; border-color:var(--brand); }

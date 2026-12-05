@@ -2584,6 +2584,15 @@ test("landing: promise, one primary button, real product cards, gone after Start
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await page.goto("/index.html#/offers");
   await expect(page.locator("#pathSelect")).toBeVisible(); // only on the landing
+  // A real phone widens the page to fit anything too wide, whatever body's overflow says (iPhone Safari, 2026-12-05:
+  // the card rail did it): measured in a phone context, with the page's own overflow clip turned off.
+  const phone = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const pp = await phone.newPage();
+  await pp.goto(page.url().replace(/#.*$/, "#/"));
+  await ready(pp);
+  await pp.addStyleTag({ content: "html[data-landing] body { overflow-x:visible !important; }" });
+  expect(await pp.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await phone.close();
   await page.goto("/index.html#/");
   await page.setViewportSize({ width: 1280, height: 800 });
   await w.locator(".btn-primary").click();

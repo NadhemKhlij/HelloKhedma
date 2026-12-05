@@ -24,7 +24,7 @@ import { state, path, byKind, fail } from "./state.js";
 import { pathArt } from "./icons.js";
 import { showRoute, refreshInterview, refreshSkillCheck, refreshMock, coursesReady } from "./router.js";
 import { PROG_KEY, loadTracks, loadProgress, renderLearn, initTraining } from "./training.js";
-import { initGuide, markPathChosen, guideSeenOnAccount, pathFromLink } from "./guide.js";
+import { initGuide, markPathChosen, guideSeenOnAccount, pathFromLink, landingEarly } from "./guide.js";
 import { renderSearchControls, renderOffers, resetOffers, loadCompanyJobs, initOffers, renderSavedSearches, maybeAutoSearch } from "./offers.js";
 import { renderCvVersions, renderCvSkills, renderCvScore, useCvForPath, initCvPage } from "./cvpage.js";
 import { refreshTracker, initApplications } from "./applications.js";
@@ -263,7 +263,7 @@ async function init() {
   showRoute(false);
   window.addEventListener("hashchange", () => showRoute(true));
   if (!configured) { $("#setup").hidden = false; $("#status").textContent = t("Setup needed"); return; }
-  const snapshot = showPathsSnapshot();
+  const snapshot = showPathsSnapshot().finally(landingEarly); // a newcomer's landing at once, not after Supabase (guide.js)
   try {
     await loadPaths();
     await snapshot.catch(() => {});

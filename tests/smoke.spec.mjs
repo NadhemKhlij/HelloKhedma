@@ -1442,8 +1442,16 @@ test("mock interview: Anna's transcript becomes questions and answers for the re
     const one = groupLive([I("Hello, I'm Anna."), I(" Tell me about"), I(" yourself?"), C("I am a data"), C(" analyst.", 5),
       I("Thanks."), I("Why this role?"), C("Because I like data."), I("Great, that's all from me. Good luck!")]);
     const many = groupLive(Array.from({ length: 11 }, (_, i) => [I(`Question ${i}?`), C(`Answer ${i} ${"word ".repeat(i + 1)}`)]).flat());
-    return { one, many: many.map((it) => ({ q: it.question, n: it.answers.length, ex: it.exchange.length })) };
+    // A long answer with Anna's "Mm, I see." in between (no question): still one exchange line (the report took 9 at most).
+    const chatty = groupLive([I("Tell me about an incident?"), ...Array.from({ length: 12 }, (_, i) => [C(`Part ${i}.`), I("I see.")]).flat()]);
+    const { fitExchange } = await import("./js/mock.js");
+    const old = fitExchange([I("Q?"), ...Array.from({ length: 14 }, (_, i) => C(`Old ${i}`))]); // saved before the fix
+    return { one, many: many.map((it) => ({ q: it.question, n: it.answers.length, ex: it.exchange.length })),
+      chatty: chatty[0].exchange, old: old.length };
   });
+  expect(r.chatty).toHaveLength(2);
+  expect(r.chatty[1].text).toBe(Array.from({ length: 12 }, (_, i) => `Part ${i}.`).join(" "));
+  expect(r.old).toBe(10);
   expect(r.one.map((it) => it.question)).toEqual(["Hello, I'm Anna. Tell me about yourself?", "Thanks. Why this role?"]);
   expect(r.one[0].answers).toEqual([{ text: "I am a data analyst.", seconds: 15, voice: true }]);
   expect(r.one[1].exchange).toEqual([{ who: "interviewer", text: "Thanks. Why this role?" }, { who: "candidate", text: "Because I like data." }]);

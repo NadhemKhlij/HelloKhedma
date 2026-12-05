@@ -1293,7 +1293,10 @@ export function groupLive(lines, max = 8) {
       items.push(cur = { question: q, exchange: [{ who: "interviewer", text: q }], answers: [] });
     } else if (cur) {
       const text = tn.text.slice(0, 4400);
-      cur.exchange.push({ who: "candidate", text });
+      // Anna's lines without a question are left out, so two answers can follow each other: one exchange line.
+      const prev = cur.exchange[cur.exchange.length - 1];
+      if (prev.who === "candidate") prev.text = `${prev.text} ${text}`.slice(0, 4400);
+      else cur.exchange.push({ who: "candidate", text });
       cur.answers.push({ text, seconds: tn.seconds, voice: true });
     }
   }
@@ -1304,14 +1307,20 @@ export function groupLive(lines, max = 8) {
     for (let i = 1; i < items.length - 1; i++) if (size(items[i]) + size(items[i + 1]) < size(items[best]) + size(items[best + 1])) best = i;
     const [a, b] = [items[best], items[best + 1]];
     const exchange = [...a.exchange, { who: "interviewer", text: b.question }, ...b.exchange.slice(1)];
-    // The report takes 9 lines after the question: older lines are joined into one.
-    while (exchange.length > 10) {
-      const [x, y] = exchange.splice(1, 2);
-      exchange.splice(1, 0, { who: "candidate", text: `${x.text} / ${y.text}`.slice(0, 4400) });
-    }
     items.splice(best, 2, { question: a.question, exchange, answers: [...a.answers, ...b.answers] });
   }
+  for (const it of items) it.exchange = fitExchange(it.exchange);
   return items;
+}
+// The report takes 9 lines after the question, 4,500 characters each: older lines are joined into one (also applied
+// when the AI report is asked again, so an interview saved before this fix can still be reviewed).
+export function fitExchange(exchange) {
+  const ex = exchange.map((e) => ({ ...e, text: String(e.text || "").slice(0, 4400) }));
+  while (ex.length > 10) {
+    const [x, y] = ex.splice(1, 2);
+    ex.splice(1, 0, { who: "candidate", text: `${x.text} / ${y.text}`.slice(0, 4400) });
+  }
+  return ex;
 }
 
 // Anna's call ended after the learner answered: saved like the other interviews (this browser) and shown as the report;
@@ -1684,7 +1693,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
     try {
       const r = await ai({ step: "report", interviewer: rec.who, role: rec.pathName, level: rec.level, offer: rec.offerText || "",
         type: TYPE_OF[rec.focus] || "manager", style: rec.style || "friendly",
-        items: rec.items.map((it) => ({ question: it.question, exchange: it.exchange.slice(1) })),
+        items: rec.items.map((it) => ({ question: it.question, exchange: fitExchange(it.exchange).slice(1) })),
         ...(rec.qa ? { closing: rec.qa } : {}), delivery: [deliveryLine(d), bodyLine(rec.body)].filter(Boolean).join(" ") });
       if (!Array.isArray(r?.answers) || r.answers.length !== rec.items.length) throw Object.assign(new Error(t("The AI report was incomplete.")), { code: "" });
       rec.report = { overall: { verdict: String(r.overall?.verdict || ""), strengths: (r.overall?.strengths || []).map(String), improve: (r.overall?.improve || []).map(String) },

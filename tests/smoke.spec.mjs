@@ -2728,3 +2728,26 @@ test("landing: promise, one primary button, real product cards, gone after Start
   await ready(page);
   await expect(page.locator("#homeWelcome")).toBeEmpty(); // "Start" is remembered
 });
+
+// A first visit shows the landing at once, not after the start-up's Supabase requests (owner 2026-12-05: a new browser
+// showed the old Home first). Every database read is held here: the landing must still come, from the paths' copy.
+test("landing: shown before Supabase answers", async ({ page }) => {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route("**/rest/v1/**", async (route) => { await held; await route.continue().catch(() => {}); });
+  await page.goto("/index.html#/");
+  const w = page.locator("[data-welcome]");
+  await expect(w).toBeVisible();
+  await expect(w.locator("h1#h-home")).toHaveText("The all-in-one toolkit to land your next role.");
+  expect(await page.evaluate(() => document.documentElement.dataset.ready)).toBeUndefined(); // start-up still waiting
+  release();
+  await ready(page);
+  await expect(w.locator("h1#h-home")).toHaveText("The all-in-one toolkit to land your next role."); // kept after start-up
+  await expect(page.locator("#welcomePanel-cv .land-ring")).toHaveText(/^\d+$/);
+  const fresh = await page.context().browser().newContext();
+  const fp = await fresh.newPage();
+  await fp.goto(new URL("/index.html?path=grc#/", page.url()).href);
+  await ready(fp);
+  await expect(fp.locator("#homeWelcome")).toBeEmpty(); // a newcomer from a "?path=" link skips it, as before
+  await fresh.close();
+});

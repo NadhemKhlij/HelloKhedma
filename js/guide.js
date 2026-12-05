@@ -24,17 +24,18 @@ const KEY = "hk.guide", PATH_DONE = "hk.guide.path";
 let pickPath = () => {};
 
 const on = () => ls.get(KEY) === "on";
+const USED = ["hk.path", "hk.cvs", "hk.cv.text", "hk.applications.v1", "hk.activity", "hk.lessons", "hk.searchRuns", "hk.savedSearches"];
+const newcomer = () => USED.every((k) => ls.get(k) == null);
+// Guide on, or, before initGuide has decided (start-up still loading), what it will decide: a newcomer not coming from a
+// "?path=" link (pathFromLink ticks step 1 there, so no landing).
+const guideOn = () => { const g = ls.get(KEY); return g === "on" || (g == null && newcomer() && !new URLSearchParams(location.search).has("path")); };
 const hasCv = () => loadCvs().some((c) => (c.text || "").trim());
 const searched = () => { try { return Object.keys(JSON.parse(ls.get("hk.searchRuns") || "{}")).length > 0; } catch { return false; } };
 const steps = () => [Boolean(ls.get(PATH_DONE)), hasCv(), searched()];
 
 export function initGuide({ selectPath }) {
   pickPath = selectPath;
-  if (ls.get(KEY) == null) {
-    const used = ["hk.path", "hk.cvs", "hk.cv.text", "hk.applications.v1", "hk.activity", "hk.lessons", "hk.searchRuns", "hk.savedSearches"];
-    const newcomer = used.every((k) => ls.get(k) == null);
-    ls.set(KEY, newcomer ? "on" : "skip");
-  }
+  if (ls.get(KEY) == null) ls.set(KEY, newcomer() ? "on" : "skip");
   onStore((k) => { if ([KEY, PATH_DONE, "hk.path", "hk.cvs", "hk.searchRuns", "hk.welcome", ...ACTIVITY].includes(k)) renderGuide(); });
   window.addEventListener("hashchange", renderGuideBar);
   renderGuide();
@@ -43,9 +44,13 @@ export function initGuide({ selectPath }) {
 // count as earlier use, and tick step 1.
 export function pathFromLink() {
   if (ls.get(KEY) != null) return;
-  const used = ["hk.path", "hk.cvs", "hk.cv.text", "hk.applications.v1", "hk.activity", "hk.lessons", "hk.searchRuns", "hk.savedSearches"];
-  if (used.every((k) => ls.get(k) == null)) { ls.set(KEY, "on"); ls.set(PATH_DONE, "1"); }
+  if (newcomer()) { ls.set(KEY, "on"); ls.set(PATH_DONE, "1"); }
 }
+// The landing as soon as the page loads, before Supabase answers (app.js, right after the paths' first paint): the
+// full start-up can take seconds on a phone, and the old Home showed meanwhile. Read-only: initGuide decides for good
+// later and draws it again with the path's keywords. Not for a "?path=" link (step 1 is ticked there, no landing).
+export function landingEarly() { renderWelcome(welcomeShown(), closeEarly); }
+const closeEarly = () => renderWelcome(false); // "Start" before initGuide: initGuide draws the guide next
 export function markPathChosen() { if (on() && !ls.get(PATH_DONE)) ls.set(PATH_DONE, "1"); }
 // Signed in with applications already on the account: an existing user on a new device.
 export function guideSeenOnAccount() { if (on()) ls.set(KEY, "skip"); }
@@ -56,7 +61,7 @@ function close(value) { ls.set(KEY, value); }
 // Also gone once the visitor used the site in another way (a lesson, flashcards, an application, a mock interview…), so
 // what Home shows for that (reviews due, next actions) is never hidden behind it.
 const ACTIVITY = ["hk.activity", "hk.lessons", "hk.srs", "hk.placement", "hk.applications.v1", "hk.mock"];
-export const welcomeShown = () => on() && !welcomeDismissed() && !steps().some(Boolean) && ACTIVITY.every((k) => ls.get(k) == null);
+export const welcomeShown = () => guideOn() && !welcomeDismissed() && !steps().some(Boolean) && ACTIVITY.every((k) => ls.get(k) == null);
 const startGuide = () => { renderGuide(); $("#homeGuide button, #homeGuide a")?.focus(); $("#homeGuide")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
 
 export function renderGuide() {

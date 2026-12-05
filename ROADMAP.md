@@ -317,7 +317,7 @@ Still to do (proposed 2026-12-03, in the order recommended):
 | 14 | Technical round with a live exercise: in a technical interview, one question becomes a short SQL / Python / Excel task in the course runners (already in the site), scored with the answer | Medium |
 | 3 | Salary expectations question judged against the market range (pulse.js / Adzuna statistics, offer coach) | Small |
 | 15 | Weak answers come back in "Review today" (spaced repetition with the feedback and the stronger answer) | **Built 2026-12-06** (branch claude/happy-hopper-p83236: answers at 3/5 or below, srs.js "hk.srs.mock", #/review/mock; a good retry retires the card) |
-| 16 | Interview language independent of the interface (an English interview with a French interface, for international jobs) | Small |
+| 16 | Interview language independent of the interface (an English interview with a French interface, for international jobs) | **Built 2026-12-05** (branch claude/happy-hopper-dh63cg): "Interview language" English / Français on the set-up page; questions, interviewer lines, voice, Whisper, AI, delivery measures and the live calls follow it |
 | 17 | Panel interview: Sarah (HR) and Mehdi (team lead) take turns | Medium |
 | 18 | Voice delivery from the audio: monotone (pitch variation), volume too low | Medium |
 | 19 | Prompt caching on the AI turns (the system prompt and transcript repeat every turn): lower cost per interview | **Built 2026-12-07** (branch claude/happy-hopper-ji85t7: explain-mistake "turn", "qa" and "retry" send the system prompt, role, offer and questions as a cached prefix, read at 0.05× the input price on Sonnet 5.5; admin cost estimate uses Sonnet 5.5's $0.10 cache reads) |

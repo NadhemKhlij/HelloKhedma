@@ -120,7 +120,7 @@ window.addEventListener("hashchange", () => {
 export async function renderCoach() {
   countFeature("coach");
   if (live) return; // a live session is running: keep it
-  const root = $("#coachBody");
+  const root = $("#icBody");
   const p = path();
   if (!p) { root.replaceChildren(h("p", { class: "panel" }, t("Choose a career path on the home page first."))); return; }
   if (!state.user) {

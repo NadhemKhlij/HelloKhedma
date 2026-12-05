@@ -1469,6 +1469,7 @@ test("interview coach: sign-in panel for guests, STAR answer saved with checks, 
     const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     return r.violations.filter((x) => ["serious", "critical"].includes(x.impact)).map((v) => `${where} ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
   };
+  await page.emulateMedia({ reducedMotion: "reduce" }); // axe measures the final colours, not the page's fade-in
   await open(page, "#/interview");
   await page.locator("#ivCoachLink").click();
   await expect(page.locator("#coachSignedOut")).toBeVisible();

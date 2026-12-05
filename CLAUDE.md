@@ -322,6 +322,8 @@ Read the header comment of any file before modifying it; update the header if be
   "pitch", "Your pitch" in the report, left out of the progress); "Long pauses mid-answer" (mockdelivery.js check
   "pauses": silences of 1.5 s+ inside spoken answers, from the audio, since Whisper drops some "euh");
   Interview type ("focus": HR screening / technical / hiring manager) and interviewer style (friendly / challenging);
+  "Interview language" (English / Français, prefs ilang, rec.lang, 2026-12-05: questions, say() lines, voice, Whisper, AI,
+  live calls in that language; the page stays in the interface language; i18n.js useLang / tIn / fetchContent(…, l));
   "Do you have any questions for us?" at the end (up to 3; AI answers in role, report rates them); "↻ Try this question
   again" on each report card (one-question room, item.retries, AI score compared with the first answer); "🎙️ Practise"
   on interview cards in the tracker and on #/interview (offerpick.js practiseFor → "hk.mock.for", the job's offer prefilled).

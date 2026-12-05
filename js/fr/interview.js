@@ -264,6 +264,8 @@ export default {
   "Technical interview": "Entretien technique",
   "Hiring manager": "Avec le manager",
   "Interviewer style": "Style du recruteur",
+  "Interview language": "Langue de l'entretien",
+  "Questions, voice, transcription and feedback in this language, for a job abroad or in another language. The site stays in its own language.": "Questions, voix, transcription et retours dans cette langue, pour un poste à l'étranger ou dans une autre langue. Le site garde sa langue.",
   "😊 Friendly": "😊 Bienveillant",
   "🧐 Challenging": "🧐 Exigeant",
   "Practising for: {job}": "Préparation pour : {job}",

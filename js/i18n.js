@@ -14,6 +14,9 @@
 //   Skill keywords and job titles stay English: CV matching and the offer search rely on them.
 // - skillLabel(name): how a skill of js/ats.js is shown (French label from js/fr/skills.js, audit 2026-11-23 P2); the
 //   English name stays the id. Use it wherever a skill name is displayed or written into a French text.
+// - Another language for one feature (the mock interview's own language, 2026-12-05): useLang(l) loads that language's
+//   texts (French on an English interface: js/i18n-fr.js on demand), then tIn(l, key, vars) translates into it and
+//   fetchContent(base, file, l) reads its content. localize() keeps the English of each field as <field>_en.
 import { ls } from "./lib.js";
 import SKILLS_FR from "./fr/skills.js";
 
@@ -31,10 +34,20 @@ export const lang = detect();
 // every English visit downloaded them). Top-level await: every module that imports i18n.js waits for them, so t() stays
 // synchronous and the page never draws in the wrong language.
 const FR = lang === "fr" ? (await import("./i18n-fr.js")).default : {};
+let frAll = lang === "fr" ? FR : null; // the French texts for tIn(), loaded by useLang("fr") on an English interface
 export const LOCALE = lang === "fr" ? "fr-FR" : "en-GB";
 
 export function t(key, vars) {
   let s = lang === "fr" && FR[key] != null ? FR[key] : key.slice(key.indexOf("|") + 1);
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  return s;
+}
+// The texts of another language than the interface (useLang first; a text not loaded or missing shows in English).
+export async function useLang(l) {
+  if (l === "fr" && !frAll) frAll = (await import("./i18n-fr.js")).default;
+}
+export function tIn(l, key, vars) {
+  let s = l === "fr" && frAll?.[key] != null ? frAll[key] : key.slice(key.indexOf("|") + 1);
   if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return s;
 }
@@ -46,14 +59,14 @@ export const tn = (n, one, many, vars) => t((lang === "fr" ? n <= 1 : n === 1) ?
 // so only display fields are listed by the callers (never job_titles or keywords).
 export function localize(rows, fields) {
   if (lang !== "fr") return rows;
-  for (const r of rows || []) for (const f of fields) if (r[`${f}_fr`]) r[f] = r[`${f}_fr`];
+  for (const r of rows || []) for (const f of fields) if (r[`${f}_fr`]) { r[`${f}_en`] ??= r[f]; r[f] = r[`${f}_fr`]; }
   return rows;
 }
 
 // Content files (content/courses, content/interview): the French copy under fr/ when the interface is French,
-// otherwise (or when that copy is missing) the English one.
-export async function fetchContent(base, file) {
-  if (lang === "fr") {
+// otherwise (or when that copy is missing) the English one. l: another language (the mock interview's own language).
+export async function fetchContent(base, file, l = lang) {
+  if (l === "fr") {
     const res = await fetch(`${base}fr/${file}`).catch(() => null);
     if (res?.ok) return res.json();
   }

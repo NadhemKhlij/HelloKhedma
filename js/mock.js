@@ -60,12 +60,14 @@
 //   Gemini's voice played in the page; LIVE_3D_LIMIT a day). Its own consent box; same report (who "Nadhem").
 //   "hk.mock.prefs". countFeature("mock") once a day. Smoke tests: practice mode with typed answers to the report (with
 //   the learner's questions and a retry), the microphone check, the voice choice, the tracker's "Practise".
+// - Interview language (roadmap #16, 2026-12-05): English or French whatever the interface language (prefs ilang); the
+//   questions, the interviewer's lines (say()), voice, speech-to-text, AI and delivery measures follow it (rec.lang).
 // - Set-up page layout (2026-12-04, from the owner's design mock-up): steps (Set-up · Interview · Report), a preview tile
 //   (the chosen interviewer in a corner, the microphone level, "Preview my camera" on request: picture only, stopped at the
 //   start or when the page is left), big tool buttons and switches (microphone check, voice, camera, interviewer's voice,
 //   hands-free, record), the privacy note, then the numbered settings with a summary above the start button.
 import { $, h, ls, toast, download } from "./lib.js";
-import { t, tn, lang, LOCALE, fetchContent } from "./i18n.js";
+import { t, tn, tIn, useLang, lang, LOCALE, fetchContent } from "./i18n.js";
 import { sb } from "./supabase.js";
 import { state, path } from "./state.js";
 import { courseInterviewQuestions, pathBehavioral } from "./catalog.js";
@@ -80,7 +82,18 @@ import { startRecording, saveRecording, loadRecording, deleteRecording } from ".
 const PREFS_KEY = "hk.mock.prefs", HISTORY_KEY = "hk.mock", NOTICE_KEY = "hk.mockOk", HISTORY = 10;
 const AI_LIMIT = 3, LIVE_LIMIT = 2, LIVE_3D_LIMIT = 3, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_CV = 8000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
 const WRAP_UP = 120, FINISH = 180, PITCH = 60, TYPED_WORDS = 250; // answer timer (s) and the typed equivalent (words)
-const L = lang === "fr" ? "fr" : "en";
+const UI = lang === "fr" ? "fr" : "en";
+// The interview's own language (roadmap #16, 2026-12-05: an English interview on a French interface, for international
+// jobs, or the reverse): the "Interview language" setting, saved in "hk.mock.prefs" (ilang). It sets the questions
+// (content/interview/ and the courses' interview questions in that language), what the interviewer says (say()), the
+// voice, the speech-to-text, the AI's language and the delivery measures; the page around it stays in the interface
+// language. Kept on the record (rec.lang) for its report and retries. L follows the set-up page, then the running room.
+let L = UI;
+const langOf = (o) => (o?.ilang === "en" || o?.ilang === "fr" ? o.ilang : UI);
+const say = (key, vars) => tIn(L, key, vars);
+// The path's name in the interview's language (localize() keeps the English as name_en).
+const nameIn = (p, l) => (l === "fr" ? p.name_fr : p.name_en) || p.name;
+const LANG_NAMES = { en: "English", fr: "Français" }; // each in its own language
 // The interviewers. Sarah: drawn portrait (icons/interviewers/sarah*.svg). Nadhem (owner's choice 2026-12-03, in place
 // of the drawn Mehdi): a 3D avatar of HelloKhedma's founder (interviewer3d.js; model and resting head / eyes from the
 // private repository 3D-AVATAR), with a still picture of it for the set-up page and as the fallback.
@@ -132,14 +145,16 @@ let live = null; // the live video call with Anna (js/livecall.js { stop }) or i
 let content = null, contentPath = null;
 
 /* ---------- content ---------- */
-const getJson = (file) => fetchContent("content/interview/", file);
+const getJson = (file) => fetchContent("content/interview/", file, L);
+// In the interview's language L (its interviewer lines too: useLang).
 async function loadContent(pathId) {
-  if (content && contentPath === pathId) return content;
+  const key = `${pathId}@${L}`;
+  if (content && contentPath === key) return content;
   const [common, role, tech] = await Promise.all([getJson("common.json"), getJson(`${pathId}.json`).catch(() => ({ role: [] })),
-    courseInterviewQuestions(pathId).catch(() => [])]);
-  content = { common: { ...common, behavioral: pathBehavioral(common, role, pathId) }, role: role.role || [], tech }; // the path's own model answers
-  contentPath = pathId;
-  return content;
+    courseInterviewQuestions(pathId, L).catch(() => []), useLang(L)]);
+  const c = { common: { ...common, behavioral: pathBehavioral(common, role, pathId) }, role: role.role || [], tech }; // the path's own model answers
+  if (key === `${pathId}@${L}`) { content = c; contentPath = key; } // the language may have changed meanwhile
+  return c;
 }
 
 const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
@@ -230,6 +245,7 @@ export async function renderMock() {
   const p = path();
   if (!p) { root.replaceChildren(h("p", { class: "panel" }, t("Choose a career path on the home page first."))); return; }
   root.replaceChildren(h("p", { class: "mute" }, t("Loading…")));
+  L = langOf(prefs());
   try { await loadContent(p.id); } catch { root.replaceChildren(h("p", { class: "panel" }, t("Could not load the interview questions. Check your connection and try again."))); return; }
   renderSetup(root, p);
 }
@@ -302,6 +318,7 @@ function closeTest() {
 /* ---------- setup ---------- */
 function renderSetup(root, p) {
   const pr = prefs();
+  pr.ilang = L = langOf(pr);
   const signedIn = !!state.user;
   if (!signedIn && INTERVIEWERS[pr.who].live) pr.who = "Sarah"; // Anna needs an account
   const canVoice = voiceSupported();
@@ -400,7 +417,7 @@ function renderSetup(root, p) {
     const voice = pickVoice(who, !!f.get("naturalVoice") && hasNaturalVoice());
     if (!voice) { toast(t("No voice is available in this browser: the questions will show as text.")); return; }
     synth.cancel();
-    const u = new SpeechSynthesisUtterance(t("Hi, I'm {name}. I'll be your interviewer today. Take your time with each answer.", { name: who }));
+    const u = new SpeechSynthesisUtterance(say("Hi, I'm {name}. I'll be your interviewer today. Take your time with each answer.", { name: who }));
     u.voice = voice; u.lang = voice.lang;
     synth.speak(u);
   }
@@ -436,8 +453,21 @@ function renderSetup(root, p) {
     showEngineNote(f.get("answer") === "voice");
     const type = { behavioral: t("HR screening"), technical: t("Technical interview"), mixed: t("Hiring manager") }[f.get("focus")] || "";
     const level = { junior: t("Junior"), mid: t("Mid-level"), senior: t("Senior") }[f.get("level")] || "";
-    summary.textContent = live ? t("Live video interview with {name} · 10 min", { name: who })
-      : t("{type} · {level} · {n} questions with {name}", { type, level, n: f.get("length") || 5, name: who });
+    summary.textContent = (live ? t("Live video interview with {name} · 10 min", { name: who })
+      : t("{type} · {level} · {n} questions with {name}", { type, level, n: f.get("length") || 5, name: who }))
+      + (L !== UI ? ` · ${LANG_NAMES[L]}` : "");
+  };
+  // "Interview language": the questions and the interviewer's lines of that language are loaded before Start works
+  // (Start opens the microphone inside the click, so nothing may be awaited there).
+  const syncLang = () => {
+    const want = form.elements.ilang?.value === "fr" ? "fr" : form.elements.ilang?.value === "en" ? "en" : UI;
+    if (want === L && contentPath === `${p.id}@${L}`) return;
+    L = want;
+    syncNatural();
+    const go = [form.querySelector("#mockStart"), form.querySelector("#mockPitchStart")];
+    go.forEach((b) => { if (b) b.disabled = true; });
+    loadContent(p.id).then(() => { if (L === want) go.forEach((b) => { if (b) b.disabled = false; }); })
+      .catch(() => { if (L === want) msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("Could not load the interview questions. Check your connection and try again."))); });
   };
   // "Preview my camera": the picture only, in the preview tile; stopped at the start, when the camera is unticked or the
   // page is left (stopPeek).
@@ -483,7 +513,7 @@ function renderSetup(root, p) {
   const summary = h("p", { class: "mock-summary", "aria-live": "polite" });
 
   const form = h("form", { class: "grid gap-5", onSubmit: (e) => { e.preventDefault(); start(); },
-    onChange: (e) => { if (e.target.name === "camera") { camTouched = true; if (!e.target.checked) stopPeek(); } sync(); } },
+    onChange: (e) => { if (e.target.name === "camera") { camTouched = true; if (!e.target.checked) stopPeek(); } if (e.target.name === "ilang") syncLang(); sync(); } },
     h("ol", { class: "mock-steps", "aria-label": t("Steps") },
       h("li", { "aria-current": "step" }, h("span", { "aria-hidden": "true" }, "1"), t("Set-up")),
       h("li", {}, h("span", { "aria-hidden": "true" }, "2"), t("The interview")),
@@ -527,7 +557,10 @@ function renderSetup(root, p) {
           h("div", { class: "flex flex-wrap gap-2" }, pill("focus", "behavioral", t("HR screening")), pill("focus", "technical", t("Technical interview")),
             pill("focus", "mixed", t("Hiring manager"))),
           h("fieldset", { class: "grid gap-2" }, h("legend", { class: "text-sm font-medium mb-1" }, t("Interviewer style")),
-            h("div", { class: "flex flex-wrap gap-2" }, pill("style", "friendly", t("😊 Friendly")), pill("style", "challenging", t("🧐 Challenging"))))),
+            h("div", { class: "flex flex-wrap gap-2" }, pill("style", "friendly", t("😊 Friendly")), pill("style", "challenging", t("🧐 Challenging")))),
+          h("fieldset", { class: "grid gap-2", id: "mockLang" }, h("legend", { class: "text-sm font-medium mb-1" }, t("Interview language")),
+            h("div", { class: "flex flex-wrap gap-2" }, pill("ilang", "en", LANG_NAMES.en), pill("ilang", "fr", LANG_NAMES.fr)),
+            h("p", { class: "mute text-xs" }, t("Questions, voice, transcription and feedback in this language, for a job abroad or in another language. The site stays in its own language.")))),
         section("4", t("Level"),
           h("div", { class: "mock-trio" },
             card("level", "junior", t("Junior"), t("0-2 years"), {}, bars(1)),
@@ -562,6 +595,7 @@ function renderSetup(root, p) {
           msg))));
   if (!signedIn) form.querySelector('input[name="ai"][value="false"]').checked = true;
   sync();
+  syncLang(); // after a retry in another language: the questions of this one
   if (target) { // the job from the tracker: its offer in the offer box, the AI interviewer when signed in
     offerBox.value = String(target.offer || "").slice(0, MAX_OFFER);
     form.querySelector("details")?.setAttribute("open", "");
@@ -574,7 +608,7 @@ function renderSetup(root, p) {
       focus: f.get("focus") || "mixed", level: f.get("level") || "junior", style: f.get("style") === "challenging" ? "challenging" : "friendly",
       answer: canVoice && f.get("answer") === "voice" ? "voice" : "type",
       voiceOn: !!f.get("voiceOn"), naturalVoice: !!f.get("naturalVoice"), handsFree: !!f.get("handsFree"), camera: !!f.get("camera"),
-      record: !!f.get("record"), useCv: signedIn && f.get("ai") !== "false" && !!f.get("useCv"), liveTalk: signedIn && !!f.get("liveTalk") };
+      record: !!f.get("record"), ilang: f.get("ilang") === "fr" ? "fr" : f.get("ilang") === "en" ? "en" : UI, useCv: signedIn && f.get("ai") !== "false" && !!f.get("useCv"), liveTalk: signedIn && !!f.get("liveTalk") };
   }
 
   // Anna, or a 3D interviewer live: a consent box each time (never remembered), then the call opens with the microphone asked in
@@ -612,7 +646,7 @@ function renderSetup(root, p) {
     const opts = read();
     if (INTERVIEWERS[opts.who]?.live || (isLive(opts) && !pitch)) {
       if (pitch) { msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("The 60-second pitch drill runs with Sarah, Nadhem or Amal, without the live call."))); return; }
-      savePrefs({ ...prefs(), who: opts.who, length: opts.length, focus: opts.focus, level: opts.level, style: opts.style, liveTalk: opts.liveTalk });
+      savePrefs({ ...prefs(), who: opts.who, length: opts.length, focus: opts.focus, level: opts.level, style: opts.style, liveTalk: opts.liveTalk, ilang: opts.ilang });
       startLive(opts);
       return;
     }
@@ -632,6 +666,7 @@ function renderSetup(root, p) {
 
   // Runs inside the click: the microphone, the audio context and the first spoken word need a tap on iPhone.
   function launch(opts, offer, pitch = false) {
+    if (contentPath !== `${p.id}@${L}`) return; // the questions of the chosen language are still loading (Start is disabled)
     const intro = content.common.behavioral.find((x) => x.id === "b-intro");
     const questions = !pitch ? chooseQuestions(content, opts.length, opts.focus)
       : intro ? [{ id: intro.id, text: intro.q, model: intro.model || "", tips: intro.tips || [], why: intro.why || "", kind: "behavioral", course: null, example: intro.example || "" }] : [];
@@ -734,15 +769,16 @@ function historyPanel(root, p, past) {
 }
 
 /* ---------- the room ---------- */
-const acks = (style) => (style === "challenging" ? [t("Okay."), t("Noted."), t("All right."), t("Understood.")]
-  : [t("Thank you."), t("Okay, thank you."), t("Thanks, that's clear."), t("All right, thank you.")]);
+const acks = (style) => (style === "challenging" ? [say("Okay."), say("Noted."), say("All right."), say("Understood.")]
+  : [say("Thank you."), say("Okay, thank you."), say("Thanks, that's clear."), say("All right, thank you.")]);
 // What every AI step gets about the interview.
-const aiCtx = (run) => ({ interviewer: run.opts.who, role: run.p.name, level: run.opts.level, offer: run.offer,
+const aiCtx = (run) => ({ interviewer: run.opts.who, role: nameIn(run.p, run.lang), lang: run.lang, level: run.opts.level, offer: run.offer,
   type: TYPE_OF[run.opts.focus] || "manager", style: run.opts.style || "friendly" });
 
 // extra: { target: "title · company", retry: { rec, index }, note: "last time's feedback" }
 function openRoom(p, opts, questions, offer, stream, mic, extra = {}) {
   const root = $("#mockBody");
+  L = langOf(opts); // the room speaks, listens and asks the AI in the interview's language
   const me = state.user?.email?.[0]?.toUpperCase() || t("You").slice(0, 1);
   const them = h("div", { class: "mock-tile mock-them", "data-state": "idle" },
     avatar(opts.who),
@@ -776,7 +812,7 @@ function openRoom(p, opts, questions, offer, stream, mic, extra = {}) {
   $("#h-mock").scrollIntoView({ block: "start" });
 
   S = { p, opts, questions, offer, stream, mic, them, meTile, status, caption, answerArea, controls, progress, timer, timeHint, pitch: !!extra.pitch,
-    items: [], ended: false, pending: null, listener: null, tick: null, ai: opts.ai, voice: opts.answer === "voice",
+    items: [], ended: false, pending: null, listener: null, tick: null, ai: opts.ai, voice: opts.answer === "voice", lang: L,
     id: Date.now(), notes: [], target: extra.target || "", retry: extra.retry || null, qa: null, cv: extra.cv || "",
     answering: false, face: null, recorder: null };
   const run = S;
@@ -897,7 +933,7 @@ function speak(text, { keepCaption = false } = {}) {
 
 // While the AI prepares its reply: when it takes more than 0.7 s, the interviewer says a short "Mm-hmm." (a real
 // interviewer does not stay silent), then the reply. Voice on only; the aside never repeats twice in a row.
-const fillers = (style) => (style === "challenging" ? [t("Mm."), t("Okay."), t("Right.")] : [t("Mm-hmm."), t("I see."), t("Okay."), t("Right.")]);
+const fillers = (style) => (style === "challenging" ? [say("Mm."), say("Okay."), say("Right.")] : [say("Mm-hmm."), say("I see."), say("Okay."), say("Right.")]);
 async function withBackchannel(run, call) {
   let aside = null;
   const timer = setTimeout(() => {
@@ -1068,7 +1104,7 @@ async function conduct() {
   if (run.retry) return conductRetry(run);
   if (run.pitch) return conductPitch(run);
   const n = S.questions.length;
-  const level = { junior: t("junior"), mid: t("mid-level"), senior: t("senior") }[opts.level];
+  const level = { junior: say("junior"), mid: say("mid-level"), senior: say("senior") }[opts.level];
   if (S.ai) {
     setState("thinking", t("{name} is joining…", { name: opts.who }));
     try {
@@ -1084,14 +1120,14 @@ async function conduct() {
       toast(aiError(err));
     }
   }
-  const v = { level, role: p.name, n };
-  const intro = [t("Hi, I'm {name}. Thanks for your time today.", { name: opts.who }),
-    opts.focus === "behavioral" ? t("This is a first HR interview for a {level} {role} position, with {n} questions.", v)
-      : opts.focus === "technical" ? t("This is a technical interview for a {level} {role} position, with {n} questions.", v)
-      : t("This is an interview with the hiring manager for a {level} {role} position, with {n} questions.", v),
-    S.ai ? t("I may ask you to go deeper on some answers.") : "",
-    opts.style === "challenging" ? t("I'll challenge your answers, as a demanding recruiter would.") : "",
-    t("Answer as you would in a real interview. Let's start.")].filter(Boolean).join(" ");
+  const v = { level, role: nameIn(p, run.lang), n };
+  const intro = [say("Hi, I'm {name}. Thanks for your time today.", { name: opts.who }),
+    opts.focus === "behavioral" ? say("This is a first HR interview for a {level} {role} position, with {n} questions.", v)
+      : opts.focus === "technical" ? say("This is a technical interview for a {level} {role} position, with {n} questions.", v)
+      : say("This is an interview with the hiring manager for a {level} {role} position, with {n} questions.", v),
+    S.ai ? say("I may ask you to go deeper on some answers.") : "",
+    opts.style === "challenging" ? say("I'll challenge your answers, as a demanding recruiter would.") : "",
+    say("Answer as you would in a real interview. Let's start.")].filter(Boolean).join(" ");
   await speak(intro);
   if (S === run && S.voice && !engineReady()) await prepareSpeech(run);
   let ack = "";
@@ -1103,7 +1139,7 @@ async function conduct() {
       exchange: [{ who: "interviewer", text: q.text }], answers: [] };
     S.items.push(item); // kept even if the interview ends during this question
     run.recorder?.mark(t("Question {i}", { i: i + 1 }));
-    const lead = i === n - 1 && n > 1 ? t("Last question.") : "";
+    const lead = i === n - 1 && n > 1 ? say("Last question.") : "";
     await speak([ack, lead, q.text].filter(Boolean).join(" "));
     let followupsLeft = MAX_FOLLOWUPS, turns = 0;
     ack = "";
@@ -1140,15 +1176,15 @@ async function conduct() {
   if (S !== run) return;
   const asked = await candidateQuestions(run, ack);
   if (S !== run || run.ended) return;
-  await speak(asked ? t("Thank you for your questions. That's the end of the interview. I'm preparing your feedback.")
-    : t("That's the end of the interview. Thank you! I'm preparing your feedback."));
+  await speak(asked ? say("Thank you for your questions. That's the end of the interview. I'm preparing your feedback.")
+    : say("That's the end of the interview. Thank you! I'm preparing your feedback."));
   finish(run);
 }
 
 // "Do you have any questions for us?": up to 3 questions. The AI answers in role (step "qa"); in practice mode the
 // interviewer takes note. Returns whether the learner asked something.
 async function candidateQuestions(run, ack) {
-  const qa = [{ who: "interviewer", text: t("Before we finish: do you have any questions for us?") }];
+  const qa = [{ who: "interviewer", text: say("Before we finish: do you have any questions for us?") }];
   run.qa = qa;
   run.progress.textContent = t("Your questions");
   run.recorder?.mark(t("Your questions"));
@@ -1165,7 +1201,7 @@ async function candidateQuestions(run, ack) {
     }
     asked = true;
     qa.push({ who: "candidate", text: ans.text.slice(0, MAX_ANSWER) });
-    let say = "", end = false;
+    let reply = "", end = false;
     if (run.ai) {
       setState("thinking", t("{name} is thinking…", { name: run.opts.who }));
       run.controls.replaceChildren();
@@ -1173,15 +1209,15 @@ async function candidateQuestions(run, ack) {
         const r = await withBackchannel(run, ai({ step: "qa", ...aiCtx(run), questions: run.questions.map((x) => x.text), exchange: qa }));
         if (S !== run || run.ended) return asked;
         end = r?.action === "end";
-        say = String(r?.say || "");
+        reply = String(r?.say || "");
       } catch (err) {
         if (S !== run) return asked;
         if (["signed_out", "limit", "not_configured", "unreachable"].includes(err.code)) { run.ai = false; run.notes.push("ai-off"); toast(aiError(err)); }
       }
     }
-    if (!say) say = i < 2 ? t("Good question, noted. Do you have another one?") : t("Good question, noted.");
-    qa.push({ who: "interviewer", text: say });
-    await speak(say);
+    if (!reply) reply = i < 2 ? say("Good question, noted. Do you have another one?") : say("Good question, noted.");
+    qa.push({ who: "interviewer", text: reply });
+    await speak(reply);
     if (end) break;
   }
   return asked;
@@ -1191,19 +1227,19 @@ async function candidateQuestions(run, ack) {
 async function conductPitch(run) {
   const q = run.questions[0];
   run.progress.textContent = t("60-second pitch");
-  await speak(t("Let's practise your pitch: tell me about yourself in one minute. Who you are today, what you have done, and what you want next. Your minute starts when I stop talking."));
+  await speak(say("Let's practise your pitch: tell me about yourself in one minute. Who you are today, what you have done, and what you want next. Your minute starts when I stop talking."));
   if (S === run && run.voice && !engineReady()) await prepareSpeech(run);
   if (S !== run || run.ended) return;
   const item = { id: q.id, kind: q.kind, course: null, question: q.text, model: q.model, tips: q.tips, why: q.why, example: q.example || "", changed: false,
     exchange: [{ who: "interviewer", text: q.text }], answers: [] };
   run.items.push(item);
   run.recorder?.mark(t("Your pitch"));
-  await speak(t("Go ahead: tell me about yourself."));
+  await speak(say("Go ahead: tell me about yourself."));
   const ans = await getAnswer(run.voice, { limit: PITCH });
   if (!ans || S !== run || run.ended) return;
   item.exchange.push({ who: "candidate", text: ans.skipped ? "" : ans.text });
   item.answers.push(ans);
-  await speak(run.opts.style === "challenging" ? t("Okay. Let's see how that went.") : t("Thank you. Let's see how that went."));
+  await speak(run.opts.style === "challenging" ? say("Okay. Let's see how that went.") : say("Thank you. Let's see how that went."));
   finish(run);
 }
 
@@ -1212,13 +1248,13 @@ async function conductRetry(run) {
   const q = run.questions[0];
   const pitch = run.retry.rec.mode === "pitch";
   run.progress.textContent = pitch ? t("60-second pitch") : t("Second try");
-  await speak(t("Let's try this question again."));
+  await speak(say("Let's try this question again."));
   if (S === run && run.voice && !engineReady()) await prepareSpeech(run);
   if (S !== run || run.ended) return;
   await speak(q.text);
   const ans = await getAnswer(run.voice, pitch ? { limit: PITCH } : {});
   if (!ans || S !== run || run.ended) return;
-  await speak(run.opts.style === "challenging" ? t("Okay. Let's see how that went.") : t("Thank you. Let's see how that went."));
+  await speak(run.opts.style === "challenging" ? say("Okay. Let's see how that went.") : say("Thank you. Let's see how that went."));
   finishRetry(run, ans);
 }
 
@@ -1243,7 +1279,8 @@ function finish(run, quiet = false) {
   run.face = null; run.recorder = null;
   const items = run.items.filter((it) => it.answers.some((a) => a.text));
   const all = items.flatMap((it) => it.answers.filter((a) => a.text));
-  const rec = { id: run.id, at: new Date().toISOString(), pathId: run.p.id, pathName: run.p.name, who: run.opts.who, level: run.opts.level,
+  const rec = { id: run.id, at: new Date().toISOString(), pathId: run.p.id, pathName: run.p.name, role: nameIn(run.p, run.lang), lang: run.lang,
+    who: run.opts.who, level: run.opts.level,
     focus: run.opts.focus, style: run.opts.style, target: run.target || "", qa: run.qa?.length > 1 ? run.qa : null, mode: run.pitch ? "pitch" : "",
     ai: run.ai, voice: all.some((a) => a.voice), offer: !!run.offer, offerText: run.ai ? String(run.offer || "") : "", notes: run.notes,
     body: body?.frames ? body : null,
@@ -1337,7 +1374,8 @@ export function fitExchange(exchange) {
 function liveReport(root, p, opts, lines, reason) {
   const items = groupLive(lines).map((it, i) => ({ id: `live:${i}`, kind: "live", model: "", tips: [], why: "", course: null, example: "", ...it }));
   if (!items.length) { toast(t("No answers yet: nothing to review.")); renderSetup(root, p); return; }
-  const rec = { id: `live-${Date.now()}`, at: new Date().toISOString(), pathId: p.id, pathName: p.name, who: is3d(opts.who) ? opts.who : "Anna", level: opts.level,
+  const rec = { id: `live-${Date.now()}`, at: new Date().toISOString(), pathId: p.id, pathName: p.name, role: nameIn(p, langOf(opts)), lang: langOf(opts),
+    who: is3d(opts.who) ? opts.who : "Anna", level: opts.level,
     focus: opts.focus, style: opts.style, target: "", qa: null, mode: "live", ai: true, voice: true, offer: false, offerText: "", notes: [],
     body: null, items, report: null };
   saveRecord(rec);
@@ -1370,7 +1408,7 @@ function deliveryOf(rec) {
   return delivery(rec.items.map((it) => {
     const as = it.answers.filter((a) => a.text);
     return { text: as.map((a) => a.text).join(" "), seconds: as.reduce((s, a) => s + (a.seconds || 0), 0), pauses: as.reduce((s, a) => s + (a.pauses || 0), 0), voice: as.some((a) => a.voice) };
-  }), L);
+  }), rec.lang || UI);
 }
 // For the AI report: the delivery measures in a line of English (the report is written in the interface language).
 function deliveryLine(d) {
@@ -1638,7 +1676,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
           scoreErrors.has(at) ? h("p", { class: "text-sm", style: "color:var(--bad)" }, scoreErrors.get(at)) : null,
           h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: () => scoreAttempt(it, i, at) }, t("Score my new answer")));
     } else {
-      const first = delivery([{ text: candidateText(it) }], L), now = delivery([{ text: at.answer.text }], L);
+      const first = delivery([{ text: candidateText(it) }], rec.lang || UI), now = delivery([{ text: at.answer.text }], rec.lang || UI);
       const yes = (x) => (x.withNumbers ? t("yes") : t("no"));
       detail = h("ul", { class: "text-sm grid gap-1" },
         h("li", {}, t("Length: {a} → {b} words", { a: first.words, b: now.words })),
@@ -1655,7 +1693,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
     scoring.add(at); scoreErrors.delete(at); draw();
     const n = it.retries.indexOf(at), prev = n > 0 ? it.retries[n - 1] : null;
     try {
-      const r = await ai({ step: "retry", interviewer: rec.who, role: rec.pathName, level: rec.level, offer: rec.offerText || "",
+      const r = await ai({ step: "retry", interviewer: rec.who, role: rec.role || rec.pathName, lang: rec.lang || UI, level: rec.level, offer: rec.offerText || "",
         type: TYPE_OF[rec.focus] || "manager", style: rec.style || "friendly", question: it.question,
         exchange: [{ who: "candidate", text: at.answer.text }],
         previous: prev ? { answer: prev.answer.text, feedback: prev.score?.feedback || "" }
@@ -1700,7 +1738,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
   async function fetchReport() {
     aiBox.replaceChildren(h("p", { class: "mute text-sm" }, t("{name} is writing your report… (about a minute)", { name: rec.who })));
     try {
-      const r = await ai({ step: "report", interviewer: rec.who, role: rec.pathName, level: rec.level, offer: rec.offerText || "",
+      const r = await ai({ step: "report", interviewer: rec.who, role: rec.role || rec.pathName, lang: rec.lang || UI, level: rec.level, offer: rec.offerText || "",
         type: TYPE_OF[rec.focus] || "manager", style: rec.style || "friendly",
         items: rec.items.map((it) => ({ question: it.question, exchange: fitExchange(it.exchange).slice(1) })),
         ...(rec.qa ? { closing: rec.qa } : {}), delivery: [deliveryLine(d), bodyLine(rec.body)].filter(Boolean).join(" ") });
@@ -1750,7 +1788,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
 function retryQuestion(rec, i) {
   const pr = prefs(), it = rec.items[i];
   const opts = { ...pr, who: INTERVIEWERS[interviewerOf(rec.who)].live ? "Sarah" : interviewerOf(rec.who), level: rec.level, focus: rec.focus || pr.focus, style: rec.style || pr.style,
-    ai: !!(rec.ai && state.user), answer: voiceSupported() && pr.answer === "voice" ? "voice" : "type" };
+    ai: !!(rec.ai && state.user), answer: voiceSupported() && pr.answer === "voice" ? "voice" : "type", ilang: rec.lang || UI };
   const last = it.retries?.[it.retries.length - 1];
   const note = last?.score?.feedback || rec.report?.answers?.[i]?.feedback || (it.tips || []).join("\n");
   const got = acquire(opts);

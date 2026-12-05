@@ -1518,6 +1518,38 @@ test("mock interview: a guest practises with typed answers, asks a question, get
   await expect(page.getByRole("button", { name: "Open the report" })).toHaveCount(1);
 });
 
+// Roadmap #16 (2026-12-05): the interview's own language. On an English interface, "Français" gives a French interview
+// (greeting, questions, closing lines) while the page around it stays English; the record keeps the language.
+test("mock interview: a French interview on an English interface", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hk.mock.prefs", JSON.stringify({ voiceOn: false })));
+  await open(page, "#/mock");
+  await expect(page.locator("#mockStart")).toBeVisible();
+  await expect(page.locator('input[name="ilang"][value="en"]')).toBeChecked();
+  await page.locator('input[name="ilang"][value="fr"]').check();
+  await expect(page.locator(".mock-summary")).toContainText("Français");
+  await expect(page.locator("#mockStart")).toBeEnabled(); // the French questions are loaded
+  await page.locator('input[name="answer"][value="type"]').check();
+  await page.locator('input[name="length"][value="3"]').check();
+  await page.locator('input[name="focus"][value="behavioral"]').check();
+  await page.locator("#mockStart").click();
+  await expect(page.locator(".mock-caption")).toContainText("premier entretien RH");
+  await expect(page.locator(".mock-room .chip")).toHaveText("Question 1 of 3"); // the page stays in English
+  await expect(page.locator(".mock-caption")).toContainText("Présentez-vous.");
+  for (let i = 0; i < 3; i++) {
+    await expect(page.locator("#mockAnswer")).toBeVisible();
+    await page.locator("#mockAnswer").fill(`J'ai automatisé 12 rapports et gagné 6 heures par semaine. Réponse ${i + 1}.`);
+    await page.getByRole("button", { name: "Send my answer" }).click();
+  }
+  await expect(page.locator(".mock-caption")).toContainText("avez-vous des questions à nous poser ?");
+  await page.getByRole("button", { name: "I have no questions" }).click();
+  await expect(page.locator("#mockReportTitle")).toBeVisible({ timeout: 10_000 });
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.mock") || "[]"));
+  expect(saved[0]).toMatchObject({ lang: "fr" });
+  expect(saved[0].items[0].question).toBe("Présentez-vous.");
+  const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.mock.prefs") || "{}"));
+  expect(prefs.ilang).toBe("fr");
+});
+
 // Owner's test 2026-12-03 (Mehdi's mouth out of sync, a data analyst's "Tell me about yourself" for a support engineer):
 // with a stand-in browser voice that starts 0.4 s after it is asked and sends word events, the mouth opens only while a
 // sentence is heard (between its start and end events), per syllable, and is closed when the question is on screen;

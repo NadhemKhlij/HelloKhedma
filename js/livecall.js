@@ -42,7 +42,7 @@ import { voiceSupported, loadEngine, openMic } from "./speech.js";
 const GEMINI_WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
 const MIC_CHUNK_MS = 40, SETUP_TIMEOUT_MS = 15_000, TIME_CHECK_S = 90, WHISPER_WAIT_MS = 20_000;
 const utf8 = new TextDecoder();
-const L = lang === "fr" ? "fr" : "en";
+const SITE_L = lang === "fr" ? "fr" : "en";
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, "0")}`;
 
 const ERRORS = {
@@ -78,6 +78,7 @@ async function tokens(body) {
 }
 
 export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna", still = "icons/interviewers/anna.webp", model = null }) {
+  const L = opts.ilang === "en" || opts.ilang === "fr" ? opts.ilang : SITE_L; // the set-up page's interview language
   const NAME = who, video3d = who !== "Anna"; // Anna: Simli's video; Nadhem: his 3D face drawn in the page (step 9)
   const stage = h("div", { class: "mock-3d", "aria-hidden": "true" });
   const video = video3d ? null : h("video", { autoplay: true, playsinline: true, disablepictureinpicture: true, class: "mock-live-video" });
@@ -298,7 +299,7 @@ export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna"
         loadEngine().catch((err) => console.warn("Speech engine:", err?.message));
         mic = await openMic(stream).catch((err) => { console.warn("Whisper microphone:", err?.message); return null; });
       }
-      sock.send(JSON.stringify({ realtimeInput: { text: L === "fr" ? "Bonjour !" : "Hello!" } })); // greets first, in the interface language
+      sock.send(JSON.stringify({ realtimeInput: { text: L === "fr" ? "Bonjour !" : "Hello!" } })); // greets first, in the interview language
       live = true;
       setState("listening", t("{name} is starting…", { name: NAME }));
       let warned = false;

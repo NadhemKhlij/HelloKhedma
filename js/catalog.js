@@ -4,7 +4,7 @@
 // - loadCourseIndex(): content/courses/index.json (+ French names and summaries) and the ready AI track courses;
 // - courseMeta(id), courseForSkill(name), indexEntry(id); renderCourseList(root, pathId) (Training's course cards);
 // - loadCourse(id): one course file (AI track from content/ai/<language>/), cached per language;
-// - courseInterviewQuestions(pathId); doneSet() / saveDone() for lesson progress ("hk.lessons", synced by learnsync.js);
+// - courseInterviewQuestions(pathId, l?) (l: the mock interview's language when it differs from the interface); doneSet() / saveDone() for lesson progress ("hk.lessons", synced by learnsync.js);
 // - pathBehavioral(common, pathFile, pathId): the common behavioral interview questions with the path's own model answers.
 // Imports nothing heavy: no practice.js (the quiz best score is read from "hk.quiz" directly).
 import { h, ls } from "./lib.js";
@@ -92,11 +92,14 @@ export function renderCourseList(root, pathId) {
 }
 
 // AI track courses ("ai-…", aitrack.js) come from content/ai/<language>/, cached per language.
-export async function loadCourse(id) {
-  const key = isAiCourse(id) ? `${id}@${aiScript()}` : id;
+// l: another language than the interface's ("en" | "fr", the mock interview's own language); the AI track then reads
+// that language's copy (not Derja).
+export async function loadCourse(id, l = null) {
+  const other = l && l !== lang;
+  const key = isAiCourse(id) ? `${id}@${other ? l : aiScript()}` : other ? `${id}@${l}` : id;
   if (cache.has(key)) return cache.get(key);
-  const c = isAiCourse(id) ? await loadAiCourse(id)
-    : await fetchContent(BASE, `${encodeURIComponent(id)}.json`).catch(() => { throw new Error(t("This course does not exist (yet).")); });
+  const c = isAiCourse(id) ? await loadAiCourse(id, ...(other ? [l] : []))
+    : await fetchContent(BASE, `${encodeURIComponent(id)}.json`, other ? l : lang).catch(() => { throw new Error(t("This course does not exist (yet).")); });
   cache.set(key, c);
   return c;
 }
@@ -112,10 +115,10 @@ export function pathBehavioral(common, pathFile, pathId) {
 }
 
 // Interview questions of every course of a path, for the Interview prep "Technical" deck.
-export async function courseInterviewQuestions(pathId) {
+export async function courseInterviewQuestions(pathId, l = null) {
   if (!index.length) await loadCourseIndex();
   const mine = index.map(aiView).filter((c) => c.paths.includes(pathId));
-  const loaded = await Promise.all(mine.map((c) => loadCourse(c.id).then((x) => ({ c, x })).catch(() => null)));
+  const loaded = await Promise.all(mine.map((c) => loadCourse(c.id, l).then((x) => ({ c, x })).catch(() => null)));
   return loaded.filter(Boolean).flatMap(({ c, x }) => (x.interview || []).map((iv, i) =>
     ({ id: `tech:${c.id}:${i}`, q: iv.q, model: iv.a, course: { id: c.id, name: c.name } })));
 }

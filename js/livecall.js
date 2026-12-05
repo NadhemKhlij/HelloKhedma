@@ -30,7 +30,9 @@
 //      here (js/liveaudio.js PcmPlayer); the mouth follows Gemini's transcript of his words from the time their audio
 //      plays (interviewer3d say(); clear() on barge-in). Whisper's listening windows follow his playback instead of
 //      Simli's speaking / silent events. No WebGL or reduced motion: his still picture, the voice goes on.
-// openLive(root, { p, opts, stream, onDone, onReport, who = "Anna", still, model }) → { stop() }; `stream` is the
+//  10. Coaching (Interview coach, #/coach, js/coach.js, 2026-12-05): coach = { question, draft } runs Nadhem's call as an
+//      interview coach on that one question (live-interview mode "coach", its own daily limit); same call, coach's words.
+// openLive(root, { p, opts, stream, onDone, onReport, who = "Anna", still, model, coach }) → { stop() }; `stream` is the
 // microphone, opened in the click (echo cancellation on), stopped here; `still` the picture until the face is ready. onDone() runs when the learner leaves the end screen; onReport(lines, reason) with
 // lines = [{ who: "interviewer" | "candidate", text, seconds }].
 import { h, download } from "./lib.js";
@@ -77,8 +79,8 @@ async function tokens(body) {
   return data;
 }
 
-export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna", still = "icons/interviewers/anna.webp", model = null }) {
-  const NAME = who, video3d = who !== "Anna"; // Anna: Simli's video; Nadhem: his 3D face drawn in the page (step 9)
+export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna", still = "icons/interviewers/anna.webp", model = null, coach = null }) {
+  const NAME = coach ? "Nadhem" : who, video3d = NAME !== "Anna"; // Anna: Simli's video; Nadhem: his 3D face drawn in the page (step 9)
   const stage = h("div", { class: "mock-3d", "aria-hidden": "true" });
   const video = video3d ? null : h("video", { autoplay: true, playsinline: true, disablepictureinpicture: true, class: "mock-live-video" });
   if (video) stage.append(video);
@@ -92,21 +94,23 @@ export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna"
     h("span", { class: "mock-portrait", "aria-hidden": "true" },
       h("img", { src: still, alt: "", class: "mock-face", decoding: "async" })),
     stage, audio,
-    h("span", { class: "mock-name" }, NAME, h("span", { class: "mute" }, ` · ${t("AI-generated interviewer")}`)),
+    h("span", { class: "mock-name" }, NAME, h("span", { class: "mute" }, ` · ${coach ? t("AI interview coach") : t("AI-generated interviewer")}`)),
     h("span", { class: "mock-dots", "aria-hidden": "true" }, h("span"), h("span"), h("span")),
     selfView ? h("div", { class: "mock-tile mock-me" }, selfView, h("span", { class: "mock-name" }, t("You"))) : null);
   const status = h("p", { class: "mock-status", role: "status" }, t("Connecting to {name}…", { name: NAME }));
   const caption = h("p", { class: "mock-caption", "aria-live": "polite" });
   const heard = h("p", { class: "mock-live", "aria-label": t("What {name} heard", { name: NAME }) });
   const timer = h("span", { class: "mute text-sm tabular-nums" });
-  const endBtn = h("button", { type: "button", class: "btn-ghost", onClick: () => end() }, t("End the interview"));
+  const endBtn = h("button", { type: "button", class: "btn-ghost", onClick: () => end() }, coach ? t("End the session") : t("End the interview"));
   root.replaceChildren(h("div", { class: "mock-room grid gap-3" },
     h("div", { class: "flex flex-wrap items-center gap-2" },
-      h("span", { class: "chip" }, video3d ? t("🎙️ Live conversation (beta)") : t("🎥 Live video (beta)")), h("span", { class: "chip" }, p.name), timer,
+      h("span", { class: "chip" }, coach ? t("🎙️ Live coaching (beta)") : video3d ? t("🎙️ Live conversation (beta)") : t("🎥 Live video (beta)")), h("span", { class: "chip" }, p.name), timer,
       h("span", { class: "ml-auto flex flex-wrap gap-2" }, endBtn)),
     h("div", { class: "mock-stage" }, them),
     status, caption, heard,
-    h("p", { class: "mute text-xs" }, video3d
+    h("p", { class: "mute text-xs" }, coach
+      ? t("Nadhem is an AI interview coach with a 3D face drawn in your browser. Your voice goes live to Google (Gemini) with the question and your draft; HelloKhedma records nothing. Talk normally: you can interrupt.")
+      : video3d
       ? t("{name} is an AI interviewer with a 3D face drawn in your browser. Your voice goes live to Google (Gemini); HelloKhedma records nothing. Talk normally: you can interrupt.", { name: NAME })
       : t("Anna is an AI-generated interviewer. Your voice goes live to Google (Gemini) and Anna's voice to Simli to make her video; HelloKhedma records nothing. Talk normally: you can interrupt her."))));
 
@@ -183,7 +187,7 @@ export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna"
     }
     const text = lines.filter((l) => l.text.trim()).map((l) => `${l.who === NAME ? NAME : t("You")}: ${l.text.trim()}`).join("\n\n");
     root.replaceChildren(h("div", { class: "panel grid gap-3", id: "mockLiveEnd" },
-      h("h2", { class: "!mb-0" }, t("Interview with {name} ended", { name: NAME })),
+      h("h2", { class: "!mb-0" }, coach ? t("Coaching session ended") : t("Interview with {name} ended", { name: NAME })),
       reason ? h("p", { class: "text-sm", style: "color:var(--warn)" }, reason) : null,
       h("p", { class: "mute text-sm" }, live
         ? t("The feedback was given aloud at the end. The transcript below stays in this page only: download it to keep it.")
@@ -260,7 +264,9 @@ export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna"
     window.addEventListener("pagehide", cleanup);
     try {
       if (video3d) start3d(); // inside the click's activation: the audio context may start
-      const tk = await tokens({ who, lang: L, path: p.id, level: opts.level, focus: opts.focus, style: opts.style });
+      const tk = await tokens(coach
+        ? { mode: "coach", who: "Nadhem", lang: L, path: p.id, level: opts.level, question: coach.question, draft: coach.draft || "" }
+        : { who, lang: L, path: p.id, level: opts.level, focus: opts.focus, style: opts.style });
       if (stopped) return;
       const seconds = Number(tk.seconds) || 600;
       if (!video3d) { await startSimli(tk); if (stopped) return; }
@@ -313,7 +319,8 @@ export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna"
     } catch (err) {
       if (stopped) return;
       console.error("Live interview:", err);
-      end(ERRORS[err.code] ? t(ERRORS[err.code], { n: err.n || 2 }) : err?.message || String(err));
+      const msgs = coach ? { ...ERRORS, limit: "Daily limit reached ({n} live coaching sessions a day). Try again tomorrow, or ask for written AI feedback." } : ERRORS;
+      end(msgs[err.code] ? t(msgs[err.code], { n: err.n || 3 }) : err?.message || String(err));
     }
   }
   run();

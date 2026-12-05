@@ -2,7 +2,7 @@
 // sub-pages) and moves focus to the page title. An unknown "#/…" address (audit 2026-11-23 P2: it showed Home with no
 // message and kept the wrong address) shows Home with "Page not found" and corrects the address to "#/"; anything that
 // is not "#/…" shows Home, untouched, so supabase-js can read "#access_token=..." after a magic link. Also refreshes pages that depend on data changed elsewhere.
-// Sub-pages (course, AI track, review, skill check, project, interview, mock interview, admin) are loaded on their first visit with a
+// Sub-pages (course, AI track, review, skill check, project, interview, mock interview, interview coach, admin) are loaded on their first visit with a
 // dynamic import (functional audit of 2026-11-23, P3: every visit loaded all of them); PAGES caches each module.
 import { $, toast } from "./lib.js";
 import { t } from "./i18n.js";
@@ -16,7 +16,7 @@ import { maybeAutoSearch } from "./offers.js";
 const PAGES = {
   course: () => import("./courses.js"), ai: () => import("./aitrack.js"), review: () => import("./review.js"),
   skillcheck: () => import("./skillcheck.js"), project: () => import("./projects.js"), interview: () => import("./interview.js"),
-  admin: () => import("./admin.js"), mock: () => import("./mock.js"),
+  admin: () => import("./admin.js"), mock: () => import("./mock.js"), coach: () => import("./coach.js"),
 };
 const page = (name) => PAGES[name]();
 
@@ -24,9 +24,9 @@ const ROUTES = {
   home: "Home", offers: "Offers", training: "Training", cv: "CV check", applications: "My applications", course: "Course",
   account: "Your account & data", legal: "Legal notice", privacy: "Privacy policy", interview: "Interview prep",
   project: "Portfolio project", ai: "AI engineer track", admin: "Site statistics", review: "Review today", skillcheck: "Skill check",
-  mock: "Mock interview",
+  mock: "Mock interview", coach: "Interview coach",
 };
-const NAV_OF = { course: "training", project: "training", ai: "training", admin: "account", review: "training", skillcheck: "training", mock: "interview" }; // which nav tab is highlighted for sub-pages
+const NAV_OF = { course: "training", project: "training", ai: "training", admin: "account", review: "training", skillcheck: "training", mock: "interview", coach: "interview" }; // which nav tab is highlighted for sub-pages
 export const coursesReady = loadCourseIndex();
 
 const routeOf = () => {
@@ -60,6 +60,8 @@ export function showRoute(moveFocus) {
     if (path()) page("skillcheck").then((m) => m.renderSkillCheck()).then(() => { if (moveFocus) $("#h-skillcheck")?.focus({ preventScroll: true }); });
   } else if (r === "mock") {
     if (path()) page("mock").then((m) => m.renderMock()).then(() => { if (moveFocus) $("#h-mock")?.focus({ preventScroll: true }); });
+  } else if (r === "coach") {
+    if (path()) page("coach").then((m) => m.renderCoach()).then(() => { if (moveFocus) $("#h-coach")?.focus({ preventScroll: true }); });
   } else if (r === "project") {
     page("project").then((m) => m.renderProject(param)).then(() => { if (moveFocus) $("#h-project")?.focus({ preventScroll: true }); });
   } else if (moveFocus) $(`#h-${r}`)?.focus({ preventScroll: true });
@@ -77,9 +79,11 @@ export function refreshSkillCheck() {
   refreshMock(); // the mock interview lists the path's questions too
 }
 
-// Mock interview set-up: drawn again when the path or the signed-in user changes (never during an interview).
+// Mock interview set-up and Interview coach: drawn again when the path, the signed-in user or the synced answers change
+// (never during an interview or a live session).
 export function refreshMock() {
   if (routeOf().r === "mock" && path()) page("mock").then((m) => m.renderMock());
+  if (routeOf().r === "coach" && path()) page("coach").then((m) => m.renderCoach());
 }
 
 // The interview page depends on the path (role questions, courses) and the tracker (upcoming interviews).

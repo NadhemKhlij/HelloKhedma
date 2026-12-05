@@ -132,7 +132,7 @@ async function selectPath(id) {
 }
 
 // Learning progress merged from another device (learnsync.js): redraw Training, Home and the interview page.
-window.addEventListener("hk:learning-synced", () => { renderLearn(); refreshInterview(); });
+window.addEventListener("hk:learning-synced", () => { renderLearn(); refreshInterview(); refreshMock(); }); // refreshMock: the coach's answers
 
 /* ---------- auth ---------- */
 async function onUser(user) {
@@ -160,7 +160,7 @@ async function onUser(user) {
   cvSyncUser(user).catch((e) => console.warn("CV sync:", e.message)); // opt-in CV sync (no-op when it is off)
   learnSyncUser(user).catch((e) => console.warn("Learning sync:", e.message)); // lessons, quizzes, XP… on every device
   await Promise.all([refreshTracker(), loadProgress()]);
-  refreshMock(); // the AI interviewer is for signed-in users
+  refreshMock(); // the AI interviewer and the Interview coach are for signed-in users
   if (user && state.cards.length) guideSeenOnAccount(); // an existing account on a new device: no first-visit guide
   renderLearn(); renderStatus();
   state.alerts = undefined; renderSavedSearches(); // offer alerts (🔔) of this account

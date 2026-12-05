@@ -1461,6 +1461,55 @@ test("mock interview: Anna's transcript becomes questions and answers for the re
   expect(r.many[0].q).toBe("Question 0?");
 });
 
+// Interview coach (#/coach, js/coach.js): signed-in users only; a guest sees the sign-in panel. The signed-in editor is
+// checked with a stand-in user set in the page's own state (no sign-in in the smoke tests; no AI or live call is made):
+// STAR boxes saved as you type, the checks on the device, an own question added, both themes through axe.
+test("interview coach: sign-in panel for guests, STAR answer saved with checks, own question (signed-in view)", async ({ page }) => {
+  const axe = async (where) => {
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    return r.violations.filter((x) => ["serious", "critical"].includes(x.impact)).map((v) => `${where} ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
+  };
+  await open(page, "#/interview");
+  await page.locator("#ivCoachLink").click();
+  await expect(page.locator("#coachSignedOut")).toBeVisible();
+  const problems = await axe("guest");
+  // The checks (pure).
+  const checks = await page.evaluate(async () => {
+    const { answerChecks } = await import("./js/coach.js");
+    const star = { mode: "star", star: { situation: "Our payments API failed every night.", task: "I had to find why.", action: "We looked at logs. ".repeat(30), result: "" } };
+    const free = { mode: "free", text: "I cut the report time from 4 hours to 20 minutes by rewriting the SQL. ".repeat(8) };
+    return { star: answerChecks(star, "behavioral"), free: answerChecks(free, "behavioral"), empty: answerChecks({ mode: "free", text: "" }, "own") };
+  });
+  expect(checks.empty).toEqual([]);
+  expect(checks.star.find((c) => c.id === "star")).toMatchObject({ ok: false, missing: ["result"] });
+  expect(checks.star.find((c) => c.id === "i").ok).toBe(false); // "we" more than "I"
+  expect(checks.free.every((c) => c.ok)).toBe(true);
+  // The signed-in page with a stand-in user.
+  await page.evaluate(async () => {
+    const { state } = await import("./js/state.js");
+    state.user = { id: "00000000-0000-0000-0000-000000000000", email: "test@example.com" };
+    const { renderCoach } = await import("./js/coach.js");
+    await renderCoach();
+  });
+  await expect(page.locator("#coachList button").first()).toBeVisible();
+  await page.locator("#coachList button").first().click();
+  await expect(page.locator("#coachQuestion")).not.toBeEmpty();
+  await page.locator("#coach-situation").fill("Our nightly payments job failed twice a week.");
+  await page.locator("#coach-action").fill("I read the logs, found a timeout and added a retry with a lock.");
+  await expect(page.locator("#coachChecks")).toContainText("Missing STAR parts: Task, Result.");
+  const saved = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("hk.coach") || "{}")));
+  expect(saved[0].star.action).toContain("added a retry");
+  problems.push(...await axe("editor light"));
+  await page.locator("#coachOwn").fill("Why do you want to leave your current job?");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#coachQuestion")).toHaveText("Why do you want to leave your current job?");
+  await expect(page.locator("#coachDeck")).toHaveValue("own");
+  await page.emulateMedia({ colorScheme: "dark" });
+  problems.push(...await axe("editor dark"));
+  await page.emulateMedia({ colorScheme: "light" });
+  expect(problems).toEqual([]);
+});
+
 test("mock interview: a guest practises with typed answers, asks a question, gets the report and tries again", async ({ page }) => {
   const axe = async (where) => {
     const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

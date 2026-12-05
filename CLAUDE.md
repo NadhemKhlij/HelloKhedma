@@ -243,6 +243,7 @@ Read the header comment of any file before modifying it; update the header if be
 - `#/cv` → cv → cvpage.js + cvs.js, ats.js, atsscore.js, offerpick.js (tab CV check & ATS score); `#/cv/maker` → CV maker tab (cvmaker.js)
 - `#/interview` → interview → interview.js
 - `#/mock` → mock → mock.js + mockdelivery.js, speech.js (mock interview; menu entry Interview, card on #/interview)
+- `#/coach` → coach → coach.js (Interview coach, signed-in users; card on #/interview)
 - `#/applications` → applications → applications.js + tracker.js, store.js
 - `#/account` → account → account.js
 - `#/admin` → admin → admin.js (site statistics; admins only: admins table + admin_stats(), migration 20261106000200)
@@ -327,6 +328,11 @@ Read the header comment of any file before modifying it; update the header if be
   answer, the questions asked; retry: one answer scored again; type and style shape them all), MOCK_DAILY_LIMIT (default 3
   interviews a day) and MOCK_DAILY_CALLS (60 calls), usage kind "mock_interview"; only text goes out. Practice mode (guests):
   model answers and tips. History on the device ("hk.mock", newest 10), settings "hk.mock.prefs"
+- js/coach.js — Interview coach (#/coach, owner 2026-12-05, signed-in only): the path's interview questions + the learner's own,
+  STAR boxes or a free answer saved as they type ("hk.coach", synced by learnsync.js), checks on the device (answerChecks),
+  "🤖 Coach my answer" (explain-mistake mode "coach", COACH_DAILY_LIMIT, usage "coach_answer": scores, what to change, a
+  stronger version keeping the learner's facts, recruiter follow-ups) and "🎙️ Practise aloud with Nadhem" (livecall.js
+  coach = { question, draft }, live-interview mode "coach", LIVE_COACH_DAILY_LIMIT, usage "coach_live"; "Use what I said as my answer")
 - js/mockdelivery.js — the report's delivery measures (pace, filler words, hedging, I / we, numbers, length), no DOM
 - js/bodylang.js — body language on the device while the learner answers, camera on (MediaPipe Face Landmarker, self-hosted
   in js/vendor/mediapipe/ by scripts/copy-mediapipe.mjs, ~19 MB, gitignored, cached in CI, skipped by sw.js): face

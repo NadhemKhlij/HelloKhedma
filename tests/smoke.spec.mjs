@@ -2729,6 +2729,13 @@ test("landing: promise, one primary button, real product cards, gone after Start
   await expect(page.locator("#homeWelcome")).toBeEmpty(); // "Start" is remembered
 });
 
+// The service worker must define its cache name (2026-12-05: a version bump blanked the line, so it failed to install).
+test("service worker: defines VERSION and parses", async ({ request }) => {
+  const src = await (await request.get("/sw.js")).text();
+  expect(src).toMatch(/^const VERSION = "hk-v\d+";$/m);
+  expect(() => new Function("self", "caches", "fetch", src)).not.toThrow();
+});
+
 // A first visit shows the landing at once, not after the start-up's Supabase requests (owner 2026-12-05: a new browser
 // showed the old Home first). Every database read is held here: the landing must still come, from the paths' copy.
 test("landing: shown before Supabase answers", async ({ page }) => {

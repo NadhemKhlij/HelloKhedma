@@ -869,7 +869,8 @@ function speak(text, { keepCaption = false } = {}) {
   const parts = text.match(/[^.!?…]+[.!?…]*\s*/g) || [text];
   return new Promise((resolve) => {
     let left = parts.length, done = false;
-    const end = () => { if (done) return; done = true; clearTimeout(guard); if (S === run) { run.them.dataset.mouth = ""; setState("idle"); } resolve(); };
+    // Also when the voice never says it has finished (some online voices): the guard closes the 3D mouth too.
+    const end = () => { if (done) return; done = true; clearTimeout(guard); run.face3d?.end(); if (S === run) { run.them.dataset.mouth = ""; setState("idle"); } resolve(); };
     const guard = setTimeout(end, 4000 + text.split(/\s+/).length * 600);
     for (const part of parts) {
       const u = new SpeechSynthesisUtterance(part.trim()), mouth = lips(run, part.trim());

@@ -242,7 +242,9 @@ export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna"
       if (on === was) return;
       was = on;
       if (on) { stopWindow(); setState("speaking", t("{name} is speaking…", { name: NAME })); }
-      else { startWindow(); setState("listening", t("Listening…")); if (face?.head) face.head.isSpeaking = false; }
+      // The sound stopped: so does the mouth, even if words of Gemini's transcript are still queued (Amal's feedback,
+      // 2026-12-05: the mouth went on after the voice; the transcript's timing is only an estimate of the audio's).
+      else { startWindow(); setState("listening", t("Listening…")); face?.clear(); }
     }, 200);
   }
 

@@ -6,7 +6,8 @@
 // shapes (visemes), timed by the voice's word events when it sends them, otherwise by the syllables of the sentence
 // (same timing as the drawn interviewers' mouth, mock.js lips()). Everything runs on the device; nothing is sent.
 // Live conversation (js/livecall.js, 2026-12-04): Gemini Live speaks instead of the browser voice; say(text, from) queues
-// the words of each streamed transcript piece one after the other, from the time its audio plays; clear() on barge-in.
+// the words of each streamed transcript piece one after the other, from the time its audio plays; clear() on barge-in
+// and as soon as the audio stops playing (livecall.js), so the mouth never moves without sound.
 // mount3d(el, model, lang) → a controller { start(text), word(charIndex, charLength), end(), say(text, from), clear(),
 // stop() } or null when it
 // cannot run (no WebGL, reduced motion, a load error, 25 s without the model): mock.js then keeps the still portrait.

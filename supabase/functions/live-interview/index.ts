@@ -15,11 +15,13 @@
 // answer with up to three follow-ups, pushes back on generic answers, no hints when "challenging", one at most when
 // "friendly", and names the answers that would not pass) plus the set-up page's choices (path, level, interview type,
 // style, interface language), each checked against a fixed list: no free text from the browser goes into the prompt.
+// Turn-taking: Google's voice detection waits LIVE_SILENCE_MS of silence (default 1600) at low sensitivity before it
+// answers, and the prompt tells the interviewer to let pauses be (owner 2026-12-05: interrupted too often).
 // Daily limits (job_search_hit) are counted before the tokens are minted; usage kind "mock_live" for both (count_usage, migration 20261204000100). Nothing is stored or logged
 // but errors (never the keys).
 // Secrets: SIMLI_API_KEY, GEMINI_API_KEY (required); SIMLI_FACE_ID (default Anna, Simli preset
 // 14c60d62-6ebf-424d-b626-1f4f91c33b04), LIVE_MODEL (default gemini-3.8-live), LIVE_VOICE (default Sulafat),
-// LIVE_DAILY_LIMIT, LIVE_VOICE_NADHEM (default Achird), LIVE_3D_DAILY_LIMIT (optional). Nadhem needs no Simli key.
+// LIVE_DAILY_LIMIT, LIVE_VOICE_NADHEM (default Achird), LIVE_3D_DAILY_LIMIT, LIVE_SILENCE_MS (optional). Nadhem needs no Simli key.
 // Request  (POST JSON, user session in Authorization): { who: "Anna"|"Nadhem" (default Anna), lang: "en"|"fr", path, level,
 //          focus, style }
 // Response { simli?: "<session token>" (Anna only), gemini: "auth_tokens/…", model, seconds, limit }
@@ -49,6 +51,7 @@ const WHO: Record<string, { face: string | null; voice: string; limit: number; b
 const SESSION_SECONDS = 600; // Gemini Live connections last about 10 minutes anyway
 const IDLE_SECONDS = 120; // Simli ends the session after this long without audio
 const OPEN_WITHIN_MS = 120_000; // the Gemini session must start within this time (Simli starts first)
+const SILENCE_MS = Math.min(3000, Math.max(800, Number(Deno.env.get("LIVE_SILENCE_MS")) || 1600)); // silence before the interviewer answers
 const TIMEOUT_MS = 10_000;
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -99,7 +102,8 @@ Rules:
 - Never ask about age, religion, marital status, nationality, health or other personal or protected topics.
 - Don't ask them to write or read out code; keep technical questions explainable by voice.
 - Reply in the language the candidate uses (English, French or Arabic), and keep the interview in that language.
-- Keep each of your turns under about 30 seconds of speech.`;
+- Keep each of your turns under about 30 seconds of speech.
+- Let the candidate finish. A pause of a few seconds is someone thinking, not the end of an answer: never cut in, and never start talking while they are still speaking. If a silence lasts, a short "Take your time" is enough.`;
 
 function prompt(b: Record<string, string>, who: string) {
   return `${who === "Anna" ? PROMPT : PROMPT.replaceAll("Anna", who)}
@@ -151,6 +155,17 @@ async function geminiToken(system: string, voice: string): Promise<string> {
         systemInstruction: { parts: [{ text: system }], role: "user" },
         inputAudioTranscription: {},
         outputAudioTranscription: {},
+        // Turn-taking (owner 2026-12-05: "it interrupts me a lot"): Google's voice detection waits for a longer silence
+        // before it decides the candidate has finished (a candidate thinking mid-answer pauses for a second or more),
+        // and a low sensitivity so a breath or a short "euh" does not count as the end of the answer.
+        realtimeInputConfig: {
+          automaticActivityDetection: {
+            startOfSpeechSensitivity: "START_SENSITIVITY_LOW",
+            endOfSpeechSensitivity: "END_SENSITIVITY_LOW",
+            prefixPaddingMs: 300,
+            silenceDurationMs: SILENCE_MS,
+          },
+        },
       },
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),

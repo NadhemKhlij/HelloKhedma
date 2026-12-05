@@ -226,7 +226,7 @@ export function openLive(root, { p, opts, stream, onDone, onReport, who = "Anna"
         if (!f) { stage.remove(); return; }
         if (stopped) { f.stop(); return; }
         face = f;
-        them.classList.add("mock-them-3d");
+        them.classList.add("mock-them-3d", "mock-them-office"); // his office behind him, as in the mock interview room
       }).catch(() => stage.remove());
     }
     let was = null;

@@ -352,6 +352,7 @@ test("training: roadmap steps open our own courses", async ({ page }) => {
 
 // Who's hiring on Home (pulse.js): Adzuna isn't called from tests, so the block is filled with a function answer.
 test("home: who's hiring, from Adzuna's top companies and regions", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hk.welcome", "done")); // past the newcomer's landing
   await open(page, "#/");
   await page.evaluate(async () => {
     const { fillHiring } = await import("/js/pulse.js");

@@ -106,7 +106,7 @@ function rail() {
 
 function feature({ title, text, bullets, href, go, visual, dark, flip }) {
   return h("section", { class: `land-band${dark ? " land-dark" : ""}` },
-    h("div", { class: `land-feat${flip ? " flip" : ""}` },
+    h("div", { class: `land-feat${flip ? " land-flip" : ""}` },
       h("div", { class: "land-frame" }, visual),
       h("div", {}, h("h2", {}, title), h("p", { class: "land-text" }, text), h("ul", { class: "land-list" }, ...bullets.map(check)),
         h("a", { href, class: "land-cta" }, go))));

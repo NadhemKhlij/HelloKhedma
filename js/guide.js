@@ -9,7 +9,7 @@
 // A newcomer who arrives from a static course or career page with "?path=" (scripts/gen-pages.mjs) still gets the
 // guide, with step 1 already done (pathFromLink, called by app.js before it saves that path).
 // Stored in this browser only: "hk.guide" = "on" | "done" | "skip", "hk.guide.path" = "1" once a role is chosen.
-// Above it, for a newcomer who has done nothing yet: the first screen (js/welcome.js, welcomeShown(); "hk.welcome").
+// Above it, for a newcomer who has done nothing yet: the landing (js/welcome.js, welcomeShown(); "hk.welcome").
 // Progress: the path is chosen with selectPath (app.js) through a guide button or the path cards / top-bar select
 // (markPathChosen); the CV step is done when a CV version has text (cvs.js "hk.cvs"); the offers step when a job search
 // ran ("hk.searchRuns", offers.js). Redrawn when those keys change (lib.js onStore) and on every route change.
@@ -35,7 +35,7 @@ export function initGuide({ selectPath }) {
     const newcomer = used.every((k) => ls.get(k) == null);
     ls.set(KEY, newcomer ? "on" : "skip");
   }
-  onStore((k) => { if ([KEY, PATH_DONE, "hk.path", "hk.cvs", "hk.searchRuns", "hk.welcome"].includes(k)) renderGuide(); });
+  onStore((k) => { if ([KEY, PATH_DONE, "hk.path", "hk.cvs", "hk.searchRuns", "hk.welcome", ...ACTIVITY].includes(k)) renderGuide(); });
   window.addEventListener("hashchange", renderGuideBar);
   renderGuide();
 }
@@ -53,7 +53,10 @@ export function guideSeenOnAccount() { if (on()) ls.set(KEY, "skip"); }
 function close(value) { ls.set(KEY, value); }
 
 // The newcomer's first screen (js/welcome.js) shows above the guide until "Start" is pressed or a step is done.
-export const welcomeShown = () => on() && !welcomeDismissed() && !steps().some(Boolean);
+// Also gone once the visitor used the site in another way (a lesson, flashcards, an application, a mock interview…), so
+// what Home shows for that (reviews due, next actions) is never hidden behind it.
+const ACTIVITY = ["hk.activity", "hk.lessons", "hk.srs", "hk.placement", "hk.applications.v1", "hk.mock"];
+export const welcomeShown = () => on() && !welcomeDismissed() && !steps().some(Boolean) && ACTIVITY.every((k) => ls.get(k) == null);
 const startGuide = () => { renderGuide(); $("#homeGuide button, #homeGuide a")?.focus(); $("#homeGuide")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
 
 export function renderGuide() {

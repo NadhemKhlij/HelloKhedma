@@ -158,7 +158,7 @@ test("guided first visit: not shown to someone who already used the site, and ca
 test("home shows the career paths and a path can be selected", async ({ page }) => {
   await open(page);
   // A newcomer first sees the landing's promise (welcome.js); "Start" brings the greeting back.
-  await expect(page.locator("#h-home")).toHaveText("Your next job, better prepared.");
+  await expect(page.locator("#h-home")).toHaveText("The all-in-one toolkit to land your next role.");
   await page.locator("[data-welcome] .btn-primary").click();
   await expect(page.locator("#h-home")).toHaveText(/Good (morning|afternoon|evening)/);
   const paths = page.locator("#paths button");
@@ -2567,7 +2567,7 @@ test("landing: promise, one primary button, real product cards, gone after Start
   const w = page.locator("[data-welcome]");
   await expect(w).toBeVisible();
   await expect(page.locator("h1:visible")).toHaveCount(1);
-  await expect(w.locator("h1#h-home")).toHaveText("Your next job, better prepared.");
+  await expect(w.locator("h1#h-home")).toHaveText("The all-in-one toolkit to land your next role.");
   await expect(w.locator(".btn-primary")).toHaveCount(1);
   await expect(page.locator("#homeGuide")).toBeHidden(); // the rest of Home waits for "Start"
   await expect(page.locator("#pathsFold")).toBeHidden();

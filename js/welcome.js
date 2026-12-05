@@ -129,7 +129,7 @@ export function renderWelcome(active, onStart) {
     h("p", {}, h("span", { class: "land-pill" }, h("span", { class: "land-dot", "aria-hidden": "true" }), t("land|Free · no account · your CV stays on your device"))));
   if (title) {
     if (!home) home = title.parentElement;
-    title.replaceChildren(t("land|Your next job,"), " ", h("span", { class: "land-hl" }, t("land|better prepared.")));
+    title.replaceChildren(t("land|The all-in-one toolkit to"), " ", h("span", { class: "land-hl" }, t("land|land your next role.")));
     hero.append(title);
   }
   hero.append(

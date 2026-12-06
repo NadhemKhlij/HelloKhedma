@@ -563,4 +563,13 @@ export default {
   "{n} hesitant words (maybe, I think, sort of…): say it with confidence.": "{n} mots hésitants (peut-être, je pense, un peu…) : dites-le avec assurance.",
   "Interview coach: AI feedback": "Coach d’entretien : avis de l’IA",
   "Interview coach: live sessions": "Coach d’entretien : séances en direct",
+  // Weak answers in Review today (roadmap mock #15, 2026-12-06)
+  "Your weakest answer comes back in Review today, with its stronger version, so it sticks before your next interview.": "Votre réponse la plus faible revient dans « Réviser aujourd’hui », avec sa version améliorée, pour qu’elle soit acquise avant votre prochain entretien.",
+  "Your {n} weakest answers come back in Review today, with their stronger versions, so they stick before your next interview.": "Vos {n} réponses les plus faibles reviennent dans « Réviser aujourd’hui », avec leurs versions améliorées, pour qu’elles soient acquises avant votre prochain entretien.",
+  "Review them →": "Les réviser →",
+  "Show the stronger answer": "Voir la réponse améliorée",
+  "your score {n}/5": "votre note {n}/5",
+  "Answer it aloud first, as in the interview. Then compare.": "Répondez d’abord à voix haute, comme en entretien. Puis comparez.",
+  "← Mock interview": "← Entretien blanc",
+  "Practise in a mock interview →": "S’entraîner en entretien blanc →",
 };

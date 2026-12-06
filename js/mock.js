@@ -48,6 +48,9 @@
 //   now" at 3; a typed one gets the same hint at 250 words. "⏱️ 60-second pitch" (set-up page): "Tell me about
 //   yourself" alone with a 60 s countdown (a spoken answer stops 3 s after), no follow-ups, then the report with "Your
 //   pitch" (time used); rec.mode "pitch", left out of "Your progress"; its retries keep the countdown.
+// - Weak answers come back in "Review today" (roadmap #15, 2026-12-06): an AI-scored answer at srs.js WEAK_SCORE (3/5)
+//   or below becomes a review card (question; feedback and stronger answer), kept in this browser ("hk.srs.mock"); a
+//   retry scored STRONG_SCORE+ retires it. The report says how many and links to #/review/mock.
 // - History: the last HISTORY interviews in this browser ("hk.mock"; answers included, never synced), settings in
 // - Anna, live video (beta, signed-in users, owner's choice 2026-12-04): a third interviewer choice that opens a real-time
 //   spoken call instead of this room (js/livecall.js: a Simli avatar speaking with Google's Gemini Live; live-interview
@@ -76,6 +79,7 @@ import { recentOffers, offerAsText, takePractice } from "./offerpick.js";
 import { activeCv } from "./cvs.js";
 import { loadFaceModel, watchFace, bodyChecks, bodyLine } from "./bodylang.js";
 import { startRecording, saveRecording, loadRecording, deleteRecording } from "./mockrecord.js";
+import { addMockCards, retireMockCard, mockCard, WEAK_SCORE, STRONG_SCORE } from "./srs.js";
 
 const PREFS_KEY = "hk.mock.prefs", HISTORY_KEY = "hk.mock", NOTICE_KEY = "hk.mockOk", HISTORY = 10;
 const AI_LIMIT = 3, LIVE_LIMIT = 2, LIVE_3D_LIMIT = 3, MAX_ANSWER = 4000, MAX_OFFER = 6000, MAX_CV = 8000, MAX_FOLLOWUPS = 2, MAX_TURNS = 4;
@@ -1452,6 +1456,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
     const rep = rec.report;
     body.replaceChildren(...[
       reviewPanel(),
+      reviewLater(),
       pitchPanel(),
       h("div", { class: "panel grid gap-2" },
         h("h2", { class: "!mb-1" }, t("How you came across")),
@@ -1464,6 +1469,25 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
       bodyPanel(),
       ...rec.items.map((it, i) => questionCard(rec, it, i)),
       rec.qa ? qaPanel() : null].filter(Boolean));
+  }
+
+  // Weak answers come back in "Review today" (roadmap mock #15, srs.js): every AI-scored answer at WEAK_SCORE or below
+  // becomes a card (the question; its feedback and the stronger answer on the back). Idempotent: drawing the report
+  // again adds nothing, a retired card stays retired.
+  function reviewLater() {
+    const rep = rec.report;
+    if (!rep?.answers?.length || !rec.id) return null;
+    const weak = rep.answers.map((a, i) => ({ a, i, it: rec.items[i] })).filter(({ a, it }) => it && a.better && answerScore(a) <= WEAK_SCORE);
+    if (!weak.length) return null;
+    addMockCards(weak.map(({ a, i, it }) => ({ key: `${rec.id}:${i}`, q: it.question, note: a.feedback, better: a.better,
+      score: Math.round(answerScore(a) * 10) / 10, path: rec.pathName })));
+    const n = weak.filter(({ i }) => mockCard(`${rec.id}:${i}`)).length;
+    if (!n) return null; // all learnt (retired)
+    return h("p", { class: "panel !py-3 text-sm flex flex-wrap items-center gap-2", id: "mockReviewLater" },
+      h("span", { "aria-hidden": "true" }, "🔁"),
+      h("span", {}, tn(n, "Your weakest answer comes back in Review today, with its stronger version, so it sticks before your next interview.",
+        "Your {n} weakest answers come back in Review today, with their stronger versions, so they stick before your next interview.")),
+      h("a", { href: "#/review/mock", class: "underline", style: "color:var(--accent-ink)" }, t("Review them →")));
   }
 
   // "Your pitch" (60-second pitch): the time used, spoken or estimated from the words typed (about 130 a minute).
@@ -1665,6 +1689,7 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
       at.score = { ...Object.fromEntries(CRITERIA.map(([k]) => [k, Math.min(5, Math.max(1, Math.round(Number(a[k]) || 1)))])),
         feedback: String(a.feedback || ""), better: String(a.better || ""), star: starOf(a.star) };
       saveRecord(rec);
+      if (answerScore(at.score) >= STRONG_SCORE) retireMockCard(`${rec.id}:${i}`); // learnt: out of Review today
     } catch (err) {
       scoreErrors.set(at, aiError(err));
     }

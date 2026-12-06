@@ -1,6 +1,10 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-06, scheduled run), branch `claude/happy-hopper-p83236`:** mock interview roadmap #15, weak
+  answers (AI score 3/5 or below) come back in "Review today" with the feedback and the stronger answer (#/review/mock,
+  this browser only). Nothing to set up; needs the owner's go to merge. Earlier scheduled branches also wait for a go:
+  `claude/happy-hopper-aat4od` (#3 salary expectations) and `claude/happy-hopper-dh63cg` (#16 interview language).
 - **In progress (2026-12-05), branch `claude/amal-interviewer`:** Amal, a second 3D interviewer (Amal's own Avaturn
   avatar, T2 export) in the mock interview and the Interview coach ("with Nadhem / Amal" for Practise aloud), live
   conversation and coaching through live-interview (O75). scripts/prep-avatar.mjs prepares any Avaturn T2 export (checks

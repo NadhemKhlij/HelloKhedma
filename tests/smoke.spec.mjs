@@ -1811,6 +1811,41 @@ test("mock interview: progress across interviews and recurring weak spots", asyn
   await expect(panel.getByRole("link", { name: "SQL" })).toHaveAttribute("href", "#/course/sql");
 });
 
+// Weak answers come back in "Review today" (roadmap mock #15): an AI-scored answer at 3/5 or below becomes a card (the
+// question; the feedback and the stronger answer on the back), counted on Home's reviews; "I knew it" schedules it later.
+test("mock interview: weak answers come back in Review today", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("seeded")) return;
+    localStorage.setItem("seeded", "1");
+    localStorage.setItem("hk.path", "da");
+    const item = (id, q, text) => ({ id, kind: "behavioral", question: q, exchange: [{ who: "interviewer", text: q }, { who: "candidate", text }],
+      answers: [{ text, seconds: 0, pauses: 0, voice: false }] });
+    const s = (n, better) => ({ structure: n, relevance: n, evidence: n, clarity: n, feedback: `feedback ${n}`, better,
+      star: { applies: false, situation: "", task: "", action: "", result: "" } });
+    localStorage.setItem("hk.mock", JSON.stringify([{ id: 7, at: new Date().toISOString(), pathId: "da", pathName: "Data Analyst", who: "Sarah",
+      level: "junior", focus: "mixed", style: "friendly", ai: true,
+      items: [item("b-team", "Tell me about a conflict in a team.", "Not sure."), item("b-fail", "Tell me about a failure.", "At Acme I cut report time by 40%.")],
+      report: { overall: { verdict: "v", strengths: ["s"], improve: ["i"] }, answers: [s(2, "In my last project, two analysts disagreed…"), s(5, "Already strong.")] } }]));
+  });
+  await open(page, "#/mock");
+  await page.getByRole("button", { name: "Open the report" }).click();
+  const later = page.locator("#mockReviewLater");
+  await expect(later).toContainText("Your weakest answer comes back in Review today");
+  const cards = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.srs.mock")));
+  expect(Object.keys(cards)).toEqual(["7:0"]); // only the weak answer
+  await later.getByRole("link", { name: "Review them →" }).click();
+  await expect(page.locator("#h-review")).toBeVisible();
+  const card = page.locator("[data-mock-card]");
+  await expect(card).toContainText("Tell me about a conflict in a team.");
+  await card.getByRole("button", { name: "Show the stronger answer" }).click();
+  await expect(card).toContainText("In my last project, two analysts disagreed");
+  await expect(card).toContainText("feedback 2");
+  await page.getByRole("button", { name: "✓ I knew it" }).click();
+  await expect(page.getByText("Review done 🎉")).toBeVisible();
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.srs.mock"))["7:0"]);
+  expect(after.box).toBe(2);
+});
+
 // "⏱️ 60-second pitch": "Tell me about yourself" alone with a countdown; a typed answer longer than a minute spoken gets
 // the hint; the report shows "Your pitch" (time used) and the history says "60-second pitch".
 test("mock interview: the 60-second pitch drill", async ({ page }) => {

@@ -3,9 +3,11 @@
 // then "↻ Again" (back to box 1: tomorrow, and once more at the end of this session) or "✓ I knew it" (next box:
 // later). The end screen says when the next cards are due. Cards come from the course cheat sheets in the interface
 // language (AI-track courses in the chosen script, right to left in Arabic letters). XP via activity.js.
+// Weak mock-interview answers (srs.js MOCK_DECK, #/review/mock for them alone; roadmap mock #15): the question on the
+// front ("answer it aloud first"), the interviewer's feedback and the stronger answer on the back (interviewCard).
 import { $, h } from "./lib.js";
 import { t, tn } from "./i18n.js";
-import { dueCards, grade, nextDueIn, INTERVALS } from "./srs.js";
+import { dueCards, grade, nextDueIn, mockCard, INTERVALS, MOCK_DECK } from "./srs.js";
 import { loadCourse, courseMeta, loadCourseIndex } from "./catalog.js";
 import { isAiCourse, aiMeta, aiDir } from "./aitrack.js";
 import { items, flipCard } from "./practice.js";
@@ -20,7 +22,7 @@ const bar = (pct) => h("div", { class: "h-1.5 rounded-full", style: "background:
 async function loadDue(courseId) {
   await loadCourseIndex();
   const due = dueCards(courseId).slice(0, SESSION * 2);
-  const ids = [...new Set(due.map((d) => d.courseId))];
+  const ids = [...new Set(due.map((d) => d.courseId))].filter((id) => id !== MOCK_DECK);
   const courses = new Map(await Promise.all(ids.map(async (id) => {
     try {
       const c = await loadCourse(id);
@@ -29,9 +31,25 @@ async function loadDue(courseId) {
     } catch { return [id, null]; }
   })));
   return due.map((d) => {
+    if (d.courseId === MOCK_DECK) { const m = mockCard(d.key); return m ? { ...d, mock: m, name: t("Mock interview") } : null; }
     const c = courses.get(d.courseId), card = c?.cards.get(d.key);
     return card ? { ...d, card, name: c.name, dir: c.dir } : null;
   }).filter(Boolean).slice(0, SESSION);
+}
+
+// A weak interview answer: say it aloud first, then compare with the feedback and the stronger answer.
+function interviewCard(m, onFlip) {
+  const back = h("div", { class: "grid gap-2 text-sm", hidden: true },
+    m.note ? h("p", {}, h("b", {}, t("Feedback")), ": ", m.note) : null,
+    h("p", { class: "font-medium" }, t("A stronger answer")),
+    h("p", { class: "whitespace-pre-wrap rounded-lg p-3", style: "background:var(--soft)" }, m.better));
+  const show = h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: () => { back.hidden = false; show.remove(); onFlip(true); } },
+    t("Show the stronger answer"));
+  return h("div", { class: "grid gap-3", tabindex: "-1", "data-mock-card": "" },
+    h("span", { class: "eyebrow" }, [t("Mock interview"), m.path, m.score ? t("your score {n}/5", { n: m.score }) : ""].filter(Boolean).join(" · ")),
+    h("p", { class: "serif text-xl" }, m.q),
+    h("p", { class: "mute text-sm" }, t("Answer it aloud first, as in the interview. Then compare.")),
+    show, back);
 }
 
 const when = (days) => (days === 0 ? t("today") : tn(days, "tomorrow", "in {n} days"));
@@ -44,7 +62,8 @@ export async function renderReview(courseId = null) {
   const total = deck.length;
   let right = 0, again = 0;
   const head = (title, sub) => h("div", { class: "grid gap-1" },
-    h("a", { href: courseId ? `#/course/${courseId}` : "#/training", class: "mute text-sm underline justify-self-start" }, courseId ? t("← Back to the course") : t("← Training")),
+    courseId === MOCK_DECK ? h("a", { href: "#/mock", class: "mute text-sm underline justify-self-start" }, t("← Mock interview"))
+      : h("a", { href: courseId ? `#/course/${courseId}` : "#/training", class: "mute text-sm underline justify-self-start" }, courseId ? t("← Back to the course") : t("← Training")),
     h("h1", { id: "h-review", tabindex: "-1", class: "page-title !mb-0" }, title), sub ? h("p", { class: "mute text-sm" }, sub) : null);
 
   if (!total) {
@@ -67,7 +86,8 @@ export async function renderReview(courseId = null) {
         h("p", { class: "mute text-sm" }, next != null ? t("Next cards: {when}.", { when: when(next) }) : ""),
         h("div", { class: "flex flex-wrap gap-2" },
           h("a", { href: "#/", class: "btn" }, t("Back home")),
-          courseId ? h("a", { href: `#/course/${courseId}`, class: "btn-ghost" }, t("← Back to the course")) : h("a", { href: "#/training", class: "btn-ghost" }, t("Go to my courses →")))));
+          courseId === MOCK_DECK ? h("a", { href: "#/mock", class: "btn-ghost" }, t("Practise in a mock interview →"))
+            : courseId ? h("a", { href: `#/course/${courseId}`, class: "btn-ghost" }, t("← Back to the course")) : h("a", { href: "#/training", class: "btn-ghost" }, t("Go to my courses →")))));
       logActivity(3);
       return;
     }
@@ -81,7 +101,8 @@ export async function renderReview(courseId = null) {
         if (!cur.retry) { grade(cur.courseId, cur.key, true); right++; }
         deck.shift(); logActivity(1); draw();
       } }, t("✓ I knew it")));
-    const flip = flipCard(cur.card, (on) => { actions.hidden = !on; }, { label: `${cur.name} · ${cur.card.group}` });
+    const flip = cur.mock ? interviewCard(cur.mock, (on) => { actions.hidden = !on; })
+      : flipCard(cur.card, (on) => { actions.hidden = !on; }, { label: `${cur.name} · ${cur.card.group}` });
     if (cur.dir) flip.setAttribute("dir", cur.dir);
     const nextBox = Math.min(INTERVALS.length - 1, (cur.box || 1) + 1);
     root.replaceChildren(head(t("Review today"), tn(total, "{n} card due", "{n} cards due")), h("div", { class: "panel grid gap-4 max-w-xl" },

@@ -239,7 +239,7 @@ Read the header comment of any file before modifying it; update the header if be
 - `#/training` → training → training.js (My learning, roadmap of tracks, study plan) + courses.js (course list)
 - `#/course/<id>` → course → courses.js
 - `#/project/<id>` → project → projects.js
-- `#/review[/<course id>]` → review → review.js (flashcards due today, spaced repetition, srs.js)
+- `#/review[/<course id>]` → review → review.js (flashcards due today, spaced repetition, srs.js; `#/review/mock`: weak mock-interview answers, "hk.srs.mock")
 - `#/skillcheck` → skillcheck → skillcheck.js (placement test for the path; passed courses are skipped)
 - `#/ai` → ai → aitrack.js (AI engineer track in English, French or Derja; its courses open in `#/course/ai-…`)
 - `#/cv` → cv → cvpage.js + cvs.js, ats.js, atsscore.js, offerpick.js (tab CV check & ATS score); `#/cv/maker` → CV maker tab (cvmaker.js)

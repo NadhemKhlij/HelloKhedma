@@ -320,7 +320,7 @@ Still to do (proposed 2026-12-03, in the order recommended):
 | 16 | Interview language independent of the interface (an English interview with a French interface, for international jobs) | Small |
 | 17 | Panel interview: Sarah (HR) and Mehdi (team lead) take turns | Medium |
 | 18 | Voice delivery from the audio: monotone (pitch variation), volume too low | Medium |
-| 19 | Prompt caching on the AI turns (the system prompt and transcript repeat every turn): lower cost per interview | Small |
+| 19 | Prompt caching on the AI turns (the system prompt and transcript repeat every turn): lower cost per interview | **Built 2026-12-07** (branch claude/happy-hopper-ji85t7: explain-mistake "turn", "qa" and "retry" send the system prompt, role, offer and questions as a cached prefix, read at 0.05× the input price on Sonnet 5.5; admin cost estimate uses Sonnet 5.5's $0.10 cache reads) |
 | 20 | HelloKhedma's own interviewer voice (plan below) | Large, owner's choice |
 Interviewer voice: the browser's natural voice when it has one (owner's choice 2026-12-03, after "the voice is very robotic"
 with the old installed Windows voices), installed voices when the option is off or the online voice fails.

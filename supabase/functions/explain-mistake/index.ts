@@ -42,6 +42,8 @@
 //   are the learner's words (typed, or turned into text on their device): sent to Claude for the request only, never
 //   stored here.
 //   Secrets: MOCK_DAILY_LIMIT (default 3 interviews a day), MOCK_DAILY_CALLS (default 60 calls a day), optional.
+//   Prompt caching (2026-12-07): "turn", "qa" and "retry" send the part that repeats within an interview (system prompt,
+//   role, offer, questions) as a cached prefix (claudeJson's [stable, rest] prompt); nothing else changes.
 //
 // Mode "coach" (Interview coach, js/coach.js, #/coach, 2026-12-05): the learner works on one answer at a time, away from
 //   an interview. { mode: "coach", lang: "en" | "fr", role, level?, kind: "behavioral" | "technical" | "role" | "own",
@@ -283,14 +285,26 @@ function exchangeOf(v: unknown): Exchange | null {
 const transcript = (ex: Exchange, name: string) =>
   ex.map((e) => `${e.who === "candidate" ? "Candidate" : name}: ${e.text || "(no answer)"}`).join("\n");
 
+// Prompt caching (roadmap #19, 2026-12-07): the turns of one interview repeat the same system prompt, the role, the job
+// offer and the question list; only the current exchange changes. A prompt given as [stable, rest] marks the end of the
+// stable part with a cache breakpoint (5-minute cache): the next turns read it at a twentieth of the input price on
+// Sonnet 5.5 instead of paying it again. Below the model's minimum (512 tokens on Sonnet 5.5) nothing is cached and
+// nothing extra is billed. The stable part must be byte-identical from one call to the next: build it only from the
+// request's fixed fields (never a date or the current exchange). Cache tokens go to ai_usage_daily (admin page).
+type Prompt = string | [stable: string, rest: string];
+const contentOf = (p: Prompt) => typeof p === "string" ? p : [
+  { type: "text" as const, text: p[0], cache_control: { type: "ephemeral" as const } },
+  { type: "text" as const, text: p[1] },
+];
+
 // Claude with a JSON schema: the parsed object, or an error response.
-async function claudeJson(system: string, prompt: string, schema: Record<string, unknown>, effort: "low" | "medium", maxTokens: number):
+async function claudeJson(system: string, prompt: Prompt, schema: Record<string, unknown>, effort: "low" | "medium", maxTokens: number):
   Promise<{ data: Record<string, unknown>; model: string } | Response> {
   try {
     const response = await claude!.messages.create({
       model: MODEL, max_tokens: maxTokens, system,
       output_config: { effort, format: { type: "json_schema", schema } },
-      messages: [{ role: "user", content: prompt }],
+      messages: [{ role: "user", content: contentOf(prompt) }],
     });
     const u = response.usage;
     const { error: tokErr } = await admin.rpc("count_ai_tokens", {
@@ -370,10 +384,10 @@ async function interview(body: Record<string, unknown>, userId: string) {
   if (step === "turn" && ex) {
     const index = Math.max(0, Math.min(questions.length - 1, Number(body.index) || 0));
     const left = Math.max(0, Math.min(2, Number(body.followupsLeft) || 0));
-    const prompt = [...head,
-      ...tag("all_questions", questions.map((q, i) => `${i + 1}. ${q}`).join("\n")),
-      `Current question: number ${index + 1}. Follow-ups left for this question: ${left}${left ? "" : " (choose \"next\" unless the candidate asked to repeat the question)"}.`,
-      "", ...tag("current_exchange", transcript(ex, name))].join("\n");
+    // Cached: everything up to the question list (the same on every turn of this interview).
+    const prompt: Prompt = [[...head, ...tag("all_questions", questions.map((q, i) => `${i + 1}. ${q}`).join("\n"))].join("\n"),
+      [`Current question: number ${index + 1}. Follow-ups left for this question: ${left}${left ? "" : " (choose \"next\" unless the candidate asked to repeat the question)"}.`,
+        "", ...tag("current_exchange", transcript(ex, name))].join("\n")];
     const r = await claudeJson(turnSystem(name, role, level, type, style), prompt, SCHEMAS.turn, "low", 2000);
     if (r instanceof Response) return r;
     let action = ["followup", "clarify", "next"].includes(String(r.data.action)) ? String(r.data.action) : "next";
@@ -385,8 +399,9 @@ async function interview(body: Record<string, unknown>, userId: string) {
   }
 
   if (step === "qa" && ex) {
-    const prompt = [...head, ...tag("interview_questions", questions.map((q, i) => `${i + 1}. ${q}`).join("\n")),
-      ...tag("end_of_interview", transcript(ex, name))].join("\n");
+    // Cached: up to the question list (the same for each of the candidate's questions at the end).
+    const prompt: Prompt = [[...head, ...tag("interview_questions", questions.map((q, i) => `${i + 1}. ${q}`).join("\n"))].join("\n"),
+      tag("end_of_interview", transcript(ex, name)).join("\n")];
     const r = await claudeJson(QA_SYSTEM(name, role) + (STYLES[style] ? ` ${STYLES[style]}` : ""), prompt, SCHEMAS.qa, "low", 2000);
     if (r instanceof Response) return r;
     const action = String(r.data.action) === "answer" ? "answer" : "end";
@@ -395,9 +410,10 @@ async function interview(body: Record<string, unknown>, userId: string) {
 
   if (step === "retry" && ex) {
     const prev = (body.previous ?? {}) as Record<string, unknown>;
-    const prompt = [...head, ...tag("question", `${name}: ${retryQuestion}`),
+    // Cached: the head (the same for every retry from this report: role, offer, type and style).
+    const prompt: Prompt = [head.join("\n"), [...tag("question", `${name}: ${retryQuestion}`),
       ...tag("earlier_answer", line(prev.answer, MOCK_MAX.text)), ...tag("earlier_feedback", line(prev.feedback, 1500)),
-      ...tag("new_answer", transcript(ex, name))].join("\n");
+      ...tag("new_answer", transcript(ex, name))].join("\n")];
     const r = await claudeJson(RETRY_SYSTEM, prompt, SCHEMAS.retry, "medium", 4000);
     if (r instanceof Response) return r;
     const answer = r.data.answer as Record<string, unknown> | undefined;

@@ -99,14 +99,16 @@ function weekly(rows) {
 }
 
 /* ---------- Claude API: tokens recorded by cv-tailor (ai_usage_daily, migration 20261106000300) → estimated cost ---------- */
-// US dollars per million tokens, from Anthropic's price list (checked 2026-11-06; update when prices change). Cache
+// US dollars per million tokens, from Anthropic's price list (checked 2026-11-06, Sonnet 5.5 cache reads and Fable 5.2 on
+// 2026-12-07; update when prices change). Cache
 // writes are billed at 1.25 × the input price (5-minute cache). A model missing here is priced as Opus 5.5.
 const PRICES = {
   "claude-opus-5-5": { in: 4, out: 20, read: 0.2 },
-  "claude-sonnet-5-5": { in: 2, out: 10, read: 0.2 },
+  "claude-sonnet-5-5": { in: 2, out: 10, read: 0.1 },
   "claude-haiku-5-5": { in: 0.1, out: 0.5, read: 0.01 },
   "claude-opus-5": { in: 5, out: 25, read: 0.5 },
   "claude-opus-4-8": { in: 5, out: 25, read: 0.5 },
+  "claude-fable-5-2": { in: 8, out: 40, read: 0.2 },
   "claude-fable-5-1": { in: 10, out: 50, read: 0.25 },
 };
 const priceOf = (model) => PRICES[model] || PRICES[Object.keys(PRICES).find((k) => String(model).startsWith(k))] || PRICES["claude-opus-5-5"];

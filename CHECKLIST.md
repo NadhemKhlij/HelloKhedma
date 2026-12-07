@@ -1,6 +1,9 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-07, scheduled run), branch `claude/happy-hopper-ji85t7`:** mock interview roadmap #19,
+  prompt caching on the AI turns (explain-mistake "turn", "qa", "retry": the stable prefix is cached for 5 minutes) and
+  the admin page's Sonnet 5.5 cache-read price ($0.10, was $0.20). Needs the owner's go to merge, then O76 (deploy).
 - **Ready for review (2026-12-06, scheduled run), branch `claude/happy-hopper-p83236`:** mock interview roadmap #15, weak
   answers (AI score 3/5 or below) come back in "Review today" with the feedback and the stronger answer (#/review/mock,
   this browser only). Nothing to set up; needs the owner's go to merge. Earlier scheduled branches also wait for a go:
@@ -91,6 +94,7 @@ Update this file whenever an item changes. Last update: 2026-10-29.
 
 | # | Where | Task | Why it matters | Links / details |
 |---|---|---|---|---|
+| O76 | GitHub → Actions → "Deploy Supabase function" → explain-mistake, from main once branch `claude/happy-hopper-ji85t7` is merged (or tell Claude "deploy explain-mistake") | Deploy explain-mistake with prompt caching on the mock interview turns (roadmap #19, 2026-12-07) | The repeated part of each turn (instructions, offer, questions) is then billed at a twentieth of the input price; the admin page shows the cache reads | No secret or limit change; nothing changes for learners |
 | O72 | GitHub → Actions → "Deploy Supabase function" → explain-mistake, branch main (or tell Claude "deploy explain-mistake") | Optional: redeploy explain-mistake so the written report of a call with Anna names her (2026-12-04) | Until then the report works, but the AI sees the interviewer as "Sarah" in the transcript | No secret or limit change |
 | O71 | simli.com, ai.google.dev terms, aistudio.google.com, index.html (#/privacy) | Anna is live (set-up done 2026-12-04, see Done). Before opening her to everyone: **1.** check Simli's and Google's terms (the Gemini free tier may not be allowed for users in the EU, and may let Google use the calls) and add both to the processor DPAs (O21); **2.** switch GEMINI_API_KEY in Supabase → Edge Functions → Secrets to a paid (billing-enabled) Gemini key; **3.** confirm Simli's legal entity and name it in the privacy policy (FR + EN) | Free-tier terms and the missing legal entity block a public launch; Simli bills each minute of video; optional secret LIVE_DAILY_LIMIT (default 2) | Function: supabase/functions/live-interview/index.ts; privacy policy updated 2026-12-04 (FR + EN) |
 | O70 | GitHub → Actions → "Deploy Supabase function" → explain-mistake, branch main (or tell Claude "deploy explain-mistake") | Deploy explain-mistake so the AI interviewer knows the name Nadhem | Until then the AI may call itself Sarah when it says its name, though Nadhem's face is shown | Nadhem replaced Mehdi on 2026-12-03 |

@@ -2,7 +2,9 @@
 // - Board: drag and drop + arrow buttons; "Details" opens #appDialog (fields read via form.elements, since
 //   form.title is the form's own attribute). Interview-stage cards get "🎙️ Practise" (a mock interview on this job,
 //   offerpick.js practiseFor) and a "Prepare" link to #/interview; applied and
-//   interview cards an "✉ Email" button (thank-you / follow-up email, letters.js).
+//   interview cards an "✉ Email" button (thank-you / follow-up email, letters.js). After the interview (canDebrief: its
+//   date passed, or an interview-stage card with no date) "📝 Debrief" notes the questions asked (js/debrief.js) and
+//   practises them; a saved debrief shows as a "📝 n questions" badge.
 // - Stage changes append to `history` (timeline, stats). nextActions() feeds Home: due follow-ups, interviews in 7 days.
 // - Offer-stage cards get "💼 Negotiate" (offercoach.js), also in the details dialog and in Next actions (14 days).
 // - Stats + weekly goal ("hk.weeklyGoal"), CSV export/import (accepts "," or ";"), .ics file for interviews.
@@ -14,10 +16,12 @@
 import { $, h, safeUrl, safeColor, download } from "./lib.js";
 import { t, tn, LOCALE } from "./i18n.js";
 import { STAGES } from "./store.js";
+import { debriefOf, openDebrief } from "./debrief.js";
 // Dialogs opened by a button are loaded on the click (audit 2026-11-23 P3).
 const letters = () => import("./letters.js");
 const coach = () => import("./offercoach.js");
 const picker = () => import("./offerpick.js");
+
 
 const DAY = 86_400_000;
 const stageLabel = (id) => STAGES.find((s) => s.id === id)?.label || id;
@@ -57,6 +61,14 @@ export function nextActions(cards) {
   return items.sort((a, b) => a.at - b.at);
 }
 
+// "📝 Debrief" (js/debrief.js): once the interview is behind (its date passed, or an interview card without a date), and
+// on any card that already has a debrief.
+export function canDebrief(c, now = Date.now()) {
+  if (debriefOf(c.id)) return true;
+  if (c.interview_at) return new Date(c.interview_at).getTime() < now && c.stage !== "saved" && c.stage !== "applied";
+  return c.stage === "interview";
+}
+
 /* ---------- board ---------- */
 export function renderBoard(root, cards, { onMove, onOpen, colorOf }) {
   root.replaceChildren(...STAGES.map((st, i) => {
@@ -78,7 +90,7 @@ export function renderBoard(root, cards, { onMove, onOpen, colorOf }) {
 }
 
 function card(c, stageIndex, { onMove, onOpen, colorOf }) {
-  const url = safeUrl(c.url), f = followUpState(c);
+  const url = safeUrl(c.url), f = followUpState(c), db = debriefOf(c.id);
   const move = (delta) => onMove(c.id, STAGES[stageIndex + delta].id);
   const btn = (label, title, disabled, fn) =>
     h("button", { class: "btn-ghost !px-2 !py-0", type: "button", title, "aria-label": title, disabled, onClick: fn }, label);
@@ -94,7 +106,8 @@ function card(c, stageIndex, { onMove, onOpen, colorOf }) {
       c.salary ? badge(c.salary) : null,
       c.cv_version ? h("span", { class: "chip !py-0 !px-2 text-xs mute", title: t("CV sent") }, `📄 ${c.cv_version}`) : null,
       c.interview_at && new Date(c.interview_at).getTime() > Date.now() - 2 * 3600_000 ? badge(`📅 ${fmtDateTime(c.interview_at)}`, "var(--accent-ink)") : null,
-      f ? badge(`⏰ ${FOLLOW[f][0]}`, FOLLOW[f][1]) : null),
+      f ? badge(`⏰ ${FOLLOW[f][0]}`, FOLLOW[f][1]) : null,
+      db?.questions?.length ? h("span", { class: "chip !py-0 !px-2 text-xs mute", title: t("Questions noted in the debrief") }, `📝 ${tn(db.questions.length, "1 question", "{n} questions")}`) : null),
     c.next_action ? h("p", { class: "mute text-xs mt-1" }, t("Next: {action}", { action: c.next_action })) : null,
     url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "block underline text-xs mt-1", style: "color:var(--accent-ink)" }, t("Open offer")) : null,
     h("div", { class: "flex flex-wrap gap-1 mt-2" },
@@ -103,6 +116,8 @@ function card(c, stageIndex, { onMove, onOpen, colorOf }) {
       btn(t("Details"), t("Edit details, notes, follow-up and interview"), false, () => onOpen(c)),
       c.stage === "interview" ? btn(t("🎙️ Practise"), t("Mock interview for this job"), false, () => picker().then((m) => m.practiseFor(c))) : null,
       c.stage === "interview" ? h("a", { href: "#/interview", class: "btn-ghost !px-2 !py-0", title: t("Practise for this interview") }, t("Prepare")) : null,
+      canDebrief(c) ? btn(t("📝 Debrief"), t("Note the questions you were asked and practise them"), false,
+        () => openDebrief(c, () => import("./applications.js").then((a) => a.refreshTracker()))) : null,
       c.stage === "offer" ? btn(t("💼 Negotiate"), t("Compare the salary with the market and prepare the negotiation"), false, () => coach().then((m) => m.openOfferCoach(c))) : null,
       c.stage === "applied" || c.stage === "interview"
         ? btn(t("✉ Email"), c.stage === "interview" ? t("Write a thank-you or follow-up email") : t("Write a follow-up email"), false, () => letters().then((m) => m.openCardLetter(c))) : null,

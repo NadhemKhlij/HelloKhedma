@@ -572,4 +572,8 @@ export default {
   "Answer it aloud first, as in the interview. Then compare.": "Répondez d’abord à voix haute, comme en entretien. Puis comparez.",
   "← Mock interview": "← Entretien blanc",
   "Practise in a mock interview →": "S’entraîner en entretien blanc →",
+  // Practising the questions of a real interview (debrief, mock.js, 2026-12-08)
+  "The question from your real interview, asked as it was:": "La question de votre vrai entretien, posée telle quelle :",
+  "The {n} questions from your real interview, asked as they were (the length setting is not used):": "Les {n} questions de votre vrai entretien, posées telles quelles (le réglage de durée n’est pas utilisé) :",
+  "📝 Real interview questions": "📝 Questions du vrai entretien",
 };

@@ -335,6 +335,9 @@ Read the header comment of any file before modifying it; update the header if be
   "🤖 Coach my answer" (explain-mistake mode "coach", COACH_DAILY_LIMIT, usage "coach_answer": scores, what to change, a
   stronger version keeping the learner's facts, recruiter follow-ups) and "🎙️ Practise aloud with Nadhem" (livecall.js
   coach = { question, draft }, live-interview mode "coach", LIVE_COACH_DAILY_LIMIT, usage "coach_live"; "Use what I said as my answer")
+- js/debrief.js — "📝 Debrief" on a tracker card after the interview date (roadmap #13, 2026-12-08): questions asked + notes
+  ("hk.debriefs", synced by learnsync.js), "🎙️ Practise these questions" → offerpick.js practiseFor(card, questions) → the
+  mock interview asks exactly them (mock.js debriefQuestions, not rewritten by the AI)
 - js/mockdelivery.js — the report's delivery measures (pace, filler words, hedging, I / we, numbers, length), no DOM
 - js/bodylang.js — body language on the device while the learner answers, camera on (MediaPipe Face Landmarker, self-hosted
   in js/vendor/mediapipe/ by scripts/copy-mediapipe.mjs, ~19 MB, gitignored, cached in CI, skipped by sw.js): face

@@ -155,4 +155,21 @@ export default {
   "Negotiate →": "Négocier →",
   // Guest on a device where an account was used (applications.js, audit 2026-11-23 section 4)
   "You are not signed in: your applications are in your account. Sign in to see them on this device.": "Vous n’êtes pas connecté : vos candidatures sont dans votre compte. Connectez-vous pour les voir sur cet appareil.",
+  // Debrief a real interview (js/debrief.js, mock interview roadmap #13, 2026-12-08)
+  "📝 Debrief": "📝 Débrief",
+  "Note the questions you were asked and practise them": "Noter les questions posées et s’entraîner dessus",
+  "Questions noted in the debrief": "Questions notées dans le débrief",
+  "1 question": "1 question",
+  "📝 Debrief your interview": "📝 Débriefer votre entretien",
+  "Write down the questions while you still remember them. Then practise them in a mock interview: the AI interviewer asks exactly these and comments each answer in the report.": "Notez les questions tant que vous vous en souvenez. Puis entraînez-vous dessus en entretien blanc : le recruteur IA pose exactement celles-ci et commente chaque réponse dans le rapport.",
+  "Questions you were asked": "Questions qu’on vous a posées",
+  "One question per line, for example:": "Une question par ligne, par exemple :",
+  "Tell me about yourself.": "Parlez-moi de vous.",
+  "Why do you want to join us?": "Pourquoi voulez-vous nous rejoindre ?",
+  "How it went (optional)": "Comment ça s’est passé (facultatif)",
+  "What went well, where you hesitated, what you would say differently…": "Ce qui a bien marché, où vous avez hésité, ce que vous diriez autrement…",
+  "Kept in this browser (and in your account when you are signed in, with your learning progress).": "Gardé dans ce navigateur (et dans votre compte si vous êtes connecté, avec votre progression).",
+  "🎙️ Practise these questions": "🎙️ M’entraîner sur ces questions",
+  "Debrief saved.": "Débrief enregistré.",
+  "(at most {n})": "(au plus {n})",
 };

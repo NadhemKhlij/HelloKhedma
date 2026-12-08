@@ -10,7 +10,8 @@
 // - offerAsText(o): the text put in the offer box: title on the first line (cvpage.js reads it as the job title).
 // - practiseFor(card): "🎙️ Practise" on an interview-stage tracker card or an upcoming interview (#/interview): keeps the
 //   job (title, company, the tracked offer text when there is one) under "hk.mock.for" and opens #/mock;
-//   takePractice() (js/mock.js set-up) reads it once, within an hour.
+//   takePractice() (js/mock.js set-up) reads it once, within an hour. practiseFor(card, questions): the questions of the
+//   real interview noted in its debrief (js/debrief.js); the mock interview asks exactly them.
 import { ls } from "./lib.js";
 
 const MAX = 60, MAX_TRACKED = 200, KEEP_DAYS = 30, TEXT_MAX = 5000, DAY = 86_400_000;
@@ -54,10 +55,12 @@ export function trackedOffer(card) {
 export const offerAsText = (o) => [o.title, [o.company, o.location].filter(Boolean).join(" · "), "", o.text]
   .filter((l, i) => l || i === 2).join("\n").trim();
 
-export function practiseFor(card) {
+export function practiseFor(card, questions = null) {
   const o = trackedOffer(card);
   const offer = o ? offerAsText(o) : [card.title, card.company].filter(Boolean).join(" · ");
-  ls.set(PRACTICE, JSON.stringify({ title: clip(card.title, 200), company: clip(card.company, 120), offer: clip(offer, 6000), at: Date.now() }));
+  const qs = (questions || []).map((q) => clip(q, 300)).filter(Boolean).slice(0, 10);
+  ls.set(PRACTICE, JSON.stringify({ title: clip(card.title, 200), company: clip(card.company, 120), offer: clip(offer, 6000),
+    ...(qs.length ? { questions: qs } : {}), at: Date.now() }));
   location.hash = "#/mock";
 }
 export function takePractice() {

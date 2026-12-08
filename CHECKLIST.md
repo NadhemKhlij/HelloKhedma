@@ -1,6 +1,11 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-08, scheduled run), branch `claude/happy-hopper-dgskdn`:** mock interview roadmap #13,
+  debrief a real interview: "📝 Debrief" on a tracker card once its interview date has passed (questions asked, how it
+  went), then "🎙️ Practise these questions" opens the mock interview with exactly them. Kept in the browser and synced with
+  the learning progress (no migration: learning_sync already exists); privacy policy updated (FR + EN). Nothing to set
+  up; needs the owner's go to merge.
 - **Ready for review (2026-12-07, scheduled run), branch `claude/happy-hopper-ji85t7`:** mock interview roadmap #19,
   prompt caching on the AI turns (explain-mistake "turn", "qa", "retry": the stable prefix is cached for 5 minutes) and
   the admin page's Sonnet 5.5 cache-read price ($0.10, was $0.20). Needs the owner's go to merge, then O76 (deploy).

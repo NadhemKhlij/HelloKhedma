@@ -1896,6 +1896,47 @@ test("tracker: an interview opens the mock interview on that job", async ({ page
   await expect(page.locator("#mockTarget")).toContainText("Data Engineer · Acme");
 });
 
+// Debrief a real interview (js/debrief.js, roadmap #13): "📝 Debrief" on a card whose interview date has passed, the
+// questions noted (bullets and numbers stripped), saved with a badge, then "Practise these questions" opens the mock
+// interview with exactly them; practice mode asks the first one as written. The dialog passes axe.
+test("tracker: debrief a real interview and practise its questions", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("seeded")) return;
+    localStorage.setItem("seeded", "1");
+    localStorage.setItem("hk.path", "de");
+    const past = new Date(Date.now() - 86_400_000).toISOString(), soon = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    localStorage.setItem("hk.applications.v1", JSON.stringify([
+      { id: "a1", path_id: "de", title: "Data Engineer", company: "Acme", stage: "interview", interview_at: past, history: [{ stage: "interview", at: past }], created_at: past },
+      { id: "a2", path_id: "de", title: "Analytics Engineer", company: "Beta", stage: "interview", interview_at: soon, history: [{ stage: "interview", at: past }], created_at: past }]));
+    localStorage.setItem("hk.mock.prefs", JSON.stringify({ answer: "type", voiceOn: false, ai: false, camera: false, record: false }));
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "#/applications");
+  await expect(page.locator("#board button", { hasText: "📝 Debrief" })).toHaveCount(1); // the interview still to come has none
+  const parsed = await page.evaluate(async () => (await import("./js/debrief.js")).parseQuestions("1. Tell me about yourself\n- Why us?\n\n• why us?\nok\nQ3) What is a CTE?"));
+  expect(parsed).toEqual(["Tell me about yourself", "Why us?", "What is a CTE?"]);
+  await page.locator("#board button", { hasText: "📝 Debrief" }).click();
+  const dlg = page.locator("#debriefDialog");
+  await expect(dlg).toBeVisible();
+  await page.locator("#debriefQuestions").fill("1. How would you backfill a partitioned table in Airflow?\n- Why do you want to join Acme?");
+  await expect(dlg).toContainText("2 questions");
+  const r = await new AxeBuilder({ page }).include("#debriefDialog").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(r.violations.filter((x) => ["serious", "critical"].includes(x.impact)).map((v) => v.id)).toEqual([]);
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator("#board")).toContainText("📝 2 questions");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.debriefs")).a1.questions);
+  expect(saved).toEqual(["How would you backfill a partitioned table in Airflow?", "Why do you want to join Acme?"]);
+  await page.locator("#board button", { hasText: "📝 Debrief" }).click();
+  await expect(page.locator("#debriefQuestions")).toHaveValue(/backfill/);
+  await page.locator("#debriefPractise").click();
+  await expect(page.locator("#mockTarget")).toContainText("Practising for: Data Engineer · Acme");
+  await expect(page.locator("#mockDebrief li")).toHaveText(["How would you backfill a partitioned table in Airflow?", "Why do you want to join Acme?"]);
+  await page.locator("#mockStart").click();
+  await expect(page.locator(".mock-room")).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator(".mock-room")).toContainText("Question 1 of 2", { timeout: 15_000 });
+  await expect(page.locator(".mock-room")).toContainText("How would you backfill a partitioned table in Airflow?", { timeout: 15_000 });
+});
+
 // Interviewer voice (js/mock.js chooseVoice, owner's choice 2026-12-03): the browser's natural voice when allowed (Edge's
 // "Online (Natural)", Chrome's Google voices), with the interviewer's gender; installed voices only when "Natural voice"
 // is off; "Female" is never taken for "male".

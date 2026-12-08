@@ -313,7 +313,7 @@ Improvements (owner's picks 2026-12-03, from the list "what can we enhance in th
 Still to do (proposed 2026-12-03, in the order recommended):
 | # | Improvement | Effort |
 |---|---|---|
-| 13 | Debrief a real interview: from a tracker card after the interview date, note the questions asked; AI comments; "Practise these questions" opens a mock interview with exactly them | Medium |
+| 13 | Debrief a real interview: from a tracker card after the interview date, note the questions asked; AI comments; "Practise these questions" opens a mock interview with exactly them | **Built 2026-12-08** (branch claude/happy-hopper-dgskdn: "📝 Debrief" on cards whose interview date passed, js/debrief.js, "hk.debriefs" synced with the learning progress; the mock interview asks exactly those questions, the AI does not rewrite them, and comments each answer in the report) |
 | 14 | Technical round with a live exercise: in a technical interview, one question becomes a short SQL / Python / Excel task in the course runners (already in the site), scored with the answer | Medium |
 | 3 | Salary expectations question judged against the market range (pulse.js / Adzuna statistics, offer coach) | Small |
 | 15 | Weak answers come back in "Review today" (spaced repetition with the feedback and the stronger answer) | **Built 2026-12-06** (branch claude/happy-hopper-p83236: answers at 3/5 or below, srs.js "hk.srs.mock", #/review/mock; a good retry retires the card) |

@@ -37,7 +37,10 @@
 // - "↻ Try this question again" on each question of the report: a one-question room (last feedback shown), the new
 //   answer kept under item.retries (newest 3) and scored by the AI (step "retry", compared with the first answer).
 // - "🎙️ Practise" on an interview in the tracker (offerpick.js practiseFor / takePractice): the set-up opens on that job,
-//   its offer text in the offer box; the record keeps the target ("title · company").
+//   its offer text in the offer box; the record keeps the target ("title · company"). From a debrief (js/debrief.js,
+//   roadmap #13, 2026-12-08) the target also carries the questions of the real interview: the room asks exactly them
+//   (debriefQuestions: kind "real", no model answer; the length setting is ignored, the AI's "start" step does not
+//   rewrite them) and the record gets rec.debrief = true ("Real interview questions" chip).
 // - The report starts with "Your review" (what went well, points to work on, weak spots); a practice interview can get
 //   the AI review afterwards (signed in). The AI also returns the STAR parts of each answer (shown for behavioural ones).
 //   "Your progress" on the set-up page (2+ interviews): score trend, criterion averages, weak spots that come back, the
@@ -258,7 +261,10 @@ function stopPeek() {
   got.then((st) => st.getTracks().forEach((tr) => tr.stop())).catch(() => {});
   stopPeekView();
 }
-let target = null; // the job to practise for ("🎙️ Practise" in the tracker): { title, company, offer }
+let target = null; // the job to practise for ("🎙️ Practise" in the tracker): { title, company, offer, questions? }
+// The questions noted in a debrief of the real interview (js/debrief.js), as room questions.
+export const debriefQuestions = (list) => (list || []).map((text, i) => ({ id: `real:${i}`, text: String(text), model: "", tips: [], why: "",
+  kind: "real", course: null, example: "" }));
 const targetName = (x) => [x.title, x.company].filter(Boolean).join(" · ");
 
 // The microphone and camera of a room, asked inside the click (iPhone: the audio context and the first spoken word need
@@ -441,7 +447,7 @@ function renderSetup(root, p) {
     const type = { behavioral: t("HR screening"), technical: t("Technical interview"), mixed: t("Hiring manager") }[f.get("focus")] || "";
     const level = { junior: t("Junior"), mid: t("Mid-level"), senior: t("Senior") }[f.get("level")] || "";
     summary.textContent = live ? t("Live video interview with {name} · 10 min", { name: who })
-      : t("{type} · {level} · {n} questions with {name}", { type, level, n: f.get("length") || 5, name: who });
+      : t("{type} · {level} · {n} questions with {name}", { type, level, n: target?.questions?.length || f.get("length") || 5, name: who });
   };
   // "Preview my camera": the picture only, in the preview tile; stopped at the start, when the camera is unticked or the
   // page is left (stopPeek).
@@ -498,7 +504,11 @@ function renderSetup(root, p) {
         t("Check your microphone, choose your interviewer and practise without pressure, as often as you like."))),
     target ? h("div", { class: "flex flex-wrap items-center gap-2 rounded-lg p-3 text-sm", style: "background:var(--soft)", id: "mockTarget" },
       h("span", {}, "🎯 ", t("Practising for: {job}", { job: targetName(target) })),
-      h("button", { type: "button", class: "underline mute text-xs ml-auto", onClick: () => { target = null; renderSetup(root, p); } }, t("Not for this job"))) : null,
+      h("button", { type: "button", class: "underline mute text-xs ml-auto", onClick: () => { target = null; renderSetup(root, p); } }, t("Not for this job")),
+      target.questions?.length ? h("div", { class: "w-full grid gap-1", id: "mockDebrief" },
+        h("p", { class: "font-medium" }, tn(target.questions.length, "The question from your real interview, asked as it was:",
+          "The {n} questions from your real interview, asked as they were (the length setting is not used):")),
+        h("ol", { class: "list-decimal pl-5 grid gap-0.5" }, target.questions.map((q) => h("li", {}, q)))) : null) : null,
     h("div", { class: "mock-setup" },
       h("div", { class: "mock-left" },
         tile,
@@ -637,7 +647,8 @@ function renderSetup(root, p) {
   // Runs inside the click: the microphone, the audio context and the first spoken word need a tap on iPhone.
   function launch(opts, offer, pitch = false) {
     const intro = content.common.behavioral.find((x) => x.id === "b-intro");
-    const questions = !pitch ? chooseQuestions(content, opts.length, opts.focus)
+    const real = !pitch && target?.questions?.length ? debriefQuestions(target.questions) : null;
+    const questions = real ? real : !pitch ? chooseQuestions(content, opts.length, opts.focus)
       : intro ? [{ id: intro.id, text: intro.q, model: intro.model || "", tips: intro.tips || [], why: intro.why || "", kind: "behavioral", course: null, example: intro.example || "" }] : [];
     if (!questions.length) { msg.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("No questions for this path yet."))); return; }
     stopPeek();
@@ -648,7 +659,7 @@ function renderSetup(root, p) {
     const job = target ? targetName(target) : "";
     Promise.all([got.media, got.mic]).then(([stream, m]) => {
       target = null;
-      openRoom(p, opts, questions, offer, stream, m, { target: job, pitch, cv: !pitch && opts.useCv ? String(cv?.text || "").slice(0, MAX_CV) : "" });
+      openRoom(p, opts, questions, offer, stream, m, { target: job, pitch, real: !!real, cv: !pitch && opts.useCv ? String(cv?.text || "").slice(0, MAX_CV) : "" });
     }).catch((err) => {
       $("#mockStart").disabled = false;
       $("#mockPitchStart").disabled = false;
@@ -781,7 +792,7 @@ function openRoom(p, opts, questions, offer, stream, mic, extra = {}) {
 
   S = { p, opts, questions, offer, stream, mic, them, meTile, status, caption, answerArea, controls, progress, timer, timeHint, pitch: !!extra.pitch,
     items: [], ended: false, pending: null, listener: null, tick: null, ai: opts.ai, voice: opts.answer === "voice",
-    id: Date.now(), notes: [], target: extra.target || "", retry: extra.retry || null, qa: null, cv: extra.cv || "",
+    id: Date.now(), notes: [], target: extra.target || "", retry: extra.retry || null, qa: null, cv: extra.cv || "", real: !!extra.real,
     answering: false, face: null, recorder: null };
   const run = S;
   // Nadhem in 3D (interviewer3d.js): the still picture stays until the model is ready, and when it cannot run.
@@ -1080,7 +1091,7 @@ async function conduct() {
       if (run.cv) run.notes.push("cv");
       run.cv = ""; // sent once, for the questions; not kept
       if (S !== run) return;
-      (r.questions || []).forEach((q, i) => { if (S.questions[i] && q.changed) { S.questions[i] = { ...S.questions[i], text: q.text, model: "", tips: [], changed: true }; } });
+      if (!run.real) (r.questions || []).forEach((q, i) => { if (S.questions[i] && q.changed) { S.questions[i] = { ...S.questions[i], text: q.text, model: "", tips: [], changed: true }; } });
     } catch (err) {
       if (S !== run) return;
       S.ai = false;
@@ -1248,7 +1259,7 @@ function finish(run, quiet = false) {
   const items = run.items.filter((it) => it.answers.some((a) => a.text));
   const all = items.flatMap((it) => it.answers.filter((a) => a.text));
   const rec = { id: run.id, at: new Date().toISOString(), pathId: run.p.id, pathName: run.p.name, who: run.opts.who, level: run.opts.level,
-    focus: run.opts.focus, style: run.opts.style, target: run.target || "", qa: run.qa?.length > 1 ? run.qa : null, mode: run.pitch ? "pitch" : "",
+    focus: run.opts.focus, style: run.opts.style, target: run.target || "", qa: run.qa?.length > 1 ? run.qa : null, mode: run.pitch ? "pitch" : "", debrief: run.real || undefined,
     ai: run.ai, voice: all.some((a) => a.voice), offer: !!run.offer, offerText: run.ai ? String(run.offer || "") : "", notes: run.notes,
     body: body?.frames ? body : null,
     items: items.map(({ answers, ...it }) => ({ ...it, answers: answers.map(({ text, seconds, pauses, voice }) => ({ text, seconds, pauses, voice })) })),
@@ -1754,7 +1765,8 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
       rec.mode === "live" ? h("span", { class: "chip" }, is3d(rec.who) ? t("🎙️ Live conversation (beta)") : t("🎥 Live video (beta)")) : null,
       rec.mode === "pitch" ? h("span", { class: "chip" }, t("60-second pitch")) : rec.focus ? h("span", { class: "chip" }, typeLabel(rec.focus)) : null,
       rec.style ? h("span", { class: "chip" }, styleLabel(rec.style)) : null,
-      rec.target ? h("span", { class: "chip" }, `🎯 ${rec.target}`) : null),
+      rec.target ? h("span", { class: "chip" }, `🎯 ${rec.target}`) : null,
+      rec.debrief ? h("span", { class: "chip" }, t("📝 Real interview questions")) : null),
 
     rec.notes?.includes("ai-off") ? h("p", { class: "mute text-sm" }, t("The AI interviewer stopped during this interview: the rest went on without it.")) : null,
     aiBox, body, replayBox(),

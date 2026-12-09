@@ -9,7 +9,8 @@
 // - Advertised salaries (both states): Adzuna's statistics for the path's main job title in the Offers country (all of
 //   Adzuna's offers, not only the ones seen here): median, middle half, trend over 12 months and the distribution.
 //   Through the job-search function (jobs.js salaryStats), cached 24 h there and in this browser ("hk.salstats");
-//   sends only the job title and the country. Not fetched on a local / test server (no quota spent by CI).
+//   sends only the job title and the country. Not fetched on a local / test server (no quota spent by CI). One request
+//   at a time per title (shared by every caller, loadSalary), a failure is not retried for 10 minutes.
 // - Who's hiring (same Adzuna call and cache): the companies with the most offers for that title (offers, average
 //   salary), the regions with the most offers (share of all) and the offers posted in the last 7 days.
 // - marketSkills(pathId): { n, skills: top TOP [{ name, c, p }] } from the same offers, or null below MIN_OFFERS
@@ -100,12 +101,23 @@ function histQuantile(hist, q) {
   }
   return hist.at(-1)?.[0] ?? 0;
 }
-async function loadSalary(title, country) {
+// One request per title and country at a time: Home is drawn several times at start-up (router, training, tracker) and
+// each drawing asks twice (salaryBlock, hiringBlock), so every caller shares the request in flight. Each request costs
+// 5 Adzuna calls (250 a day): parallel copies were refused by Adzuna (502s in the function logs, 2026-12-08). A failed
+// request is not asked again for FAIL_WAIT in this page.
+const salInFlight = new Map(), salFailed = new Map(), FAIL_WAIT = 10 * 60_000;
+function loadSalary(title, country) {
   const k = `v2|${country}|${title}`; // v2: with companies, regions and the week's count
-  try { const c = JSON.parse(ls.get(SAL_KEY) || "null"); if (c?.k === k && Date.now() - c.at < SAL_TTL) return c.d; } catch { /* refetch */ }
-  const d = await salaryStats({ query: title, country });
-  ls.set(SAL_KEY, JSON.stringify({ k, at: Date.now(), d }));
-  return d;
+  try { const c = JSON.parse(ls.get(SAL_KEY) || "null"); if (c?.k === k && Date.now() - c.at < SAL_TTL) return Promise.resolve(c.d); } catch { /* refetch */ }
+  if (salInFlight.has(k)) return salInFlight.get(k);
+  const failed = salFailed.get(k);
+  if (failed && Date.now() - failed.at < FAIL_WAIT) return Promise.reject(failed.e);
+  const req = salaryStats({ query: title, country })
+    .then((d) => { ls.set(SAL_KEY, JSON.stringify({ k, at: Date.now(), d })); return d; })
+    .catch((e) => { salFailed.set(k, { at: Date.now(), e }); throw e; })
+    .finally(() => salInFlight.delete(k));
+  salInFlight.set(k, req);
+  return req;
 }
 // Countries where HelloKhedma shows no pay reference (owner 2026-12-03: "the salaries in Tunisia won't be accurate as
 // lack of info"): few offers state a salary there and Adzuna has no statistics, so a figure would rest on a handful of

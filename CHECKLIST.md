@@ -1,6 +1,11 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
+  logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
+  start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares
+  one request per title and country and does not retry a failure for 10 minutes. Nothing to set up (no function deploy);
+  needs the owner's go to merge.
 - **Ready for review (2026-12-07, scheduled run), branch `claude/happy-hopper-ji85t7`:** mock interview roadmap #19,
   prompt caching on the AI turns (explain-mistake "turn", "qa", "retry": the stable prefix is cached for 5 minutes) and
   the admin page's Sonnet 5.5 cache-read price ($0.10, was $0.20). Needs the owner's go to merge, then O76 (deploy).

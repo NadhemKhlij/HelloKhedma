@@ -1896,6 +1896,69 @@ test("tracker: an interview opens the mock interview on that job", async ({ page
   await expect(page.locator("#mockTarget")).toContainText("Data Engineer · Acme");
 });
 
+// Interview prep plan (#/prep/<card id>, js/prep.js, owner 2026-12-09): a card moved to Interview opens its plan by
+// itself; five steps tick themselves off (date, pasted offer, answers ticked by a guest, questions to ask; the rehearsal
+// from a mock record with this card's id); the card shows "📋 Prep n/5". No AI call (guest). Both themes through axe.
+test("tracker: moving a card to Interview opens its preparation plan, steps tick themselves off", async ({ page }) => {
+  const axe = async (where) => {
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    return r.violations.filter((x) => ["serious", "critical"].includes(x.impact)).map((v) => `${where} ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
+  };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("seeded")) return;
+    localStorage.setItem("seeded", "1");
+    localStorage.setItem("hk.path", "de");
+    const now = new Date().toISOString();
+    localStorage.setItem("hk.applications.v1", JSON.stringify([{ id: "p1", path_id: "de", title: "Data Engineer", company: "Acme", stage: "applied",
+      history: [{ stage: "applied", at: now }], created_at: now }]));
+  });
+  await open(page, "#/applications");
+  await page.locator("#board").getByRole("button", { name: "Move forward" }).click();
+  await expect(page).toHaveURL(/#\/prep\/p1$/);
+  await expect(page.locator("#h-prep")).toHaveText("Prepare for this interview");
+  await expect(page.locator("#prepBody .prep-step")).toHaveCount(5);
+  await expect(page.locator("#prepProgress")).toHaveText("0 of 5 steps done.");
+  await expect(page.locator("#prepQuestions li").first()).toBeVisible(); // the path's questions, before any AI
+  const problems = await axe("prep light");
+  // 1. The date.
+  await page.locator("#prepDate").fill("2030-01-15T10:00");
+  await page.locator('[data-step="date"]').getByRole("button", { name: "Save" }).click();
+  await expect(page.locator('[data-step="date"]')).toHaveAttribute("data-done", "1");
+  // 2. The offer, pasted.
+  await page.locator("#prepOffer").fill("Data Engineer at Acme: build batch pipelines with Airflow, SQL and Python on GCP; dbt models, data quality checks.");
+  await page.locator('[data-step="job"]').getByRole("button", { name: "Save the offer" }).click();
+  await expect(page.locator('[data-step="job"]')).toHaveAttribute("data-done", "1");
+  await expect(page.locator("#prepSkills")).toContainText("Airflow");
+  await expect(page.locator("#prepAi")).toContainText("Sign in"); // the AI step needs an account
+  // 3 and 5. Ticked by a guest.
+  await page.locator("#prepAnswered").check();
+  await expect(page.locator('[data-step="questions"]')).toHaveAttribute("data-done", "1");
+  await page.locator("#prepAsked").check();
+  await expect(page.locator("#prepProgress")).toHaveText("4 of 5 steps done.");
+  // 4. A mock interview on this job (its record carries the card id).
+  await page.evaluate(() => localStorage.setItem("hk.mock", JSON.stringify([{ at: Date.now(), card: "p1", items: [{ q: "Tell me about yourself.", answer: "…" }] }])));
+  await page.evaluate(async () => { const { renderPrep } = await import("./js/prep.js"); await renderPrep("p1"); });
+  await expect(page.locator("#prepProgress")).toHaveText("All five steps done: you are ready. Good luck!");
+  await page.emulateMedia({ colorScheme: "dark" });
+  problems.push(...await axe("prep dark"));
+  await page.emulateMedia({ colorScheme: "light" });
+  expect(problems).toEqual([]);
+  // Kept on the device, the card shows the count.
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.prep")).p1);
+  expect(saved).toMatchObject({ answered: true, asked: true });
+  expect(saved.offer).toContain("Airflow");
+  await page.evaluate(() => { location.hash = "#/applications"; });
+  await expect(page.locator("#board [data-prep=p1]")).toHaveText("📋 Prep 5/5");
+  // The card's button opens the plan again.
+  await page.locator("#board [data-prep=p1]").click();
+  await expect(page).toHaveURL(/#\/prep\/p1$/);
+  // A reload on the plan's address draws it once the cards are loaded.
+  await page.reload();
+  await ready(page);
+  await expect(page.locator("#prepProgress")).toHaveText("All five steps done: you are ready. Good luck!");
+});
+
 // Interviewer voice (js/mock.js chooseVoice, owner's choice 2026-12-03): the browser's natural voice when allowed (Edge's
 // "Online (Natural)", Chrome's Google voices), with the interviewer's gender; installed voices only when "Natural voice"
 // is off; "Female" is never taken for "male".

@@ -1,7 +1,7 @@
 // Learning progress synced between the devices of a signed-in user (training step 1, 2026-11-06): lessons done,
 // quiz best scores, flashcards known, exercises solved, project steps, XP and study days, last course, interview
 // ratings, STAR stories and checklist, study and application goals, flashcard reviews and skill checks (srs.js),
-// Interview coach answers (coach.js). Guests keep everything in this browser only.
+// Interview coach answers (coach.js), interview prep per application (prep.js). Guests keep everything in this browser only.
 // Storage: the user's own row of learning_sync (RLS; migration 20261106000100_learning_sync_reports.sql): data =
 // the stored strings by localStorage key, stamps = when each key last changed. CVs are not here (opt-in cvsync.js).
 // Merge, key by key, so progress made on two devices is never lost:
@@ -18,7 +18,8 @@ import { sb } from "./supabase.js";
 
 export const LEARNING_KEYS = ["hk.lessons", "hk.quiz", "hk.cards", "hk.exercises", "hk.projects", "hk.activity",
   "hk.lastCourse", "hk.iv.ratings", "hk.iv.stories", "hk.iv.checklist", "hk.hours", "hk.weeklyGoal", "hk.srs", "hk.placement",
-  "hk.coach"]; // Interview coach answers (coach.js, 2026-12-05)
+  "hk.coach", // Interview coach answers (coach.js, 2026-12-05)
+  "hk.prep"]; // interview prep per application (prep.js, 2026-12-09)
 const WATCHED = new Set(LEARNING_KEYS), STAMPS = "hk.learnsync.stamps";
 let user = null, timer = 0, applying = false, available = true;
 

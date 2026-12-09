@@ -37,7 +37,7 @@
 // - "↻ Try this question again" on each question of the report: a one-question room (last feedback shown), the new
 //   answer kept under item.retries (newest 3) and scored by the AI (step "retry", compared with the first answer).
 // - "🎙️ Practise" on an interview in the tracker (offerpick.js practiseFor / takePractice): the set-up opens on that job,
-//   its offer text in the offer box; the record keeps the target ("title · company").
+//   its offer text in the offer box; the record keeps the target ("title · company") and the card id (card: the prep page, js/prep.js, ticks "Rehearse").
 // - The report starts with "Your review" (what went well, points to work on, weak spots); a practice interview can get
 //   the AI review afterwards (signed in). The AI also returns the STAR parts of each answer (shown for behavioural ones).
 //   "Your progress" on the set-up page (2+ interviews): score trend, criterion averages, weak spots that come back, the
@@ -645,10 +645,10 @@ function renderSetup(root, p) {
     $("#mockStart").disabled = true;
     $("#mockPitchStart").disabled = true;
     msg.replaceChildren(h("p", { class: "mute text-sm" }, t("Connecting…")));
-    const job = target ? targetName(target) : "";
+    const job = target ? targetName(target) : "", jobCard = target?.card || ""; // the tracker card (prep page, js/prep.js)
     Promise.all([got.media, got.mic]).then(([stream, m]) => {
       target = null;
-      openRoom(p, opts, questions, offer, stream, m, { target: job, pitch, cv: !pitch && opts.useCv ? String(cv?.text || "").slice(0, MAX_CV) : "" });
+      openRoom(p, opts, questions, offer, stream, m, { target: job, card: jobCard, pitch, cv: !pitch && opts.useCv ? String(cv?.text || "").slice(0, MAX_CV) : "" });
     }).catch((err) => {
       $("#mockStart").disabled = false;
       $("#mockPitchStart").disabled = false;
@@ -744,7 +744,7 @@ const acks = (style) => (style === "challenging" ? [t("Okay."), t("Noted."), t("
 const aiCtx = (run) => ({ interviewer: run.opts.who, role: run.p.name, level: run.opts.level, offer: run.offer,
   type: TYPE_OF[run.opts.focus] || "manager", style: run.opts.style || "friendly" });
 
-// extra: { target: "title · company", retry: { rec, index }, note: "last time's feedback" }
+// extra: { target: "title · company", card: tracker card id, retry: { rec, index }, note: "last time's feedback" }
 function openRoom(p, opts, questions, offer, stream, mic, extra = {}) {
   const root = $("#mockBody");
   const me = state.user?.email?.[0]?.toUpperCase() || t("You").slice(0, 1);
@@ -781,7 +781,7 @@ function openRoom(p, opts, questions, offer, stream, mic, extra = {}) {
 
   S = { p, opts, questions, offer, stream, mic, them, meTile, status, caption, answerArea, controls, progress, timer, timeHint, pitch: !!extra.pitch,
     items: [], ended: false, pending: null, listener: null, tick: null, ai: opts.ai, voice: opts.answer === "voice",
-    id: Date.now(), notes: [], target: extra.target || "", retry: extra.retry || null, qa: null, cv: extra.cv || "",
+    id: Date.now(), notes: [], target: extra.target || "", card: extra.card || "", retry: extra.retry || null, qa: null, cv: extra.cv || "",
     answering: false, face: null, recorder: null };
   const run = S;
   // Nadhem in 3D (interviewer3d.js): the still picture stays until the model is ready, and when it cannot run.
@@ -1248,7 +1248,7 @@ function finish(run, quiet = false) {
   const items = run.items.filter((it) => it.answers.some((a) => a.text));
   const all = items.flatMap((it) => it.answers.filter((a) => a.text));
   const rec = { id: run.id, at: new Date().toISOString(), pathId: run.p.id, pathName: run.p.name, who: run.opts.who, level: run.opts.level,
-    focus: run.opts.focus, style: run.opts.style, target: run.target || "", qa: run.qa?.length > 1 ? run.qa : null, mode: run.pitch ? "pitch" : "",
+    focus: run.opts.focus, style: run.opts.style, target: run.target || "", card: run.card || "", qa: run.qa?.length > 1 ? run.qa : null, mode: run.pitch ? "pitch" : "",
     ai: run.ai, voice: all.some((a) => a.voice), offer: !!run.offer, offerText: run.ai ? String(run.offer || "") : "", notes: run.notes,
     body: body?.frames ? body : null,
     items: items.map(({ answers, ...it }) => ({ ...it, answers: answers.map(({ text, seconds, pauses, voice }) => ({ text, seconds, pauses, voice })) })),

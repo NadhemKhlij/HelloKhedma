@@ -1,5 +1,5 @@
 // Interview prep page (#/interview): practice decks, STAR stories, checklist, upcoming interviews ("🎙️ Practise": a mock
-// interview on that job, offerpick.js practiseFor).
+// interview on that job, offerpick.js practiseFor; "📋 Preparation plan": the job's prep page, #/prep/<id>, js/prep.js).
 // Content: content/interview/common.json (behavioral questions, themes, checklist, questions to ask, salary tips)
 // and content/interview/<path id>.json (role questions, and the path's own behavioral model answers: catalog.js
 // pathBehavioral). Technical questions come from the path's courses.
@@ -66,6 +66,7 @@ function renderUpcoming(cards) {
         : t("date not set")),
       h("button", { type: "button", class: "btn-ghost !py-0 text-xs", title: t("Mock interview for this job"),
         onClick: () => import("./offerpick.js").then((m) => m.practiseFor(c)) }, t("🎙️ Practise")),
+      h("a", { href: `#/prep/${c.id}`, class: "btn-ghost !py-0 text-xs", title: t("Your preparation plan for this interview") }, t("📋 Preparation plan")),
       h("a", { href: "#/applications", class: "underline mute text-xs" }, t("Open in tracker"))))),
     h("p", { class: "mute text-xs mt-2" }, t("Tip: research the company and go through the checklist the day before.")))] : []));
 }

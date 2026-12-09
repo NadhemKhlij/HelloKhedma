@@ -4,6 +4,7 @@
 // A guest on a device where an account was used sees "your applications are in your account" with a Sign in button
 // (#accountHint, audit 2026-11-23 section 4).
 // New applications record the active CV version as "CV sent" (cvUsed, cvpage.js).
+// A card moved to the Interview stage (drag, arrows or the details dialog) opens its prep plan, #/prep/<id> (js/prep.js).
 import { $, safeUrl, ls, toast, download } from "./lib.js";
 import { t, tn } from "./i18n.js";
 import { state, fail } from "./state.js";
@@ -17,10 +18,16 @@ import { refreshInterview } from "./router.js";
 import { ACCOUNT_USED } from "./auth.js";
 
 const GOAL_KEY = "hk.weeklyGoal";
+// A card that reaches the Interview stage opens its preparation plan (js/prep.js, owner 2026-12-09), after the redraw.
+function toPrep(id, before, after) {
+  if (after !== "interview" || before === "interview") return;
+  setTimeout(() => { location.hash = `#/prep/${id}`; toast(t("Interview stage: here is your preparation plan for this job.")); }, 0);
+}
 const weeklyGoal = () => Number(ls.get(GOAL_KEY)) || 5;
 
 export async function refreshTracker() {
   try { state.cards = await state.store.list(); } catch (e) { fail(e); state.cards = []; }
+  state.cardsLoaded = true; // prep.js: a missing card is really missing only after this
   const [detailsOk, cvOk] = await Promise.all([state.store.detailsSupported(), state.store.cvSupported()]);
   $("#detailsNotice").hidden = detailsOk;
   // A guest on a device where an account was used: the applications are in that account (auth.js ACCOUNT_USED).
@@ -29,10 +36,10 @@ export async function refreshTracker() {
   const act = (fn) => async (...args) => { try { await fn(...args); await refreshTracker(); } catch (e) { fail(e); } };
   renderBoard($("#board"), state.cards, {
     colorOf: (id) => state.paths.find((p) => p.id === id)?.color,
-    onMove: act((id, stage) => state.store.move(id, stage)),
+    onMove: act(async (id, stage) => { const was = state.cards.find((c) => c.id === id)?.stage; await state.store.move(id, stage); toPrep(id, was, stage); }),
     onOpen: (c) => openDetails(c, {
       detailsOk, cvOk, cvNames: loadCvs().map((v) => v.name),
-      onSave: act((patch) => state.store.update(c.id, patch)),
+      onSave: act(async (patch) => { await state.store.update(c.id, patch); toPrep(c.id, c.stage, patch.stage); }),
       onRemove: act(() => state.store.remove(c.id)),
     }),
   });

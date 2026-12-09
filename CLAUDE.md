@@ -116,7 +116,7 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
 | DEFAULT_PROVIDER, CACHE_TTL_HOURS, RATE_LIMIT_GUEST, RATE_LIMIT_USER (optional) | Supabase → Edge Functions → Secrets |
 | LBA_API_TOKEN (La bonne alternance), CAREERJET_API_KEY (Careerjet publisher key, hellokhedma.io) | Supabase → Edge Functions → Secrets (job-search) |
 | ANTHROPIC_API_KEY; CV_TAILOR_DAILY_LIMIT, CV_TAILOR_MODEL (optional) | Supabase → Edge Functions → Secrets (cv-tailor) |
-| EXPLAIN_DAILY_LIMIT, EXPLAIN_MODEL, ASK_DAILY_LIMIT, MOCK_DAILY_LIMIT, MOCK_DAILY_CALLS, COACH_DAILY_LIMIT (optional; uses ANTHROPIC_API_KEY, renewed 2026-12-07 after the first key expired) | Supabase → Edge Functions → Secrets (explain-mistake) |
+| EXPLAIN_DAILY_LIMIT, EXPLAIN_MODEL, ASK_DAILY_LIMIT, MOCK_DAILY_LIMIT, MOCK_DAILY_CALLS, COACH_DAILY_LIMIT, PREP_DAILY_LIMIT (optional; uses ANTHROPIC_API_KEY, renewed 2026-12-07 after the first key expired) | Supabase → Edge Functions → Secrets (explain-mistake) |
 | SIMLI_API_KEY, GEMINI_API_KEY; SIMLI_FACE_ID, LIVE_MODEL, LIVE_VOICE, LIVE_VOICE_AMAL, LIVE_DAILY_LIMIT, LIVE_COACH_DAILY_LIMIT, LIVE_SILENCE_MS (optional) | Supabase → Edge Functions → Secrets (live-interview) |
 | RESEND_API_KEY, CRON_SECRET; REMINDERS_FROM, SITE_URL (optional) | Supabase → Edge Functions → Secrets (follow-up-reminders, search-alerts; CRON_SECRET also lets search-alerts call job-search) |
 | ALERTS_DAILY_MAX (optional, default 120 alert searches a day) | Supabase → Edge Functions → Secrets (search-alerts) |
@@ -246,6 +246,8 @@ Read the header comment of any file before modifying it; update the header if be
 - `#/interview` → interview → interview.js
 - `#/mock` → mock → mock.js + mockdelivery.js, speech.js (mock interview; menu entry Interview, card on #/interview)
 - `#/coach` → coach → coach.js (Interview coach, signed-in users; card on #/interview)
+- `#/prep/<card id>` → prep → prep.js + prepsteps.js (interview preparation plan for one application; opens by itself when a
+  tracker card moves to Interview; card button "📋 Prep n/5", Home's "Prepare →", #/interview)
 - `#/applications` → applications → applications.js + tracker.js, store.js
 - `#/account` → account → account.js
 - `#/admin` → admin → admin.js (site statistics; admins only: admins table + admin_stats(), migration 20261106000200)
@@ -335,6 +337,13 @@ Read the header comment of any file before modifying it; update the header if be
   "🤖 Coach my answer" (explain-mistake mode "coach", COACH_DAILY_LIMIT, usage "coach_answer": scores, what to change, a
   stronger version keeping the learner's facts, recruiter follow-ups) and "🎙️ Practise aloud with Nadhem" (livecall.js
   coach = { question, draft }, live-interview mode "coach", LIVE_COACH_DAILY_LIMIT, usage "coach_live"; "Use what I said as my answer")
+- js/prep.js — interview preparation plan for one application (#/prep/<card id>, owner 2026-12-09), opened by itself when a
+  card moves to Interview (applications.js toPrep): 5 steps that tick themselves off (date + .ics; the offer and its skills
+  vs the CV, gap trainings; questions for this job, answered in the coach when signed in; a mock interview on this job,
+  hk.mock records carry `card`; questions to ask + thank-you e-mail). AI step "🤖 Questions this recruiter is likely to ask"
+  (signed in, notice once "hk.prepOk"): explain-mistake mode "prep" (job title, company, offer text, never the CV),
+  PREP_DAILY_LIMIT (default 10), usage "interview_prep". js/prepsteps.js — "hk.prep" storage (synced by learnsync.js),
+  prepSteps() and prepCount() (the tracker card's counter), no DOM
 - js/mockdelivery.js — the report's delivery measures (pace, filler words, hedging, I / we, numbers, length), no DOM
 - js/bodylang.js — body language on the device while the learner answers, camera on (MediaPipe Face Landmarker, self-hosted
   in js/vendor/mediapipe/ by scripts/copy-mediapipe.mjs, ~19 MB, gitignored, cached in CI, skipped by sw.js): face

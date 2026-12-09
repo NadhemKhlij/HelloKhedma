@@ -16,7 +16,9 @@
 //     into the free answer.
 // Storage: "hk.coach" = { [question id]: { q, kind, path, mode, star, text, prev?, ai?, ready, at } } in this browser,
 // synced to the account by js/learnsync.js (one record per question, the later "at" wins; a deleted own question is
-// kept as { deleted: true, at } so another device does not bring it back). Own question ids: "own-<time>".
+// kept as { deleted: true, at } so another device does not bring it back). Own question ids: "own-<time>"; those added from
+// an interview prep page (js/prep.js, AI questions for one job) also keep job = the tracker card id.
+// focusQuestion(id, kind): the prep page opens a question here.
 import { $, h, ls, toast } from "./lib.js";
 import { t, tn, lang, fetchContent } from "./i18n.js";
 import { sb } from "./supabase.js";
@@ -110,6 +112,8 @@ async function ai(body) {
 
 /* ---------- page ---------- */
 const ui = { deck: "behavioral", id: null, level: "junior" };
+// Opens a question when the coach is shown next (the interview prep page, js/prep.js: "Prepare my answer in the coach").
+export function focusQuestion(id, kind) { ui.id = id; ui.deck = kind === "own" || String(id).startsWith("own-") ? "own" : kind; }
 let live = null; // the running live coaching call ({ stop })
 
 window.addEventListener("hashchange", () => {

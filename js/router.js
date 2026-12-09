@@ -2,7 +2,7 @@
 // sub-pages) and moves focus to the page title. An unknown "#/…" address (audit 2026-11-23 P2: it showed Home with no
 // message and kept the wrong address) shows Home with "Page not found" and corrects the address to "#/"; anything that
 // is not "#/…" shows Home, untouched, so supabase-js can read "#access_token=..." after a magic link. Also refreshes pages that depend on data changed elsewhere.
-// Sub-pages (course, AI track, review, skill check, project, interview, mock interview, interview coach, admin) are loaded on their first visit with a
+// Sub-pages (course, AI track, review, skill check, project, interview, mock interview, interview coach, interview prep for one application, admin) are loaded on their first visit with a
 // dynamic import (functional audit of 2026-11-23, P3: every visit loaded all of them); PAGES caches each module.
 import { $, toast } from "./lib.js";
 import { t } from "./i18n.js";
@@ -16,7 +16,7 @@ import { maybeAutoSearch } from "./offers.js";
 const PAGES = {
   course: () => import("./courses.js"), ai: () => import("./aitrack.js"), review: () => import("./review.js"),
   skillcheck: () => import("./skillcheck.js"), project: () => import("./projects.js"), interview: () => import("./interview.js"),
-  admin: () => import("./admin.js"), mock: () => import("./mock.js"), coach: () => import("./coach.js"),
+  admin: () => import("./admin.js"), mock: () => import("./mock.js"), coach: () => import("./coach.js"), prep: () => import("./prep.js"),
 };
 const page = (name) => PAGES[name]();
 
@@ -24,9 +24,9 @@ const ROUTES = {
   home: "Home", offers: "Offers", training: "Training", cv: "CV check", applications: "My applications", course: "Course",
   account: "Your account & data", legal: "Legal notice", privacy: "Privacy policy", interview: "Interview prep",
   project: "Portfolio project", ai: "AI engineer track", admin: "Site statistics", review: "Review today", skillcheck: "Skill check",
-  mock: "Mock interview", coach: "Interview coach",
+  mock: "Mock interview", coach: "Interview coach", prep: "Prepare for this interview",
 };
-const NAV_OF = { course: "training", project: "training", ai: "training", admin: "account", review: "training", skillcheck: "training", mock: "interview", coach: "interview" }; // which nav tab is highlighted for sub-pages
+const NAV_OF = { course: "training", project: "training", ai: "training", admin: "account", review: "training", skillcheck: "training", mock: "interview", coach: "interview", prep: "applications" }; // which nav tab is highlighted for sub-pages
 export const coursesReady = loadCourseIndex();
 
 const routeOf = () => {
@@ -62,10 +62,13 @@ export function showRoute(moveFocus) {
     if (path()) page("mock").then((m) => m.renderMock()).then(() => { if (moveFocus) $("#h-mock")?.focus({ preventScroll: true }); });
   } else if (r === "coach") {
     if (path()) page("coach").then((m) => m.renderCoach()).then(() => { if (moveFocus) $("#h-coach")?.focus({ preventScroll: true }); });
+  } else if (r === "prep") {
+    page("prep").then((m) => m.renderPrep(param)).then(() => { if (moveFocus) $("#h-prep")?.focus({ preventScroll: true }); });
   } else if (r === "project") {
     page("project").then((m) => m.renderProject(param)).then(() => { if (moveFocus) $("#h-project")?.focus({ preventScroll: true }); });
   } else if (moveFocus) $(`#h-${r}`)?.focus({ preventScroll: true });
   if (r === "interview") refreshInterview();
+  if (r === "applications") import("./tracker.js").then((m) => m.refreshPrepCounts(state.cards)); // prep plans change elsewhere
   if (r === "offers") maybeAutoSearch(); // first visit in this session: run the search (offers.js)
   if (r === "admin") page("admin").then((m) => m.renderAdmin()); // admins only: the database refuses everyone else
   if (r === "cv" && path()) showCvTab(param); // #/cv/maker opens the CV maker tab
@@ -86,7 +89,11 @@ export function refreshMock() {
   if (routeOf().r === "coach" && path()) page("coach").then((m) => m.renderCoach());
 }
 
-// The interview page depends on the path (role questions, courses) and the tracker (upcoming interviews).
+// The interview page depends on the path (role questions, courses) and the tracker (upcoming interviews); so does the
+// prep plan of one application (#/prep/<id>).
 export function refreshInterview() {
   if (routeOf().r === "interview" && path()) page("interview").then((m) => m.renderInterview({ path: path(), cards: state.cards }));
+  // The prep plan of one application (a link or a reload draws it before the cards are loaded; sign-in changes it).
+  const { r, param } = routeOf();
+  if (r === "prep") page("prep").then((m) => m.renderPrep(param));
 }

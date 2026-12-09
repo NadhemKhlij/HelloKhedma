@@ -14,12 +14,12 @@ The AI Engineer courses form the **AI engineer track**, in English, French or Tu
 
 | Page | Features |
 |---|---|
-| **Home** | Path cards (drawn at once from a copy of the seed, then refreshed from the database), a guided first visit, "Your market" pulse (typical salary, % remote, top skills with your CV gaps, levels; Adzuna's advertised salaries and "Who's hiring": top companies, regions, offers this week), study streak and "Resume" |
+| **Home** | A landing for first-time visitors (the promise, product cards built from the real product: an example CV score, the sources, the path's first interview question), then path cards (drawn at once from a copy of the seed, then refreshed from the database), a guided first visit, "Your market" pulse (typical salary, % remote, top skills with your CV gaps, levels; Adzuna's advertised salaries and "Who's hiring": top companies, regions, offers this week), study streak and "Resume" |
 | **Offers** | Live search (Adzuna, JSearch, Jooble, Himalayas, Arbeitnow, La bonne alternance for work-study in France, Careerjet; France Travail when keys exist) in 12 countries, each source only where it has offers; **Tunisia** with French titles, Careerjet (optioncarriere.tn), JSearch, Jooble, remote offers open to Africa / MENA, Tunisian boards (Keejob, Farojob, Bayt, Tanitjobs, Emploi.nat), salaries in dinars. "Job type" in the search: all jobs, **internships** (stage, PFE, SIVP…) or work-study, sent to every source. City suggestions, the offer's real place when the source gets it wrong, duplicates merged, "Companies I follow" (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Personio career pages) and "Remote jobs" (Jobicy, Remotive, Remote OK). CV fit score and skill highlights, salary chip / filter / sort, posted date and "New" badge, level (Junior…Lead), "⚠ Check this offer" scam and stale warnings, saved searches with **e-mail offer alerts**, offer coach (salary vs the market; no market figure where salaries are rarely published, as in Tunisia), cover letter prompt, one-click add to the tracker |
-| **Training** | Roadmap of tracks per path (steps open our own courses first), weekly study plan, **58 courses** (about 480 lessons) read **step by step** with coloured code, a quick check per lesson and a small celebration; quiz, flashcards, practice (auto-graded formats, **runnable SQL, Python / pandas and Excel formulas** in the browser, log / regex / cron / jq / "fix this file" drills), interview questions and cheat sheet; "Review today" (spaced repetition), skill check (placement test), "Explain my mistake" and "Ask about this lesson" (AI, signed-in users), a take-home case on every path, 33 portfolio projects, XP and streak |
+| **Training** | Roadmap of tracks per path (steps open our own courses first), weekly study plan, **58 courses** (about 480 lessons; 9 more in the AI track) read **step by step** with coloured code, a quick check per lesson and a small celebration; quiz, flashcards, practice (auto-graded formats, **runnable SQL, Python / pandas and Excel formulas** in the browser, log / regex / cron / jq / "fix this file" drills), interview questions and cheat sheet; "Review today" (spaced repetition), skill check (placement test), "Explain my mistake" and "Ask about this lesson" (AI, signed-in users), a take-home case on every path, 33 portfolio projects, XP and streak |
 | **AI track** (`#/ai`) | 9 courses and 3 portfolio projects on building with LLMs and the Claude API (the AI Engineer path's courses), in English or French with the interface, or in Derja: right to left in Arabic letters or in 3arbizi |
 | **CV** | Several CV versions (one per path), CV keyword check against an offer (or one seen on the Offers page), **ATS score /100** with the fixes to make, **CV maker** (ATS-friendly one-column CV in EN or FR, real PDF download), "Tailor my CV" (honest gap analysis, a prompt for your own AI, or for signed-in users "Correct, tailor and create my CV": one AI call corrects the CV, tailors it to the offer and opens it in the CV maker with the list of changes; or "Rewrite only"), "Close the gaps" (courses and projects for missing skills); skills shown in French on French pages |
-| **Interview** | Questions and model answers per path and per course, STAR stories, checklist; **mock interview** (`#/mock`): a video-call style room with an interviewer who speaks the questions, answers spoken (transcribed on the device by Whisper, the audio never leaves the browser) or typed, AI follow-ups and a scored report for signed-in users, delivery measures (pace, filler words) |
+| **Interview** | Questions and model answers per path and per course, STAR stories, checklist; **mock interview** (`#/mock`): a video-call style room with Sarah or a 3D interviewer (Nadhem, Amal) who speaks the questions, answers spoken (transcribed on the device by Whisper, the audio never leaves the browser) or typed, AI follow-ups and a scored report for signed-in users, delivery measures (pace, filler words, pauses), body language on the device with the camera on, an optional recording kept in the browser, weak answers back in "Review today"; **live calls** (beta, signed-in users): Anna on a video call (Simli avatar) or a live conversation with Nadhem or Amal, voiced in real time by Google's Gemini Live; **Interview coach** (`#/coach`, signed-in users): prepare each answer with STAR boxes, AI coaching and a live practice session |
 | **Applications** | Kanban tracker with details, notes, follow-up dates, contacts, salary, "CV sent", stats, CSV export, calendar files, thank-you / follow-up email templates |
 | **Account** | Sign in (password, magic link, "Forgot password?"), opt-in e-mail reminders and offer alerts, opt-in "Save my CVs to my account", export or delete all data, legal notice and privacy policy; **Admin** statistics page for the owner (totals only) |
 
@@ -31,7 +31,9 @@ The AI Engineer courses form the **AI engineer track**, in English, French or Tu
   (off by default), the AI rewrite (signed-in only, after a notice shown before every send; the function stores
   and logs nothing, and checks the AI's answer against the CV without storing either) and "Ask me about my CV" in the
   mock interview (a tick-box, never remembered). "Explain my mistake" and "Ask about this lesson" send only the exercise or lesson and the
-  learner's answer or question, after a notice. The mock interview sends only text (never audio or video).
+  learner's answer or question, after a notice. The mock interview and the Interview coach send only text (never audio or video).
+  The live calls (beta) are the exception: the learner's voice goes to Google (Gemini Live), after a consent box shown before
+  every call; nothing is recorded or saved.
 - **Statistics are numbers only:** anonymous daily counters (day + feature + count, no account, no IP), anonymous
   skill / course statistics only for visitors who said yes, and cookie-free Cloudflare Web Analytics.
 - **API keys stay server-side** in Supabase Edge Functions; the frontend only holds the public anon key.
@@ -40,14 +42,18 @@ The AI Engineer courses form the **AI engineer track**, in English, French or Tu
 
 - **Frontend:** HTML, Tailwind CSS 3, vanilla JavaScript ES modules (no framework, no bundler), PWA with offline cache.
   Each sub-page, the CV maker, letters and the French texts load only when needed (a first visit in English is about 500 KB of JS).
-- **Backend:** Supabase (PostgreSQL, Auth, RLS) and six Edge Functions: `job-search` (job APIs, per-source cache, rate
-  limit, one retry on server errors), `delete-account`, `cv-tailor` and `explain-mistake` (Claude API),
+- **Backend:** Supabase (PostgreSQL, Auth, RLS) and seven Edge Functions: `job-search` (job APIs, per-source cache, rate
+  limit, one retry on server errors), `delete-account`, `cv-tailor` and `explain-mistake` (Claude API: CV rewrite, explanations,
+  mock interview, Interview coach), `live-interview` (single-use tokens for the live calls: Gemini Live and Simli),
   `follow-up-reminders` and `search-alerts` (e-mails through Resend, called each morning by `.github/workflows/reminders.yml`).
 - **In-browser engines (self-hosted, loaded on demand):** SQLite (sql.js), Python (Pyodide + pandas), an Excel formula
-  parser, a YAML / HCL reader, pdf-lib and Whisper speech-to-text (transformers.js); no CDN script, so a page load reaches
+  parser, a YAML / HCL reader, pdf-lib, Whisper speech-to-text (transformers.js), a face tracker (MediaPipe) and the 3D
+  interviewers (TalkingHead + three.js); no CDN script, so a page load reaches
   no third party but Supabase (and pdf.js from cdnjs when a PDF CV is read; see the privacy policy).
 - **Content:** path content (tracks, steps, tools, tips, ATS keywords) in the database (`supabase/seed.sql`, with French
   columns); courses, interview questions and projects as static JSON in `content/` (English + `fr/`).
+- **Search engines:** at deploy, `scripts/gen-pages.mjs` writes plain HTML pages (English and French) for every course,
+  career path and interview question list, a French home page at `/fr/`, and `sitemap.xml`.
 - **CI/CD:** GitHub Actions builds, runs the Playwright smoke tests and publishes to GitHub Pages; a failing test stops the deploy.
 
 ## Run it locally
@@ -102,7 +108,11 @@ Only providers whose secrets are set are used; Himalayas and Arbeitnow need no k
   "Unauthorized access from IP …").
 - **France Travail** (closed to new users in 2026) → `FRANCE_TRAVAIL_CLIENT_ID`, `FRANCE_TRAVAIL_CLIENT_SECRET`.
 - **Claude** for the AI features: `ANTHROPIC_API_KEY`; optional `CV_TAILOR_DAILY_LIMIT` (default 5), `CV_TAILOR_MODEL`,
-  `EXPLAIN_DAILY_LIMIT` (30), `ASK_DAILY_LIMIT` (20), `MOCK_DAILY_LIMIT` (3 mock interviews), `MOCK_DAILY_CALLS` (60), `EXPLAIN_MODEL`.
+  `EXPLAIN_DAILY_LIMIT` (30), `ASK_DAILY_LIMIT` (20), `MOCK_DAILY_LIMIT` (3 mock interviews), `MOCK_DAILY_CALLS` (60),
+  `COACH_DAILY_LIMIT` (20), `EXPLAIN_MODEL`. Create the key with no expiry date (or note when it expires): an expired key
+  stops every AI feature ("not set up yet").
+- **Live calls** (Anna, Nadhem, Amal): `GEMINI_API_KEY` and `SIMLI_API_KEY`; optional `SIMLI_FACE_ID`, `LIVE_MODEL`,
+  `LIVE_VOICE`, `LIVE_VOICE_AMAL`, `LIVE_DAILY_LIMIT`, `LIVE_COACH_DAILY_LIMIT`, `LIVE_SILENCE_MS`.
 - **E-mails** (reminders, offer alerts): `RESEND_API_KEY`, `CRON_SECRET` (optional `REMINDERS_FROM`, `SITE_URL`,
   `ALERTS_DAILY_MAX`), and the same value as `REMINDERS_CRON_SECRET` in GitHub Actions secrets.
 
@@ -112,6 +122,7 @@ npx supabase functions deploy job-search --use-api
 npx supabase functions deploy delete-account --use-api
 npx supabase functions deploy cv-tailor --use-api
 npx supabase functions deploy explain-mistake --use-api
+npx supabase functions deploy live-interview --use-api
 npx supabase functions deploy follow-up-reminders --use-api
 npx supabase functions deploy search-alerts --use-api
 ```

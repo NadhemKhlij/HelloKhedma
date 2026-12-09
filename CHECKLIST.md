@@ -122,6 +122,7 @@ Update this file whenever an item changes. Last update: 2026-10-29.
 
 | Date | What |
 |---|---|
+| 2026-12-07 | Anthropic API key renewed by the owner: the first one (created 2026-11-06) expired on 2026-12-06, so every Claude feature answered "not set up yet" (mock interview report, CV rewrite, explanations, coach). New key in Supabase secret ANTHROPIC_API_KEY. To confirm: one AI report goes through (no AI call logged yet on 2026-12-09) |
 | 2026-12-06 | O57 done (owner): hellokhedma.io verified in Google Search Console (Domain property), sitemap.xml resubmitted with the interview questions pages and /fr/; site added to Bing Webmaster Tools with the first 100 URLs submitted (the other 88: the remaining English courses and the French course pages, to submit the next day). Check “site:hellokhedma.io” in Google in 1–2 weeks |
 | 2026-12-05 | O75 done: live-interview deployed by Claude with the owner's go (main e8c09b5): Amal for live conversation and live coaching (voice LIVE_VOICE_AMAL, default Aoede) |
 | 2026-12-05 | O74 done: Interview coach, live-call report fix and Nadhem's office background published (main 38ca880, sw hk-v83, smoke tests passed); explain-mistake (mode "coach") and live-interview (coach mode, calmer turn-taking: low sensitivity, 1.6 s silence) deployed by Claude with the owner's go. Optional secrets: COACH_DAILY_LIMIT, LIVE_COACH_DAILY_LIMIT, LIVE_SILENCE_MS |

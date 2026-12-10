@@ -43,7 +43,9 @@ Done (2026-10-29): 2.1 details (notes, salary, contact, next action), 2.2 follow
 (Home "Next actions", card badges; email reminders still to do), 2.3 interview dates + .ics, 2.4 timeline,
 2.5 stats + weekly goal, 2.6 CSV export/import. Signed-in sync of the new fields needs migration O6 (CHECKLIST.md).
 Done (2026-10-29): 2.7 CV version sent per application (recorded on Track / Add, editable in the details, card badge,
-response rate per CV, CSV column; signed-in sync needs migration O13). Still to do: cover letter per application (2.7b).
+response rate per CV, CSV column; signed-in sync needs migration O13). Built 2026-12-10: 2.7b cover letter per application
+(js/coverletters.js: text in the details dialog, kept in this browser only even when signed in, "✉️ Letter" card badge,
+response rate with / without a letter; guest letters follow their cards on sign-in).
 Done (2026-11-08): 2.2 e-mail reminders, opt-in on the Account page (signed in): one e-mail on the days a follow-up is
 due or an interview is within 36 h, in the interface language (follow-up-reminders function, Resend, scheduled daily by
 .github/workflows/reminders.yml; "Send me a test e-mail now"). Needs CHECKLIST O33 + O34. 2.8 offer coach
@@ -60,7 +62,7 @@ negotiation tips and a prompt to copy.
 | 2.5 | Dashboard: applications/week, response rate, interview rate, weekly goal | Motivation and honest feedback on the strategy | M |
 | 2.6 | CSV export / import | Bring an existing spreadsheet in, take data out | S |
 | 2.7 | Attach the CV version + cover letter used per application | Know what was sent to whom | M |
-| 2.7b | Cover letter used per application (text kept locally like the CV, or a short note) | Know what was sent to whom | S |
+| 2.7b | Cover letter used per application (text kept locally like the CV, or a short note) | Know what was sent to whom | S · **Built 2026-12-10** (branch claude/happy-hopper-q78sq9) |
 | 2.8 | Offer coach: when a card reaches "Offer", compare the offered salary with the salaries already seen for that path and region (low / typical / high), negotiation tips and a prompt to copy | Negotiate with data, not guesses | M |
 
 ## Phase 3: find better offers faster

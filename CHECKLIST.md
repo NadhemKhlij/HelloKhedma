@@ -1,6 +1,11 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-10, scheduled run), branch `claude/happy-hopper-q78sq9`:** ROADMAP 2.7b, the cover letter
+  sent with each application: a "Cover letter sent" box in the tracker's details dialog, kept in this browser only (like
+  the CV text, also when signed in; privacy policy FR + EN updated), "✉️ Letter" badge on the card, "Response rate by
+  cover letter" in the stats, guest letters moved to the account's cards on sign-in, deleted with the card. New smoke
+  test. Nothing to set up (no migration, no function); needs the owner's go to merge.
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

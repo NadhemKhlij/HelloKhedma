@@ -8,6 +8,8 @@
 // - Stats + weekly goal ("hk.weeklyGoal"), CSV export/import (accepts "," or ";"), .ics file for interviews.
 // - CV sent (cv_version, the version name from js/cvs.js): card badge, select in the dialog, response rate per CV.
 //   Signed-in users need migration 20261029000100 (cvSupported() in store.js; the dialog shows a notice until then).
+// - Cover letter sent (ROADMAP 2.7b, js/coverletters.js): its text in the dialog, kept in this browser only (also when
+//   signed in), "✉️ Letter" badge on the card, response rate with / without a letter in the stats.
 // - Detail fields need migration 20261029000000 for signed-in users; keep the detailsSupported() fallback in store.js
 //   (the dialog shows a notice when details are not synced).
 // - Texts go through t() (i18n.js). The .ics file and CSV columns stay in English (machine-readable / shared files).
@@ -15,6 +17,7 @@ import { $, h, safeUrl, safeColor, download } from "./lib.js";
 import { t, tn, LOCALE } from "./i18n.js";
 import { STAGES } from "./store.js";
 import { prepCount } from "./prepsteps.js";
+import { letterOf, hasLetter, saveLetter } from "./coverletters.js";
 // Dialogs opened by a button are loaded on the click (audit 2026-11-23 P3).
 const letters = () => import("./letters.js");
 const coach = () => import("./offercoach.js");
@@ -104,6 +107,7 @@ function card(c, stageIndex, { onMove, onOpen, colorOf }) {
     h("div", { class: "flex flex-wrap gap-1 mt-1" },
       c.salary ? badge(c.salary) : null,
       c.cv_version ? h("span", { class: "chip !py-0 !px-2 text-xs mute", title: t("CV sent") }, `📄 ${c.cv_version}`) : null,
+      hasLetter(c.id) ? h("span", { class: "chip !py-0 !px-2 text-xs mute", title: t("Cover letter sent"), "data-letter": "" }, t("✉️ Letter")) : null,
       c.interview_at && new Date(c.interview_at).getTime() > Date.now() - 2 * 3600_000 ? badge(`📅 ${fmtDateTime(c.interview_at)}`, "var(--accent-ink)") : null,
       f ? badge(`⏰ ${FOLLOW[f][0]}`, FOLLOW[f][1]) : null),
     c.next_action ? h("p", { class: "mute text-xs mt-1" }, t("Next: {action}", { action: c.next_action })) : null,
@@ -147,6 +151,10 @@ export function renderStats(root, cards, goal, onGoal) {
   }
   const cvRates = [...byCv].map(([name, s]) => ({ name, ...s, rate: Math.round((s.ok / s.sent) * 100) }))
     .sort((a, b) => b.rate - a.rate || b.sent - a.sent);
+  // Response rate with / without a cover letter, once both groups exist (letters are kept in this browser only).
+  const withL = applied.filter((c) => hasLetter(c.id)), withoutL = applied.filter((c) => !hasLetter(c.id));
+  const share = (list) => { const ok = list.filter((c) => responses.includes(c)).length; return { ok, sent: list.length, rate: Math.round((ok / list.length) * 100) }; };
+  const letterRates = withL.length && withoutL.length ? [[t("✉️ with a letter "), share(withL)], [t("without "), share(withoutL)]] : [];
   root.replaceChildren(
     h("div", { class: "grid gap-2 grid-cols-2 md:grid-cols-5" },
       tile(t("Applications"), String(cards.length), tn(cards.filter((c) => c.stage === "saved").length, "one|{n} saved, not sent", "{n} saved, not sent")),
@@ -157,6 +165,9 @@ export function renderStats(root, cards, goal, onGoal) {
     cvRates.length ? h("p", { class: "mt-3 text-sm" }, h("span", { class: "mute" }, t("Response rate by CV: ")),
       ...cvRates.flatMap((x, i) => [i ? " · " : "", h("span", {}, `📄 ${x.name} `,
         h("b", {}, t("{n}%", { n: x.rate })), h("span", { class: "mute" }, ` (${x.ok}/${x.sent})`))])) : "", // replaceChildren would print null
+    letterRates.length ? h("p", { class: "mt-1 text-sm", "data-letter-rate": "" }, h("span", { class: "mute" }, t("Response rate by cover letter: ")),
+      ...letterRates.flatMap(([label, x], i) => [i ? " · " : "", h("span", {}, label,
+        h("b", {}, t("{n}%", { n: x.rate })), h("span", { class: "mute" }, ` (${x.ok}/${x.sent})`))])) : "",
     h("div", { class: "mt-3 text-sm" },
       h("div", { class: "flex flex-wrap items-center gap-2 mb-1" },
         h("span", {}, t("Weekly goal: {n} / ", { n: thisWeek })), goalInput, h("span", { class: "mute" }, t("applications sent in the last 7 days"))),
@@ -187,6 +198,8 @@ export function openDetails(c, { detailsOk, cvOk, cvNames = [], onSave, onRemove
   for (const k of ["title", "company", "location", "url", "salary", "contact", "next_action", "notes"]) fe[k].value = c[k] || "";
   fe.follow_up_on.value = c.follow_up_on || "";
   fe.interview_at.value = toLocalInput(c.interview_at);
+  const letterBox = $("#appLetter");
+  letterBox.value = letterOf(c.id);
   $("#appDetailsNote").hidden = detailsOk;
   $("#appTimeline").replaceChildren(...((c.history || []).length ? [
     h("p", { class: "mute text-xs mb-1" }, t("Timeline")),
@@ -218,6 +231,7 @@ export function openDetails(c, { detailsOk, cvOk, cvNames = [], onSave, onRemove
       patch.stage = fe.stage.value;
       patch.history = [...(c.history || []), { stage: fe.stage.value, at: new Date().toISOString() }];
     }
+    saveLetter(c.id, letterBox.value); // this browser only, before onSave redraws the board
     dlg.close();
     onSave(patch);
   };

@@ -3,7 +3,8 @@
 // markers on Offers, the upcoming interviews and "Choose an offer" on the CV page. Also the "Add application" form and CSV export / import.
 // A guest on a device where an account was used sees "your applications are in your account" with a Sign in button
 // (#accountHint, audit 2026-11-23 section 4).
-// New applications record the active CV version as "CV sent" (cvUsed, cvpage.js).
+// New applications record the active CV version as "CV sent" (cvUsed, cvpage.js). Deleting a card deletes its cover
+// letter (js/coverletters.js, this browser only).
 // A card moved to the Interview stage (drag, arrows or the details dialog) opens its prep plan, #/prep/<id> (js/prep.js).
 import { $, safeUrl, ls, toast, download } from "./lib.js";
 import { t, tn } from "./i18n.js";
@@ -11,6 +12,7 @@ import { state, fail } from "./state.js";
 import { STAGES } from "./store.js";
 import { renderBoard, renderStats, openDetails, toCsv, parseCsv } from "./tracker.js";
 import { loadCvs } from "./cvs.js";
+import { removeLetter } from "./coverletters.js";
 import { renderHome } from "./home.js";
 import { renderOffers } from "./offers.js";
 import { cvUsed, renderOfferPick } from "./cvpage.js";
@@ -40,7 +42,7 @@ export async function refreshTracker() {
     onOpen: (c) => openDetails(c, {
       detailsOk, cvOk, cvNames: loadCvs().map((v) => v.name),
       onSave: act(async (patch) => { await state.store.update(c.id, patch); toPrep(c.id, c.stage, patch.stage); }),
-      onRemove: act(() => state.store.remove(c.id)),
+      onRemove: act(async () => { await state.store.remove(c.id); removeLetter(c.id); }),
     }),
   });
   const drawStats = () => renderStats($("#appStats"), state.cards, weeklyGoal(), (g) => { ls.set(GOAL_KEY, String(g)); drawStats(); });

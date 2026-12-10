@@ -196,6 +196,40 @@ test("tracker: a guest application survives a reload and gets a follow-up email"
   await expect(page.locator("#letterBody textarea")).toHaveValue(/Smoke Test Engineer position at Acme/);
 });
 
+test("tracker: the cover letter sent is kept with the application, in this browser only", async ({ page }) => {
+  await open(page, "#/applications");
+  const add = async (title) => {
+    await page.fill("#cTitle", title);
+    await page.fill("#cCo", "Acme");
+    await page.click("#addForm button[type=submit]");
+    const card = page.locator("#board div[draggable]").filter({ hasText: title });
+    await card.getByRole("button", { name: "Move forward" }).click(); // Saved → Applied
+    return card;
+  };
+  const withLetter = await add("Letter Test Analyst");
+  await add("No Letter Analyst");
+  await withLetter.getByRole("button", { name: "Edit details, notes, follow-up and interview" }).click();
+  await expect(page.locator("#appLetter")).toHaveValue("");
+  await page.fill("#appLetter", "Dear hiring team, I am applying for the analyst role.");
+  await page.click("#appForm button[type=submit]");
+  await expect(withLetter.locator("[data-letter]")).toBeVisible();
+  await expect(page.locator("#board div[draggable]").filter({ hasText: "No Letter Analyst" }).locator("[data-letter]")).toHaveCount(0);
+  await expect(page.locator("[data-letter-rate]")).toContainText("with a letter 0% (0/1)");
+  // Kept in this browser, never sent with the application.
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.coverLetters") || "{}"));
+  expect(Object.values(stored).map((x) => x.text)).toEqual(["Dear hiring team, I am applying for the analyst role."]);
+  const cards = await page.evaluate(() => localStorage.getItem("hk.applications.v1"));
+  expect(cards).not.toContain("Dear hiring team");
+  await page.reload();
+  await ready(page);
+  await withLetter.getByRole("button", { name: "Edit details, notes, follow-up and interview" }).click();
+  await expect(page.locator("#appLetter")).toHaveValue(/Dear hiring team/);
+  page.once("dialog", (d) => d.accept());
+  await page.click("#appDelete");
+  await expect(withLetter).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("hk.coverLetters"))).toBe("{}");
+});
+
 test("CV: scored without an offer, then matched with an offer, and the cover letter prompt contains the CV", async ({ page }) => {
   await open(page, "#/cv");
   await expect(page.locator("#cvScore")).toContainText("Add your CV"); // empty state: the three steps

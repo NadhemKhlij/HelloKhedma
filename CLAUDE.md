@@ -278,6 +278,7 @@ Read the header comment of any file before modifying it; update the header if be
   sign-out, "hk.accountUsed" for the tracker's "your applications are in your account"; the reset e-mail text is supabase/templates/reset-password.html (pasted in Supabase by the owner)
 - js/store.js — LocalStore / CloudStore and guest import
 - js/tracker.js — tracker board, details dialog, stats, CSV, calendar files
+- js/coverletters.js — cover letter sent per application ("hk.coverLetters", by card id), this browser only; no DOM
 - js/jobs.js — client for the job-search function, job-board fallback links
 - js/companies.js — "Companies I follow" (career-page APIs; entries may be limited to one country, e.g. Devoteam Tunisie)
 - js/remote.js — "Remote jobs" (Jobicy, Remotive)

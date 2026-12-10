@@ -8,7 +8,9 @@
 // those fields once it does, so signed-in users keep working before the owner runs the migration (CHECKLIST O6).
 // cv_version (name of the CV version sent) works the same way with migration 20261029000100_application_cv.sql
 // and cvSupported() (CHECKLIST O13).
+// The cover letter sent (js/coverletters.js) stays in this browser; the guest import moves it to the card's new id.
 import { ls } from "./lib.js";
+import { moveLetter } from "./coverletters.js";
 import { t } from "./i18n.js";
 import { countFeature } from "./usage.js";
 
@@ -124,7 +126,7 @@ export async function importLocalToCloud(sb) {
   const cloud = new CloudStore(sb);
   let n = 0;
   for (const r of [...rows].reverse()) {
-    try { await cloud.add(r); n++; } catch (e) { if (e.code !== "DUPLICATE") throw e; }
+    try { const row = await cloud.add(r); moveLetter(r.id, row?.id); n++; } catch (e) { if (e.code !== "DUPLICATE") throw e; }
   }
   local.clear();
   return n;

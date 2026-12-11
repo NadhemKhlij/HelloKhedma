@@ -14,8 +14,12 @@
 // CRON_SECRET (same value as the GitHub secret REMINDERS_CRON_SECRET); optional REMINDERS_FROM
 // (default "HelloKhedma <no-reply@mail.hellokhedma.io>"), SITE_URL (default https://hellokhedma.io).
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
+// Interviews (2026-12-11): each one comes with a link to its prep plan (#/prep/<id>) and, briefly, what is left to
+// prepare (left.mjs prepLeft), read from the learner's synced prep plan (learning_sync: "hk.prep", "hk.coach"); only
+// read when an interview is due, never stored or logged.
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { prepLeft } from "./left.mjs";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -39,14 +43,14 @@ const MAX_USERS = 500, SOON_HOURS = 36, ACTIVE = ["saved", "applied", "interview
 const parisDay = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(d);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
-type App = { title: string; company: string; stage: string; next_action: string; follow_up_on: string | null; interview_at: string | null };
+type App = { id: string; title: string; company: string; stage: string; next_action: string; follow_up_on: string | null; interview_at: string | null };
 type Lang = "en" | "fr";
 
 const TEXT = {
   en: {
     subject: (n: number) => `HelloKhedma: ${n} thing${n > 1 ? "s" : ""} to do for your job search today`,
     hello: "Here is what your application tracker says for today.",
-    follow: "Follow-ups", interviews: "Interviews coming up",
+    follow: "Follow-ups", interviews: "Interviews coming up", left: "Still to prepare", plan: "Open my preparation plan",
     overdue: "overdue since", today: "today", followUp: "Follow up",
     at: "at", open: "Open my tracker", colon: ":",
     footer: "You get this e-mail because you turned on e-mail reminders in HelloKhedma. Turn them off on the Account page:",
@@ -57,7 +61,7 @@ const TEXT = {
   fr: {
     subject: (n: number) => `HelloKhedma : ${n} chose${n > 1 ? "s" : ""} à faire pour votre recherche aujourd’hui`,
     hello: "Voici ce que dit votre suivi de candidatures pour aujourd’hui.",
-    follow: "Relances", interviews: "Entretiens à venir",
+    follow: "Relances", interviews: "Entretiens à venir", left: "Encore à préparer", plan: "Ouvrir mon plan de préparation",
     overdue: "en retard depuis le", today: "aujourd’hui", followUp: "Relancer",
     at: "chez", open: "Ouvrir mon suivi", colon: " :",
     footer: "Vous recevez cet e-mail car vous avez activé les rappels par e-mail dans HelloKhedma. Pour les arrêter, page Compte :",
@@ -75,23 +79,23 @@ function digest(apps: App[], today: string, now: Date) {
   return { follow, interviews, count: follow.length + interviews.length };
 }
 
-function render(d: ReturnType<typeof digest>, lang: Lang, today: string, test: boolean) {
+function render(d: ReturnType<typeof digest>, lang: Lang, today: string, test: boolean, prep: Record<string, unknown> | null = null) {
   const T = TEXT[lang], locale = lang === "fr" ? "fr-FR" : "en-GB";
   const day = (s: string) => new Date(`${s}T12:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "long" });
   const when = (s: string) => new Date(s).toLocaleString(locale, { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const job = (a: App) => [a.title, a.company && `${T.at} ${a.company}`].filter(Boolean).join(" ");
   const followLines = d.follow.map((a) => ({ job: job(a), what: a.next_action || T.followUp, due: a.follow_up_on === today ? T.today : `${T.overdue} ${day(a.follow_up_on!)}` }));
-  const ivLines = d.interviews.map((a) => ({ job: job(a), when: when(a.interview_at!) }));
+  const ivLines = d.interviews.map((a) => ({ job: job(a), when: when(a.interview_at!), url: `${SITE}/#/prep/${a.id}`, left: prepLeft(prep, a.id, lang) as string[] }));
   const c = T.colon;
   const text = [test ? T.test : "", T.hello, "",
     followLines.length ? `${T.follow}${c}` : "", ...followLines.map((l) => `- ${l.job}${c} ${l.what} (${l.due})`),
-    ivLines.length ? `\n${T.interviews}${c}` : "", ...ivLines.map((l) => `- ${l.job}${c} ${l.when}`),
+    ivLines.length ? `\n${T.interviews}${c}` : "", ...ivLines.map((l) => [`- ${l.job}${c} ${l.when}`, `  ${T.left}${c}`, ...l.left.map((x) => `    · ${x}`), `  ${T.plan}${c} ${l.url}`].join("\n")),
     "", `${T.open}${c} ${SITE}/#/applications`, "", `${T.footer} ${SITE}/#/account`].filter((x) => x !== "").join("\n");
   const li = (s: string) => `<li style="margin:4px 0">${s}</li>`;
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#222;max-width:560px">
 ${test ? `<p style="color:#7c5cff">${esc(T.test)}</p>` : ""}<p>${esc(T.hello)}</p>
 ${followLines.length ? `<h3 style="margin:16px 0 4px">${esc(T.follow)}</h3><ul style="padding-left:18px">${followLines.map((l) => li(`<b>${esc(l.job)}</b>${c} ${esc(l.what)} <span style="color:#888">(${esc(l.due)})</span>`)).join("")}</ul>` : ""}
-${ivLines.length ? `<h3 style="margin:16px 0 4px">${esc(T.interviews)}</h3><ul style="padding-left:18px">${ivLines.map((l) => li(`<b>${esc(l.job)}</b>${c} ${esc(l.when)}`)).join("")}</ul>` : ""}
+${ivLines.length ? `<h3 style="margin:16px 0 4px">${esc(T.interviews)}</h3><ul style="padding-left:18px">${ivLines.map((l) => li(`<b>${esc(l.job)}</b>${c} ${esc(l.when)}<br><span style="color:#555">${esc(T.left)}${c}</span><ul style="padding-left:18px;margin:4px 0">${l.left.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><a href="${l.url}" style="color:#7c5cff">${esc(T.plan)}</a>`)).join("")}</ul>` : ""}
 <p style="margin:20px 0"><a href="${SITE}/#/applications" style="background:#222;color:#fff;padding:10px 16px;border-radius:10px;text-decoration:none">${esc(T.open)}</a></p>
 <p style="color:#888;font-size:12px">${esc(T.footer)} <a href="${SITE}/#/account" style="color:#888">${SITE}/#/account</a></p></div>`;
   return { subject: TEXT[lang].subject(d.count), text, html };
@@ -120,10 +124,16 @@ function renderNothing(lang: Lang) {
 }
 
 async function appsOf(userId: string) {
-  const { data, error } = await admin.from("applications").select("title, company, stage, next_action, follow_up_on, interview_at")
+  const { data, error } = await admin.from("applications").select("id, title, company, stage, next_action, follow_up_on, interview_at")
     .eq("user_id", userId).in("stage", ACTIVE);
   if (error) throw error;
   return (data || []) as App[];
+}
+// The synced prep plans and coach answers, only when an interview is in the e-mail.
+async function prepOf(userId: string, d: ReturnType<typeof digest>) {
+  if (!d.interviews.length) return null;
+  const { data } = await admin.from("learning_sync").select("data").eq("user_id", userId).maybeSingle();
+  return (data?.data || null) as Record<string, unknown> | null;
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -146,7 +156,7 @@ Deno.serve(async (req) => {
     const lang: Lang = p.reminders_lang === "fr" ? "fr" : "en";
     const d = digest(await appsOf(user.id), today, now);
     // Nothing due: a short e-mail all the same, so the test shows the e-mails arrive.
-    try { await send(user.email, d.count ? render(d, lang, today, true) : renderNothing(lang)); }
+    try { await send(user.email, d.count ? render(d, lang, today, true, await prepOf(user.id, d)) : renderNothing(lang)); }
     catch (e) { console.error("test e-mail failed:", (e as Error).message); return json({ error: `The e-mail could not be sent (${(e as Error).message}).` }, 502); }
     await admin.from("profiles").update({ reminders_test_on: today }).eq("user_id", user.id);
     return json({ sent: true, due: d.count });
@@ -164,7 +174,7 @@ Deno.serve(async (req) => {
       if (!d.count) { empty++; continue; }
       const { data: u } = await admin.auth.admin.getUserById(p.user_id);
       if (!u?.user?.email) { failed++; continue; }
-      await send(u.user.email, render(d, p.reminders_lang === "fr" ? "fr" : "en", today, false));
+      await send(u.user.email, render(d, p.reminders_lang === "fr" ? "fr" : "en", today, false, await prepOf(p.user_id, d)));
       await admin.from("profiles").update({ reminders_sent_on: today }).eq("user_id", p.user_id);
       sent++;
       await sleep(600); // Resend: 2 requests a second

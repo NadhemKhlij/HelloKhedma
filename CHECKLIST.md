@@ -1,6 +1,14 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-11, scheduled run), branch `claude/happy-hopper-mqhzql`:** bug fix found in the Supabase
+  auth logs: on 2026-12-10 a visitor trying to create an account got "Anonymous sign-ins are disabled" five times (the
+  sign-in buttons sent empty fields: supabase-js turns a sign-up without an e-mail into an anonymous one), then Supabase's
+  raw English password-rule error, then "only request this after 56 seconds" from a second click. js/auth.js now checks
+  the e-mail and password before sending, shows the password rules under the field (8+ characters, lowercase, capital,
+  digit, symbol, the project's rules), disables the buttons while a request runs, says when the address already has an
+  account, and shows Supabase's errors in the interface language (FR + EN). New smoke test. Nothing to set up; needs the
+  owner's go to merge. If the password rules in Supabase → Auth change, update passwordProblems() in js/auth.js.
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

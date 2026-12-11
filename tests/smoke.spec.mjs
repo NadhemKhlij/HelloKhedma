@@ -2275,6 +2275,30 @@ test("session: a guest is told the applications are in the account; sign-in and 
   await expect(page.locator("#signOutDialog")).toBeHidden();
 });
 
+// Sign-up checks (js/auth.js, bug from the auth logs 2026-12-10: empty fields became an anonymous sign-up). Nothing is
+// sent to Supabase Auth while the e-mail or the password is missing or the password breaks the project's rules.
+test("sign-in dialog: empty fields and weak passwords are caught before Supabase", async ({ page }) => {
+  const sent = [];
+  page.on("request", (r) => { if (r.url().includes("/auth/v1/signup") || r.url().includes("/auth/v1/token") || r.url().includes("/auth/v1/otp")) sent.push(r.url()); });
+  await open(page, "#/");
+  await page.evaluate(() => document.querySelector("#authDialog").showModal());
+  const msg = page.locator("#authMsg");
+  await page.locator("#doSignUp").click();
+  await expect(msg).toHaveText("Enter a valid e-mail address.");
+  await page.locator("#doSignIn").click();
+  await expect(msg).toHaveText("Enter a valid e-mail address.");
+  await page.locator("#email").fill("someone@example.com");
+  await page.locator("#doSignUp").click();
+  await expect(msg).toHaveText("Enter your password.");
+  await page.locator("#password").fill("password1");
+  await page.locator("#doSignUp").click();
+  await expect(msg).toHaveText("The password needs: a capital letter, a symbol.");
+  await expect(page.locator("#pwRules")).toBeVisible();
+  const r = await new AxeBuilder({ page }).include("#authDialog").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(r.violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => v.id)).toEqual([]);
+  expect(sent).toEqual([]);
+});
+
 // No stray "null" or "undefined" printed in a page (audit 2026-11-23, P2: "null" under "Your CVs" on the Account page,
 // from replaceChildren(null)). Checks the visible text nodes of every main page, as a guest.
 test("no page prints null or undefined", async ({ page }) => {

@@ -9,6 +9,11 @@
 // dialog with "You were signed out…" instead of switching to guest mode silently. account.js calls leaving() before its
 // own signOut (account deletion). "hk.accountUsed" remembers that an account was used on this device, so the tracker can
 // tell a guest that their applications are in their account (applications.js); it never leaves the browser.
+// Checks before Supabase (bug found in the auth logs, 2026-12-10: a visitor's "Create account" with empty fields became
+// an anonymous sign-up, "Anonymous sign-ins are disabled", then a refused password, then a repeated click hit the e-mail
+// rate limit): the e-mail and password are checked first, the password rules of the project (8+ characters, lowercase,
+// capital, digit, symbol; Supabase → Auth → Password requirements) are shown and checked by passwordProblems(), the
+// buttons are disabled while a request runs, and Supabase's known errors are shown in the interface language (authError).
 import { sb, EMAIL_LINK } from "./supabase.js";
 import { $, toast, ls } from "./lib.js";
 
@@ -18,6 +23,31 @@ export const leaving = () => { signingOut = true; };
 const KEEP = new Set(["hk.lang", "hk.theme"]);
 function wipeDevice() { ls.keys().filter((k) => !KEEP.has(k)).forEach((k) => ls.del(k)); }
 import { t } from "./i18n.js";
+
+// What a new password lacks, as texts to show ([] = fine). Same rules as the Supabase project (sign-up and new password).
+export function passwordProblems(p) {
+  const out = [];
+  if (p.length < 8) out.push(t("at least 8 characters"));
+  if (!/[a-z]/.test(p)) out.push(t("a lowercase letter"));
+  if (!/[A-Z]/.test(p)) out.push(t("a capital letter"));
+  if (!/[0-9]/.test(p)) out.push(t("a digit"));
+  if (!/[^A-Za-z0-9]/.test(p)) out.push(t("a symbol"));
+  return out;
+}
+const weakMsg = (miss) => t("The password needs: {list}.", { list: miss.join(", ") });
+
+// Supabase Auth errors in the interface language; anything unknown keeps Supabase's own message.
+export function authError(e) {
+  const code = e?.code || "", m = String(e?.message || "");
+  if (code === "invalid_credentials" || /invalid login credentials/i.test(m)) return t("Wrong e-mail or password. New here? Use Create account.");
+  if (code === "email_not_confirmed" || /email not confirmed/i.test(m)) return t("Confirm your e-mail first: open the link we sent you, then sign in.");
+  if (code === "user_already_exists" || /already registered/i.test(m)) return t("An account already exists for this address. Sign in, or use Forgot password?");
+  if (code === "weak_password" || /password should/i.test(m)) return t("This password is too weak. Use at least 8 characters with a lowercase letter, a capital, a digit and a symbol.");
+  if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit" || /only request this after|rate limit/i.test(m)) return t("Too many attempts in a short time. Wait a minute, then try again.");
+  if (code === "anonymous_provider_disabled" || code === "validation_failed") return t("Enter your e-mail address and a password.");
+  if (code === "same_password") return t("Choose a password different from the current one.");
+  return m || t("Something went wrong. Try again.");
+}
 
 // New password for the signed-in user (reset link, or Account page → Change password).
 export function openPasswordDialog(recovery = false) {
@@ -36,7 +66,8 @@ function initPasswordDialog() {
     ev.preventDefault();
     const p1 = $("#newPassword").value, p2 = $("#newPassword2").value;
     msg.style.color = "var(--warn)";
-    if (p1.length < 8) { msg.textContent = t("The password needs at least 8 characters."); return; }
+    const miss = passwordProblems(p1);
+    if (miss.length) { msg.textContent = weakMsg(miss); return; }
     if (p1 !== p2) { msg.textContent = t("The two passwords are different."); return; }
     $("#pwSave").disabled = true;
     try {
@@ -44,7 +75,7 @@ function initPasswordDialog() {
       if (error) throw error;
       dlg.close();
       toast(t("Password changed."));
-    } catch (e) { msg.textContent = e.message; }
+    } catch (e) { msg.textContent = authError(e); }
     finally { $("#pwSave").disabled = false; }
   };
 }
@@ -54,13 +85,31 @@ export function initAuth({ onUser }) {
   const creds = () => ({ email: $("#email").value.trim(), password: $("#password").value });
   const redirect = location.origin + location.pathname;
 
+  const buttons = ["#doSignIn", "#doSignUp", "#doMagic", "#doForgot"];
+  let busy = false;
+  const warn = (text, focus) => { msg.style.color = "var(--warn)"; msg.textContent = text; if (focus) $(focus).focus(); };
+  // One request at a time: a second click while Supabase answers would send a second e-mail (rate limit).
   async function run(fn, okMsg) {
+    if (busy) return;
+    busy = true;
+    buttons.forEach((b) => { $(b).disabled = true; });
     msg.textContent = "";
     try {
-      const { error } = await fn();
+      const { data, error } = await fn();
       if (error) throw error;
-      if (okMsg) { msg.style.color = "var(--ok)"; msg.textContent = okMsg; } else dlg.close();
-    } catch (e) { msg.style.color = "var(--warn)"; msg.textContent = e.message; }
+      // Sign-up with an address already registered: Supabase answers without an error and a user with no identity.
+      if (data?.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw { code: "user_already_exists" };
+      const text = typeof okMsg === "function" ? okMsg(data) : okMsg;
+      if (text) { msg.style.color = "var(--ok)"; msg.textContent = text; } else dlg.close();
+    } catch (e) { warn(authError(e)); }
+    finally { busy = false; buttons.forEach((b) => { $(b).disabled = false; }); }
+  }
+  // The e-mail (and the password, unless only a link is asked for) must be there before anything is sent.
+  function checked(needPassword) {
+    const { email, password } = creds();
+    if (!email || !$("#email").checkValidity()) { warn(t("Enter a valid e-mail address."), "#email"); return null; }
+    if (needPassword && !password) { warn(t("Enter your password."), "#password"); return null; }
+    return { email, password };
   }
 
   $("#authOpen").onclick = () => { msg.textContent = ""; $("#authNotice").hidden = true; dlg.showModal(); };
@@ -75,15 +124,26 @@ export function initAuth({ onUser }) {
     out.close();
     if (wipe) { wipeDevice(); location.reload(); } else toast(t("Signed out."));
   };
-  $("#doSignIn").onclick = () => run(() => sb.auth.signInWithPassword(creds()));
-  $("#doSignUp").onclick = () =>
-    run(() => sb.auth.signUp({ ...creds(), options: { emailRedirectTo: redirect } }), t("Account created. Check your inbox if confirmation is required."));
-  $("#doMagic").onclick = () =>
-    run(() => sb.auth.signInWithOtp({ email: creds().email, options: { emailRedirectTo: redirect } }), t("Link sent. Open it on this device."));
+  $("#doSignIn").onclick = () => {
+    const c = checked(true);
+    if (c) run(() => sb.auth.signInWithPassword(c));
+  };
+  $("#doSignUp").onclick = () => {
+    const c = checked(true);
+    if (!c) return;
+    const miss = passwordProblems(c.password);
+    if (miss.length) { warn(weakMsg(miss), "#password"); return; }
+    run(() => sb.auth.signUp({ ...c, options: { emailRedirectTo: redirect } }),
+      (data) => data?.session ? "" : t("Account created. We sent you an e-mail: open its link to confirm, then sign in."));
+  };
+  $("#doMagic").onclick = () => {
+    const c = checked(false);
+    if (c) run(() => sb.auth.signInWithOtp({ email: c.email, options: { emailRedirectTo: redirect } }), t("Link sent. Open it on this device."));
+  };
   // The same message whether or not an account exists for this address (nobody can test which e-mails are registered).
   $("#doForgot").onclick = () => {
     const email = creds().email;
-    if (!email || !$("#email").checkValidity()) { msg.style.color = "var(--warn)"; msg.textContent = t("Enter your email address above first."); $("#email").focus(); return; }
+    if (!email || !$("#email").checkValidity()) { warn(t("Enter your email address above first."), "#email"); return; }
     run(() => sb.auth.resetPasswordForEmail(email, { redirectTo: redirect }),
       t("If an account exists for this address, we sent a link to choose a new password. Open it on this device."));
   };

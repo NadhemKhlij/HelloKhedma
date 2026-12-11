@@ -7,6 +7,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { checkCv, finish, retryPrompt, cvLanguage, presentStart } from "../supabase/functions/cv-tailor/checks.mjs";
+import { prepLeft } from "../supabase/functions/follow-up-reminders/left.mjs";
 
 // Uncaught errors fail the test. Console errors too, except failed network loads (a third-party hiccup is not a bug).
 let errors = [];
@@ -1896,9 +1897,11 @@ test("tracker: an interview opens the mock interview on that job", async ({ page
   await expect(page.locator("#mockTarget")).toContainText("Data Engineer · Acme");
 });
 
-// Interview prep plan (#/prep/<card id>, js/prep.js, owner 2026-12-09): a card moved to Interview opens its plan by
-// itself; five steps tick themselves off (date, pasted offer, answers ticked by a guest, questions to ask; the rehearsal
-// from a mock record with this card's id); the card shows "📋 Prep n/5". No AI call (guest). Both themes through axe.
+// Interview prep plan (#/prep/<card id>, js/prep.js, owner 2026-12-09, extended 2026-12-11): a card moved to Interview
+// opens its plan by itself; eight steps tick themselves off (date, pasted offer, research, pitch + stories, answers
+// ticked by a guest, a rehearsal from a mock record with this card's id, questions picked, the day-before checklist);
+// the cheat sheet fills itself; the card shows "📋 Prep n/8". No AI call (guest). Both themes through axe. The
+// morning e-mail's "still to prepare" lines (follow-up-reminders/left.mjs) follow the same record.
 test("tracker: moving a card to Interview opens its preparation plan, steps tick themselves off", async ({ page }) => {
   const axe = async (where) => {
     const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
@@ -1917,46 +1920,91 @@ test("tracker: moving a card to Interview opens its preparation plan, steps tick
   await page.locator("#board").getByRole("button", { name: "Move forward" }).click();
   await expect(page).toHaveURL(/#\/prep\/p1$/);
   await expect(page.locator("#h-prep")).toHaveText("Prepare for this interview");
-  await expect(page.locator("#prepBody .prep-step")).toHaveCount(5);
-  await expect(page.locator("#prepProgress")).toHaveText("0 of 5 steps done.");
+  await expect(page.locator("#prepBody .prep-step")).toHaveCount(8);
+  await expect(page.locator("#prepProgress")).toHaveText("0 of 8 steps done.");
   await expect(page.locator("#prepQuestions li").first()).toBeVisible(); // the path's questions, before any AI
   const problems = await axe("prep light");
-  // 1. The date.
+  const done = (k) => expect(page.locator(`[data-step="${k}"]`)).toHaveAttribute("data-done", "1");
+  // 1. The date, the format.
   await page.locator("#prepDate").fill("2030-01-15T10:00");
   await page.locator('[data-step="date"]').getByRole("button", { name: "Save" }).click();
-  await expect(page.locator('[data-step="date"]')).toHaveAttribute("data-done", "1");
+  await done("date");
+  await page.locator("#prepFormat").selectOption("onsite");
+  await expect(page.locator("#prepDay li")).toHaveCount(5); // route, bag, contact, outfit, sheet
   // 2. The offer, pasted.
   await page.locator("#prepOffer").fill("Data Engineer at Acme: build batch pipelines with Airflow, SQL and Python on GCP; dbt models, data quality checks.");
   await page.locator('[data-step="job"]').getByRole("button", { name: "Save the offer" }).click();
-  await expect(page.locator('[data-step="job"]')).toHaveAttribute("data-done", "1");
+  await done("job");
   await expect(page.locator("#prepSkills")).toContainText("Airflow");
-  await expect(page.locator("#prepAi")).toContainText("Sign in"); // the AI step needs an account
-  // 3 and 5. Ticked by a guest.
+  await expect(page.locator("#prepAi")).toContainText("Sign in"); // the AI needs an account
+  // 3. Research: three ticks, each with a search link.
+  await expect(page.locator("#prepResearch a").first()).toHaveAttribute("href", /google\.com\/search\?q=Acme/);
+  for (const id of ["site", "news", "people"]) await page.locator(`#prepR-${id}`).check();
+  await done("research");
+  // 4. The pitch and three stories (the offer's skills are the requirements without the AI).
+  await page.locator("#prepPitch").fill("I am a data engineer with three years of experience building batch pipelines for an online retailer. ".repeat(3));
+  await page.locator("#prepPitch").blur();
+  for (const i of [0, 1, 2]) {
+    await page.locator(`#prepNote-${i}`).fill(`Rebuilt the nightly load (${i}): runs went from 4 hours to 40 minutes.`);
+    await page.locator(`#prepNote-${i}`).blur();
+  }
+  await done("stories");
+  // 5 and 7. Answers ticked by a guest; two questions picked.
   await page.locator("#prepAnswered").check();
-  await expect(page.locator('[data-step="questions"]')).toHaveAttribute("data-done", "1");
-  await page.locator("#prepAsked").check();
-  await expect(page.locator("#prepProgress")).toHaveText("4 of 5 steps done.");
-  // 4. A mock interview on this job (its record carries the card id).
+  await done("questions");
+  await page.locator("#prepAsk-0").check();
+  await page.locator("#prepAsk-1").check();
+  await done("ask");
+  // 8. The day before.
+  for (const id of ["route", "bag", "contact", "outfit", "sheet"]) await page.locator(`#prepDay-${id}`).check();
+  await done("day");
+  await expect(page.locator("#prepProgress")).toHaveText("7 of 8 steps done.");
+  // 6. A mock interview on this job (its record carries the card id).
   await page.evaluate(() => localStorage.setItem("hk.mock", JSON.stringify([{ at: Date.now(), card: "p1", items: [{ q: "Tell me about yourself.", answer: "…" }] }])));
   await page.evaluate(async () => { const { renderPrep } = await import("./js/prep.js"); await renderPrep("p1"); });
-  await expect(page.locator("#prepProgress")).toHaveText("All five steps done: you are ready. Good luck!");
+  await expect(page.locator("#prepProgress")).toHaveText("All 8 steps done: you are ready. Good luck!");
+  // The cheat sheet: pitch, stories, the two questions picked, the place.
+  await page.locator("#prepSheetBox summary").click();
+  await expect(page.locator("#prepSheet")).toContainText("My pitch");
+  await expect(page.locator("#prepSheet")).toContainText("runs went from 4 hours to 40 minutes");
+  await expect(page.locator("#prepSheet")).toContainText("On site");
+  problems.push(...await axe("prep sheet light"));
   await page.emulateMedia({ colorScheme: "dark" });
   problems.push(...await axe("prep dark"));
   await page.emulateMedia({ colorScheme: "light" });
   expect(problems).toEqual([]);
-  // Kept on the device, the card shows the count.
+  // Kept on the device; the morning e-mail would say everything is prepared.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.prep")).p1);
-  expect(saved).toMatchObject({ answered: true, asked: true });
+  expect(saved).toMatchObject({ answered: true, format: "onsite", picked: [0, 1] });
   expect(saved.offer).toContain("Airflow");
+  expect(prepLeft({ "hk.prep": JSON.stringify({ p1: saved }) }, "p1")).toEqual(["Everything is prepared: read your cheat sheet once more."]);
+  const fresh = prepLeft({}, "p1", "fr");
+  expect(fresh).toHaveLength(6);
+  expect(fresh[5]).toContain("tester le lien de la visio"); // video by default
+  // The card and Home show the count.
   await page.evaluate(() => { location.hash = "#/applications"; });
-  await expect(page.locator("#board [data-prep=p1]")).toHaveText("📋 Prep 5/5");
-  // The card's button opens the plan again.
+  await expect(page.locator("#board [data-prep=p1]")).toHaveText("📋 Prep 8/8");
   await page.locator("#board [data-prep=p1]").click();
   await expect(page).toHaveURL(/#\/prep\/p1$/);
   // A reload on the plan's address draws it once the cards are loaded.
   await page.reload();
   await ready(page);
-  await expect(page.locator("#prepProgress")).toHaveText("All five steps done: you are ready. Good luck!");
+  await expect(page.locator("#prepProgress")).toHaveText("All 8 steps done: you are ready. Good luck!");
+  // The rules (pure): requirements without AI, the day-before list per format, the countdown.
+  const r = await page.evaluate(async () => {
+    const m = await import("./js/prepsteps.js");
+    const now = new Date(2030, 0, 13, 9);
+    return {
+      ai: m.requirementsOf({ ai: { requirements: [{ req: "Ran batch pipelines", skill: "Airflow" }] } }, ["SQL"]).map((x) => x.text),
+      skills: m.requirementsOf({}, ["SQL", "Airflow"]).map((x) => x.skill),
+      basics: m.requirementsOf({}, []).map((x) => x.basic),
+      phone: m.dayChecklist("phone").map((x) => x.id),
+      soon: [m.countdown(new Date(2030, 0, 13, 18).toISOString(), now), m.countdown(new Date(2030, 0, 14, 8).toISOString(), now),
+        m.countdown(new Date(2030, 0, 16, 8).toISOString(), now), m.countdown(new Date(2030, 0, 12, 8).toISOString(), now)],
+    };
+  });
+  expect(r).toEqual({ ai: ["Ran batch pipelines"], skills: ["SQL", "Airflow"], basics: ["teamwork", "problem", "learning"],
+    phone: ["signal", "number", "outfit", "sheet"], soon: ["today", "tomorrow", "in 3 days", ""] });
 });
 
 // Interviewer voice (js/mock.js chooseVoice, owner's choice 2026-12-03): the browser's natural voice when allowed (Edge's

@@ -1,7 +1,7 @@
 // Application tracker UI: Kanban board, details dialog, stats, follow-ups, CSV and calendar files.
 // - Board: drag and drop + arrow buttons; "Details" opens #appDialog (fields read via form.elements, since
 //   form.title is the form's own attribute). Interview-stage cards get "🎙️ Practise" (a mock interview on this job,
-//   offerpick.js practiseFor) and "📋 Prep n/5", the job's preparation plan (#/prep/<id>, js/prep.js); applied and
+//   offerpick.js practiseFor) and "📋 Prep n/8", the job's preparation plan (#/prep/<id>, js/prep.js); applied and
 //   interview cards an "✉ Email" button (thank-you / follow-up email, letters.js).
 // - Stage changes append to `history` (timeline, stats). nextActions() feeds Home: due follow-ups, interviews in 7 days.
 // - Offer-stage cards get "💼 Negotiate" (offercoach.js), also in the details dialog and in Next actions (14 days).
@@ -14,7 +14,7 @@
 import { $, h, safeUrl, safeColor, download } from "./lib.js";
 import { t, tn, LOCALE } from "./i18n.js";
 import { STAGES } from "./store.js";
-import { prepCount } from "./prepsteps.js";
+import { prepCount, STEP_KEYS } from "./prepsteps.js";
 // Dialogs opened by a button are loaded on the click (audit 2026-11-23 P3).
 const letters = () => import("./letters.js");
 const coach = () => import("./offercoach.js");
@@ -79,12 +79,12 @@ export function renderBoard(root, cards, { onMove, onOpen, colorOf }) {
   }));
 }
 
-// The "📋 Prep n/5" counters, updated in place when the board is shown again (router.js): the prep plan changes
+// The "📋 Prep n/8" counters, updated in place when the board is shown again (router.js): the prep plan changes
 // "hk.prep", the coach and the mock history without redrawing the board.
 export function refreshPrepCounts(cards) {
   for (const a of document.querySelectorAll("#board [data-prep]")) {
     const c = cards.find((x) => String(x.id) === a.dataset.prep);
-    if (c) a.textContent = t("📋 Prep {n}/5", { n: prepCount(c) });
+    if (c) a.textContent = t("📋 Prep {n}/{total}", { n: prepCount(c), total: STEP_KEYS.length });
   }
 }
 
@@ -114,7 +114,7 @@ function card(c, stageIndex, { onMove, onOpen, colorOf }) {
       btn(t("Details"), t("Edit details, notes, follow-up and interview"), false, () => onOpen(c)),
       c.stage === "interview" ? btn(t("🎙️ Practise"), t("Mock interview for this job"), false, () => picker().then((m) => m.practiseFor(c))) : null,
       c.stage === "interview" ? h("a", { href: `#/prep/${c.id}`, class: "btn-ghost !px-2 !py-0", "data-prep": c.id, title: t("Your preparation plan for this interview") },
-        t("📋 Prep {n}/5", { n: prepCount(c) })) : null,
+        t("📋 Prep {n}/{total}", { n: prepCount(c), total: STEP_KEYS.length })) : null,
       c.stage === "offer" ? btn(t("💼 Negotiate"), t("Compare the salary with the market and prepare the negotiation"), false, () => coach().then((m) => m.openOfferCoach(c))) : null,
       c.stage === "applied" || c.stage === "interview"
         ? btn(t("✉ Email"), c.stage === "interview" ? t("Write a thank-you or follow-up email") : t("Write a follow-up email"), false, () => letters().then((m) => m.openCardLetter(c))) : null,

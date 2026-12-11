@@ -2,12 +2,13 @@
 // for the path and the fix worth the most points, or an invitation to get one; cvpage.js pathReport), Training (progress
 // ring, streak) and Applications (only once something is tracked), then "Next actions" (follow-ups due, interviews this
 // week, from tracker.js; hidden when nothing is due, 2026-11-23 shorter Home), led by the flashcards due for review today (srs.js → #/review). A follow-up of a sent
-// application gets "Write the email" (letters.js), an interview "Prepare →" (its prep plan, #/prep/<id>, js/prep.js). Last, the market
+// application gets "Write the email" (letters.js), an interview "Prepare: n/8 done →" (its prep plan, #/prep/<id>, js/prep.js; js/prepsteps.js prepCount). Last, the market
 // pulse for the path (pulse.js). The path cards are drawn by app.js (renderPaths).
 import { $, h } from "./lib.js";
 import { t, tn } from "./i18n.js";
 import { state, path } from "./state.js";
 import { nextActions } from "./tracker.js";
+import { prepCount, STEP_KEYS, countdown } from "./prepsteps.js";
 // Dialogs opened by a button are loaded on the click (audit 2026-11-23 P3).
 const letters = () => import("./letters.js");
 const coach = () => import("./offercoach.js");
@@ -84,10 +85,10 @@ export function renderHome() {
   $("#homeActions").replaceChildren(h("div", { class: "panel" },
     h("span", { class: "eyebrow mb-3" }, t("Next actions")),
     h("ul", { class: "grid gap-1 text-sm" }, reviewItem, ...actions.map(({ c, kind, text }) => h("li", { class: "flex flex-wrap items-baseline gap-2 rounded-xl px-3 py-2 -mx-3 hover:bg-[var(--soft)]" },
-        h("span", { style: `color:${ICON[kind][1]}` }, `${ICON[kind][0]} ${kind === "overdue" ? t("Overdue · ") : kind === "today" ? t("Today · ") : ""}${text}`),
+        h("span", { style: `color:${ICON[kind][1]}` }, `${ICON[kind][0]} ${kind === "overdue" ? t("Overdue · ") : kind === "today" ? t("Today · ") : ""}${text}${kind === "interview" && countdown(c.interview_at) ? ` (${countdown(c.interview_at)})` : ""}`),
         h("a", { href: "#/applications", class: "mute underline" }, [c.title, c.company].filter(Boolean).join(" · ")),
         kind === "offer" ? h("button", { type: "button", class: "underline text-xs", style: "color:var(--accent-ink)", onClick: () => coach().then((m) => m.openOfferCoach(c)) }, t("Negotiate →"))
-          : kind === "interview" ? h("a", { href: `#/prep/${c.id}`, class: "underline text-xs", style: "color:var(--accent-ink)" }, t("Prepare →"))
+          : kind === "interview" ? h("a", { href: `#/prep/${c.id}`, class: "underline text-xs", style: "color:var(--accent-ink)", "data-home-prep": c.id }, t("Prepare: {n}/{total} done →", { n: prepCount(c), total: STEP_KEYS.length }))
           : c.stage !== "saved" ? h("button", { type: "button", class: "underline text-xs", style: "color:var(--accent-ink)", onClick: () => letters().then((m) => m.openCardLetter(c, "followup")) }, t("Write the email →")) : null)))));
   renderPulse();
 }

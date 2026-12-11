@@ -247,7 +247,7 @@ Read the header comment of any file before modifying it; update the header if be
 - `#/mock` → mock → mock.js + mockdelivery.js, speech.js (mock interview; menu entry Interview, card on #/interview)
 - `#/coach` → coach → coach.js (Interview coach, signed-in users; card on #/interview)
 - `#/prep/<card id>` → prep → prep.js + prepsteps.js (interview preparation plan for one application; opens by itself when a
-  tracker card moves to Interview; card button "📋 Prep n/5", Home's "Prepare →", #/interview)
+  tracker card moves to Interview; card button "📋 Prep n/8", Home's "Prepare: n/8 done →", #/interview)
 - `#/applications` → applications → applications.js + tracker.js, store.js
 - `#/account` → account → account.js
 - `#/admin` → admin → admin.js (site statistics; admins only: admins table + admin_stats(), migration 20261106000200)
@@ -337,13 +337,17 @@ Read the header comment of any file before modifying it; update the header if be
   "🤖 Coach my answer" (explain-mistake mode "coach", COACH_DAILY_LIMIT, usage "coach_answer": scores, what to change, a
   stronger version keeping the learner's facts, recruiter follow-ups) and "🎙️ Practise aloud with Nadhem" (livecall.js
   coach = { question, draft }, live-interview mode "coach", LIVE_COACH_DAILY_LIMIT, usage "coach_live"; "Use what I said as my answer")
-- js/prep.js — interview preparation plan for one application (#/prep/<card id>, owner 2026-12-09), opened by itself when a
-  card moves to Interview (applications.js toPrep): 5 steps that tick themselves off (date + .ics; the offer and its skills
-  vs the CV, gap trainings; questions for this job, answered in the coach when signed in; a mock interview on this job,
-  hk.mock records carry `card`; questions to ask + thank-you e-mail). AI step "🤖 Questions this recruiter is likely to ask"
-  (signed in, notice once "hk.prepOk"): explain-mistake mode "prep" (job title, company, offer text, never the CV),
-  PREP_DAILY_LIMIT (default 10), usage "interview_prep". js/prepsteps.js — "hk.prep" storage (synced by learnsync.js),
-  prepSteps() and prepCount() (the tracker card's counter), no DOM
+- js/prep.js — interview preparation plan for one application (#/prep/<card id>, owner 2026-12-09, extended 2026-12-11), opened
+  by itself when a card moves to Interview (applications.js toPrep): 8 steps that tick themselves off (date, format, place,
+  interviewers + .ics; the offer, its skills vs the CV and how to answer about missing ones; company research: AI brief,
+  checklist with Google searches, notes; pitch + one story per requirement (coach answer or short example); questions
+  for this job, answered in the coach when signed in; a mock interview on this job, hk.mock records carry `card`;
+  questions to ask, picked; the day-before checklist for the format), a one-page cheat sheet (page, .txt, print / PDF:
+  css html[data-print="sheet"]). AI "🤖 Prepare this interview with the AI" (signed in, notice once "hk.prepOk"):
+  explain-mistake mode "prep" (job title, company, offer text, never the CV) → questions, ask, topics, brief,
+  requirements; PREP_DAILY_LIMIT (default 10), usage "interview_prep". js/prepsteps.js — "hk.prep" storage (synced by
+  learnsync.js), prepSteps(), requirementsOf(), dayChecklist(), countdown(), prepCount() (tracker card, Home), no DOM.
+  The morning e-mail lists what is left per interview: supabase/functions/follow-up-reminders/left.mjs (same rules, Node-tested)
 - js/mockdelivery.js — the report's delivery measures (pace, filler words, hedging, I / we, numbers, length), no DOM
 - js/bodylang.js — body language on the device while the learner answers, camera on (MediaPipe Face Landmarker, self-hosted
   in js/vendor/mediapipe/ by scripts/copy-mediapipe.mjs, ~19 MB, gitignored, cached in CI, skipped by sw.js): face
@@ -459,7 +463,7 @@ Read the header comment of any file before modifying it; update the header if be
   (cv-tailor: AI CV rewrite with Claude, today's date and faithfulness rules in the prompt, removed[] for what was left
   out, then cv-tailor/checks.mjs checks the answer without AI (numbers, years, employers, schools, certifications,
   contacts, language, tense, length; plain JS also tested in Node by the smoke tests) and asks Claude once more when
-  something is invented (same request, not counted again in the daily limit); explain-mistake: why a course answer is wrong, "Ask about this lesson" (mode "ask") and the mock interview (mode "interview"), Claude Sonnet 5.5; follow-up-reminders: the opt-in daily e-mail, called by .github/workflows/reminders.yml; search-alerts: the opt-in offer
+  something is invented (same request, not counted again in the daily limit); explain-mistake: why a course answer is wrong, "Ask about this lesson" (mode "ask") and the mock interview (mode "interview"), Claude Sonnet 5.5; follow-up-reminders: the opt-in daily e-mail (interviews come with what is left to prepare, left.mjs), called by .github/workflows/reminders.yml; search-alerts: the opt-in offer
   alerts e-mail, called by the same workflow until nothing remains; live-interview: Anna's tokens (Simli + Gemini Live),
   LIVE_DAILY_LIMIT a day, usage kind "mock_live", migration 20261204000100)
 - scripts/gen-pages.mjs — static, indexable course and career pages (EN + FR, JSON-LD Course / FAQPage) + sitemap.xml at

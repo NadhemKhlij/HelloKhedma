@@ -118,9 +118,9 @@ export default function CvCheck() {
         </Card>
 
         {report ? (
-          <Grid columns={{ minWidth: 340 }} gap={6} align="start">
+          <Grid columns={{ minWidth: 340, max: 2, repeat: "fit" }} gap={6} align="start">
             <Card>
-              <VStack gap={4}>
+              <VStack gap={4} hAlign="stretch">
                 <Heading level={2}>Your CV score</Heading>
                 <HStack gap={2} vAlign="end">
                   <Heading level={2} type="display-1">{report.score}</Heading>
@@ -143,7 +143,7 @@ export default function CvCheck() {
                   {fixes.length ? (
                     <List hasDividers edge="flush">
                       {fixes.map((c, i) => (
-                        <ListItem key={i} align="start" label={c.text} description={c.fix}
+                        <ListItem key={i} align="start" label={c.text} description={<Text type="supporting">{c.fix}</Text>}
                           startContent={<Badge label={`+${c.gain}`} variant={c.gain >= 8 ? "error" : c.gain >= 4 ? "warning" : "neutral"} />} />
                       ))}
                     </List>

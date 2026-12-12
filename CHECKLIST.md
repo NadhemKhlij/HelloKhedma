@@ -1,6 +1,12 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-12, scheduled run), branch `claude/happy-hopper-we10r0`:** two job-search problems found in
+  the Supabase logs. 1. Careerjet refuses every call ("Unauthorized access from IP", Supabase now calls from changing
+  Amazon addresses): a refusal now pauses Careerjet for an hour like a used-up quota, so visitors stop seeing "Careerjet
+  is unavailable", and the log says what to do (owner: O79). 2. Each guest search asked Supabase Auth to check the
+  public anon key (403 "missing sub claim" in the auth logs, 30-50 ms lost): only a signed-in user's token is checked
+  now. Needs the owner's go to merge, then a job-search deploy (O79).
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares
@@ -99,6 +105,7 @@ Update this file whenever an item changes. Last update: 2026-10-29.
 
 | # | Where | Task | Why it matters | Links / details |
 |---|---|---|---|---|
+| O79 | careerjet.com → publisher account (API / IP settings), or Careerjet's contact form | Careerjet refuses every search since 2026-12-11: "Unauthorized access from IP" with a different Amazon address each time (15.188.51.136, 3.134.106.97, 34.239.226.209). Supabase no longer calls from the single IP declared (32.202.203.66). Ask Careerjet to check the key and the Referer (hellokhedma.io) only, or to accept several IPs; declaring one more IP will not last | Careerjet is the main source for many countries and Tunisia; until then it is skipped (branch `claude/happy-hopper-we10r0` pauses it for an hour after a refusal instead of showing visitors "Careerjet is unavailable") | Then GitHub → Actions → "Deploy Supabase function" → job-search, from main once the branch is merged |
 | O77 | GitHub → Actions → "Deploy Supabase function" → explain-mistake, branch main, once the interview prep plan is published (or tell Claude "deploy explain-mistake") | Deploy explain-mistake for the interview prep plan (2026-12-09): mode "prep" = "🤖 Questions this recruiter is likely to ask" on #/prep/<card>; also logs "Anthropic refused the API key" when a key expires | Until then that one button says the AI is unavailable; the other four prep steps work without it | Optional secret PREP_DAILY_LIMIT (default 10 a day); no migration (usage kind "interview_prep") |
 | O76 | GitHub → Actions → "Deploy Supabase function" → explain-mistake, from main once branch `claude/happy-hopper-ji85t7` is merged (or tell Claude "deploy explain-mistake") | Deploy explain-mistake with prompt caching on the mock interview turns (roadmap #19, 2026-12-07) | The repeated part of each turn (instructions, offer, questions) is then billed at a twentieth of the input price; the admin page shows the cache reads | No secret or limit change; nothing changes for learners |
 | O72 | GitHub → Actions → "Deploy Supabase function" → explain-mistake, branch main (or tell Claude "deploy explain-mistake") | Optional: redeploy explain-mistake so the written report of a call with Anna names her (2026-12-04) | Until then the report works, but the AI sees the interviewer as "Sarah" in the transcript | No secret or limit change |

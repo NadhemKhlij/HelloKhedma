@@ -68,7 +68,9 @@
 // source's answer is saved on its own ("s1|<source>|…", see SOURCE_TTL_H), with the place and title normalised, so a search
 // only calls the sources with nothing fresh saved; source calls and saved answers are counted per day ('source_call',
 // 'source_saved', count_usage_n(), migration 20261109000400, admin page). A source answering 429 (JSearch's monthly quota
-// used up) is skipped for an hour ("pause|<source>" row, PAUSE_MS) instead of being asked again on every search. Each allowed search
+// used up) is skipped for an hour ("pause|<source>" row, PAUSE_MS) instead of being asked again on every search; so is
+// Careerjet when it refuses the calling server's IP (403 "Unauthorized access from IP", 2026-12-12: Supabase now calls from
+// changing AWS addresses, so a single declared IP no longer matches; the log names the IP to declare). Each allowed search
 // also bumps the anonymous daily counter usage_daily (count_usage(), migration 20261106000200, admin page). Guests are
 // limited per IP stored only as a SHA-256 hash, purged after 24 h, as stated in the privacy policy.
 // Deploying from the dashboard: paste from a commit-pinned raw GitHub link (the plain raw link is cached ~5 min).
@@ -151,6 +153,9 @@ const SOURCE_TTL_H: Partial<Record<string, number>> = {
 };
 // A source that answered 429 (quota reached, too many requests) is not called again for this long ("pause|<source>").
 const PAUSE_MS = 3600_000;
+// Answers that pause a source the same way: quota / too many requests, and Careerjet refusing our server's IP address
+// (every visitor would get "Careerjet is unavailable" until the IP is declared in the Careerjet publisher account).
+const PAUSING = / returned 429\b|Careerjet returned 403: Unauthorized access from IP/;
 // Sources an offer alert never calls (see alertRun).
 const ALERT_SKIP = new Set(["jsearch", "jooble", "careerjet"]);
 // Rows older than this are deleted (salary statistics are kept 24 h too).
@@ -178,9 +183,19 @@ async function ipHash(ip: string): Promise<string> {
   const sig = await crypto.subtle.sign("HMAC", await hmacKey, new TextEncoder().encode(ip));
   return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+// Only a signed-in user's token (a JWT with a subject) is checked with Supabase Auth: guests send the public anon key,
+// which Auth refuses with 403 "missing sub claim" (a wasted call of 30-50 ms and a warning in the auth logs per search).
+function isUserToken(token: string): boolean {
+  try {
+    const part = token.split(".")[1];
+    if (!part) return false;
+    const claims = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=")));
+    return typeof claims?.sub === "string" && claims.sub.length > 0;
+  } catch { return false; }
+}
 async function rateBucket(req: Request): Promise<{ bucket: string; limit: number }> {
   const token = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
-  if (admin && token) {
+  if (admin && token && isUserToken(token)) {
     const { data } = await admin.auth.getUser(token);
     if (data?.user) return { bucket: `user:${data.user.id}`, limit: LIMIT_USER };
   }
@@ -584,7 +599,9 @@ const CAREERJET_LOCALES: Record<string, string> = {
   tn: "fr_TN", // optioncarriere.tn (2026-12-02: to confirm with a live search; remove if Careerjet refuses it)
 };
 // Careerjet checks three things (2026-12-02): the key (Basic auth), the calling server's IP (declared in the publisher
-// account: job-search answered from 32.202.203.66) and the Referer, which must be the site declared there.
+// account: job-search answered from 32.202.203.66) and the Referer, which must be the site declared there. Since
+// 2026-12-11 Supabase calls from changing AWS addresses (15.188.51.136, 3.134.106.97, 34.239.226.209…), each refused:
+// the refusal pauses Careerjet for an hour (PAUSING) and the log line says what the owner can do.
 const CAREERJET_REFERER = (Deno.env.get("SITE_URL") || "https://hellokhedma.io").replace(/\/?$/, "/");
 async function careerjet(q: string, where: string, country: string, page: number, f: Filters, _alt = "", ctx?: Ctx): Promise<Job[]> {
   const key = Deno.env.get("CAREERJET_API_KEY");
@@ -596,7 +613,13 @@ async function careerjet(q: string, where: string, country: string, page: number
       url.searchParams.set(k, v);
     }
     const res = await fetch(url, { headers: { Authorization: `Basic ${btoa(`${key}:`)}`, Accept: "application/json", Referer: CAREERJET_REFERER } });
-    if (!res.ok) throw new Error(`Careerjet returned ${res.status}: ${(await providerMessage(res)).slice(0, 120)}`);
+    if (!res.ok) {
+      const msg = (await providerMessage(res)).slice(0, 120);
+      if (res.status === 403 && /Unauthorized access from IP/i.test(msg)) {
+        console.error("Careerjet refuses this server's IP: declare it in the Careerjet publisher account, or ask Careerjet to check the key and Referer only (Supabase's outgoing IP changes).");
+      }
+      throw new Error(`Careerjet returned ${res.status}: ${msg}`);
+    }
     return await res.json();
   };
   let data = await call(where);
@@ -781,8 +804,9 @@ Deno.serve(async (req) => {
     const fresh = used.map((p, i) => [p, results[i]] as const)
       .filter(([p, r]) => SOURCE_TTL_H[p] && !saved.has(p) && !paused.has(p) && r.status === "fulfilled");
     const now = new Date().toISOString();
-    // A source that answered 429 (too many requests, quota reached: JSearch's 200 a month) is paused for PAUSE_MS.
-    const limited = used.filter((p, i) => results[i].status === "rejected" && / returned 429\b/.test(String((results[i] as PromiseRejectedResult).reason?.message)));
+    // A source that answered 429 (too many requests, quota reached: JSearch's 200 a month) or refused our IP (Careerjet)
+    // is paused for PAUSE_MS.
+    const limited = used.filter((p, i) => results[i].status === "rejected" && PAUSING.test(String((results[i] as PromiseRejectedResult).reason?.message)));
     if (limited.length) {
       const { error } = await admin.from("job_search_cache").upsert(limited.map((p) => ({ key: `pause|${p}`, results: {}, created_at: now })));
       if (error) console.error("pause write failed:", error.message);

@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
+import { Layout } from "@astryxdesign/core/Layout";
 import { VStack } from "@astryxdesign/core/VStack";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Grid } from "@astryxdesign/core/Grid";
@@ -87,7 +88,8 @@ export default function CvCheck() {
         />
       }
     >
-      <VStack gap={6} padding={6} maxWidth={1120} width="100%" style={{ marginInline: "auto" }}>
+      <Layout height="auto" contentWidth={1120} padding={6}>
+      <VStack gap={6}>
         <VStack gap={2}>
           <Heading level={1} type="display-2">CV check</Heading>
           <Text type="large" color="secondary">Your CV stays on this device: nothing is sent or saved.</Text>
@@ -181,6 +183,7 @@ export default function CvCheck() {
             description="Upload a PDF, paste its text, or try the example CV for the selected path." />
         )}
       </VStack>
+      </Layout>
     </AppShell>
   );
 }

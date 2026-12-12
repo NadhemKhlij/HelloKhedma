@@ -1,4 +1,4 @@
-// Trial page (branch try-react-astryx): the CV check of #/cv rebuilt in React with Astryx components (Chocolate theme).
+// Trial page (branch try-react-astryx): the CV check of #/cv rebuilt in React with Astryx components (Stone theme).
 // The scoring is the site's own code, imported unchanged: js/atsscore.js atsReport() and js/ats.js (skills, PDF reading).
 // Paths and their CV keywords come from supabase/seed.sql (scripts/paths-from-seed.mjs → src/paths.json); no Supabase
 // call, no account, nothing saved or sent: the CV stays in the page, as on the live site.

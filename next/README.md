@@ -1,6 +1,6 @@
 # React + Astryx trial (branch `try-react-astryx`)
 
-A test of moving HelloKhedma's frontend to React 19 with the Astryx design system (Chocolate theme), one page at a time.
+A test of moving HelloKhedma's frontend to React 19 with the Astryx design system (Stone theme), one page at a time.
 Not part of the live site and not merged into main.
 
 - **Page rebuilt:** CV check (`#/cv`), in `src/CvCheck.jsx`, with Astryx components only.

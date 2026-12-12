@@ -1,4 +1,4 @@
-// Trial entry (branch try-react-astryx): Astryx base styles, the Chocolate theme, then the CV check page.
+// Trial entry (branch try-react-astryx): Astryx base styles, the Stone theme, then the CV check page.
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import { StrictMode } from "react";

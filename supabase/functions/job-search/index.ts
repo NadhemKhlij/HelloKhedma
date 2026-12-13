@@ -13,9 +13,11 @@
 //   La bonne alternance (LBA_API_TOKEN, French government, work-study offers, France only): GET /api/job/v1/search with a
 //     Bearer token; no keyword search, so the career path (`path` in the request) picks ROME codes (LBA_ROMES) and the
 //     place becomes a département (Geo API); titles are then kept when they share a word with the searched titles.
-//   Careerjet (CAREERJET_API_KEY, publisher key for hellokhedma.io, ~90 country sites, no Tunisia): GET /v4/query, HTTP
+//   Careerjet (CAREERJET_API_KEY, publisher key for hellokhedma.io, ~90 country sites, Tunisia as fr_TN): GET /v4/query, HTTP
 //     Basic auth with the key as user name; its rules require the visitor's IP address and browser (user agent) with
-//     every call (privacy policy); job links go through Careerjet's click tracking (its publisher model).
+//     every call (privacy policy); job links go through Careerjet's click tracking (its publisher model). It also checks
+//     the calling server's IP: Supabase's functions call from many changing addresses (2026-12-13 logs: 13.38.52.72,
+//     34.239.226.209, 3.134.106.97…), so a refusal ("Unauthorized access from IP") pauses Careerjet like a 429.
 //
 // Free quotas (checked 2026-11-09): Adzuna 250 calls a day, JSearch 200 a month, Jooble 500 for the life of the key. So:
 //   - Adzuna asks for 50 offers a call (the maximum page size, same cost as 20);
@@ -52,7 +54,7 @@
 //   the app filters the results again, so a source without the filter is still right.
 //   country: one of COUNTRIES; covers() says which sources serve it. Tunisia ("tn", 2026-12-02): JSearch (in French),
 //   Himalayas' remote offers open to Tunisia / Africa / MENA, and Jooble as the backup (it then runs on most Tunisian
-//   searches: its quota is the limit); Careerjet (fr_TN, optioncarriere.tn); Adzuna, France Travail, La bonne alternance and Arbeitnow are skipped,
+//   searches: its quota is the limit; searched as "Tunisie", only offers placed in Tunisia kept: IN_COUNTRY, 2026-12-13); Careerjet (fr_TN, optioncarriere.tn); Adzuna, France Travail, La bonne alternance and Arbeitnow are skipped,
 //   and the salary statistics answer empty without calling Adzuna.
 //   Internship / Apprenticeship (owner request 2026-11-28, "stages" on Offers): the words of the country's language
 //   (TRAINEE_WORDS) go to Adzuna as what_or (at least one of them, the job title still required), are added to Jooble's
@@ -418,11 +420,21 @@ const COUNTRY_NAMES: Record<string, string> = {
   at: "Austria", be: "Belgium", ch: "Switzerland", es: "Spain", it: "Italy", pl: "Poland", br: "Brazil", in: "India",
   nz: "New Zealand", sg: "Singapore", za: "South Africa", mx: "Mexico", tn: "Tunisia",
 };
+// Places that prove an offer is in Tunisia (2026-12-13: Jooble answered "Tunisia" with nothing, and the retry without a
+// location brought offers from France and the United States, shown as Tunisian): every governorate, the main business
+// areas and the country's names, compared without accents. A Tunisian search keeps only the offers whose place is one.
+const IN_COUNTRY: Record<string, RegExp> = {
+  tn: /\b(tunisi[ae]|tunisie|tunis|ariana|ben arous|manouba|la marsa|lac|charguia|el ghazala|nabeul|hammamet|zaghouan|bizerte|beja|jendouba|kef|siliana|sousse|monastir|mahdia|sfax|kairouan|kasserine|sidi bouzid|gabes|medenine|djerba|zarzis|tataouine|gafsa|tozeur|kebili|enfidha|megrine|sahloul)\b/,
+};
+const placeIn = (country: string, place: unknown) => !IN_COUNTRY[country] || IN_COUNTRY[country].test(fold(String(place ?? "")));
+// The country's name as its own job sites write it (Jooble's Tunisian offers are in French).
+const LOCAL_NAMES: Record<string, string> = { tn: "Tunisie" };
 async function jooble(q: string, where: string, country: string, page: number, f: Filters): Promise<Job[]> {
   const key = Deno.env.get("JOOBLE_API_KEY");
   if (!key) throw new Error("Jooble is not configured (JOOBLE_API_KEY).");
   const host = (Deno.env.get("JOOBLE_HOST") || "jooble.org").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-  const location = where ? (country === "fr" || !COUNTRY_NAMES[country] ? where : `${where}, ${COUNTRY_NAMES[country]}`) : COUNTRY_NAMES[country] ?? "";
+  const countryName = LOCAL_NAMES[country] ?? COUNTRY_NAMES[country] ?? "";
+  const location = where ? (country === "fr" || !countryName ? where : `${where}, ${countryName}`) : countryName;
   const call = async (loc: string) => {
     const res = await fetch(`https://${host}/api/${encodeURIComponent(key)}`, {
       method: "POST",
@@ -432,10 +444,20 @@ async function jooble(q: string, where: string, country: string, page: number, f
     if (!res.ok) throw new Error(`Jooble (${host}) returned ${res.status}: ${(await providerMessage(res)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 100)}`);
     return await res.json();
   };
-  let data = await call(location);
-  // An empty answer with a country name as the location: try again without a location (some keys are tied to one
-  // country site, which then searches its own country).
-  if (!(data?.jobs ?? []).length && location && !where) data = await call("");
+  // Where to look, in order, until offers come back that are really in the country (at most 3 calls: the key has 500 for
+  // its whole life). A country whose places can be checked (IN_COUNTRY, Tunisia): "Tunis, Tunisie", the city alone, the
+  // country (its own name, then the English one), and last no location (some keys are tied to one country site), the
+  // offers from elsewhere being dropped each time.
+  // Other countries keep the earlier rule: the place asked, then (no city asked) no location.
+  const tries = !IN_COUNTRY[country] ? (where || !location ? [location] : [location, ""])
+    : [location, where, where ? countryName : "", COUNTRY_NAMES[country] ?? "", "-"]
+      .filter((x, i, a) => x && a.indexOf(x) === i).map((x) => (x === "-" ? "" : x)).slice(0, 3);
+  let data: Raw = null;
+  for (const loc of tries) {
+    data = await call(loc);
+    if (Array.isArray(data?.jobs)) data.jobs = data.jobs.filter((x: Raw) => placeIn(country, x?.location));
+    if (data?.jobs?.length) break;
+  }
   if (!Array.isArray(data?.jobs) || !data.jobs.length) {
     // Said in the app's search message (and not cached): helps to see a wrong host or key setting at once.
     throw new Error(`Jooble (${host}) found no offer for "${q}"${location ? ` in "${location}"` : ""} (totalCount: ${data?.totalCount ?? "?"}; answer fields: ${
@@ -781,8 +803,11 @@ Deno.serve(async (req) => {
     const fresh = used.map((p, i) => [p, results[i]] as const)
       .filter(([p, r]) => SOURCE_TTL_H[p] && !saved.has(p) && !paused.has(p) && r.status === "fulfilled");
     const now = new Date().toISOString();
-    // A source that answered 429 (too many requests, quota reached: JSearch's 200 a month) is paused for PAUSE_MS.
-    const limited = used.filter((p, i) => results[i].status === "rejected" && / returned 429\b/.test(String((results[i] as PromiseRejectedResult).reason?.message)));
+    // A source that answered 429 (too many requests, quota reached: JSearch's 200 a month) is paused for PAUSE_MS, and so
+    // is Careerjet refusing the calling server's IP (2026-12-13: Supabase calls from many changing addresses, so one
+    // declared IP is refused most of the time; the pause keeps searches quick and their message clean until that is fixed).
+    const PAUSES = / returned 429\b|Careerjet returned 403: Unauthorized access from IP/;
+    const limited = used.filter((p, i) => results[i].status === "rejected" && PAUSES.test(String((results[i] as PromiseRejectedResult).reason?.message)));
     if (limited.length) {
       const { error } = await admin.from("job_search_cache").upsert(limited.map((p) => ({ key: `pause|${p}`, results: {}, created_at: now })));
       if (error) console.error("pause write failed:", error.message);

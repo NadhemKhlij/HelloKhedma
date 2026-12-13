@@ -232,6 +232,7 @@ export async function renderAdmin() {
       tile(t("Interview coach: AI feedback"), num(daily(s.usage_daily || [], "coach_answer").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
       tile(t("Interview coach: live sessions"), num(daily(s.usage_daily || [], "coach_live").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
       tile(t("Interview prep: AI questions for a job"), num(daily(s.usage_daily || [], "interview_prep").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
+      tile(t("Interview briefings written by the AI"), num(daily(s.usage_daily || [], "interview_briefing").reduce((x, p) => x + p.n, 0)), t("last 30 days")),
       (() => { // job-search: source answers reused from the database vs calls to a source (migration 20261109000400)
         const sum = (k) => daily(s.usage_daily || [], k).reduce((x, p) => x + p.n, 0), hits = sum("source_saved"), all = hits + sum("source_call");
         return tile(t("Job source calls saved"), all ? `${Math.round((100 * hits) / all)}%` : "–", t("{hits} of {all} answers reused, 30 days", { hits: num(hits), all: num(all) }));

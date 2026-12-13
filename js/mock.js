@@ -88,7 +88,7 @@ const L = lang === "fr" ? "fr" : "en";
 // The interviewers. Sarah: drawn portrait (icons/interviewers/sarah*.svg). Nadhem (owner's choice 2026-12-03, in place
 // of the drawn Mehdi): a 3D avatar of HelloKhedma's founder (interviewer3d.js; model and resting head / eyes from the
 // private repository 3D-AVATAR), with a still picture of it for the set-up page and as the fallback.
-const INTERVIEWERS = {
+export const INTERVIEWERS = {
   Sarah: { gender: "F", pic: "sarah" },
   // Anna (2026-12-04): the live video interviewer (js/livecall.js), signed-in users; a placeholder picture on the set-up page.
   Anna: { gender: "F", live: true, still: "icons/interviewers/anna.webp" },
@@ -104,8 +104,8 @@ const is3d = (name) => !!INTERVIEWERS[name]?.model;
 // Interviews saved before 2026-12-03 name Mehdi: same voice, Nadhem's face.
 // A live call: Anna always; a 3D interviewer when "Live conversation" is ticked (signed in).
 const isLive = (o) => !!INTERVIEWERS[o.who]?.live || (is3d(o.who) && !!o.liveTalk);
-const interviewerOf = (name) => (name === "Mehdi" ? "Nadhem" : INTERVIEWERS[name] ? name : "Sarah");
-const isMale = (name) => INTERVIEWERS[interviewerOf(name)].gender === "M";
+export const interviewerOf = (name) => (name === "Mehdi" ? "Nadhem" : INTERVIEWERS[name] ? name : "Sarah");
+export const isMale = (name) => INTERVIEWERS[interviewerOf(name)].gender === "M";
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 const VIDEO = { facingMode: "user", width: { ideal: 640 } };
 const ERRORS = {

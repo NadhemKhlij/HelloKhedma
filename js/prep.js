@@ -22,6 +22,7 @@
 //      email (letters.js).
 //   8. The day before: a checklist for the format (prepsteps.js dayChecklist); the morning e-mail reminder lists what is
 //      left (follow-up-reminders, left.mjs).
+// "▶ Watch my interview briefing" opens the narrated briefing (js/briefing.js, #/briefing/<card id>).
 // The one-page cheat sheet (sheetOf): interview details, pitch, what they need, stories, topics, chosen questions, notes;
 // on the page, as a .txt file, or printed / saved as PDF by the browser (css/input.css html[data-print="sheet"]).
 // AI (signed-in users, notice before the first send, "hk.prepOk"): "🤖 Prepare this interview with the AI": explain-mistake
@@ -72,7 +73,7 @@ export function jobQuestions({ ai = null, role = [], tech = [], behavioral = [],
 }
 
 const content = new Map(); // path id -> { common, own, tech }
-async function contentOf(pathId) {
+export async function contentOf(pathId) {
   if (content.has(pathId)) return content.get(pathId);
   await loadCourseIndex();
   const get = (f) => fetchContent("content/interview/", f);
@@ -84,9 +85,9 @@ async function contentOf(pathId) {
 }
 
 /* ---------- AI ---------- */
-async function ai(body) {
+export async function ai(body, mode = "prep") {
   if (!sb) throw Object.assign(new Error("offline"), { code: "unreachable" });
-  const { data, error } = await sb.functions.invoke("explain-mistake", { body: { mode: "prep", lang: L, ...body } });
+  const { data, error } = await sb.functions.invoke("explain-mistake", { body: { mode, lang: L, ...body } });
   if (error) {
     let msg = error.message, code;
     try { const j = await error.context.json(); msg = j.error || msg; code = j.code; } catch { /* keep the message */ }
@@ -96,7 +97,7 @@ async function ai(body) {
   }
   return data;
 }
-const aiError = (e) => (ERRORS[e.code] ? t(ERRORS[e.code]) : t("The AI request failed: {msg}", { msg: e.message }));
+export const aiError = (e) => (ERRORS[e.code] ? t(ERRORS[e.code]) : t("The AI request failed: {msg}", { msg: e.message }));
 
 /* ---------- page ---------- */
 const fmtDateTime = (d) => new Date(d).toLocaleString(LOCALE, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
@@ -425,6 +426,11 @@ function draw(root, card, pathId, c) {
       h("div", { class: "prep-bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": total, "aria-valuenow": n, "aria-label": t("Preparation") },
         h("span", { style: `width:${Math.round((n / total) * 100)}%` })),
       h("p", { class: "mute text-sm", id: "prepProgress" }, n === total ? t("All {total} steps done: you are ready. Good luck!", { total }) : t("{n} of {total} steps done.", { n, total }))),
+    h("a", { href: `#/briefing/${card.id}`, class: "panel flex flex-wrap items-center gap-3 no-underline", id: "prepBriefing" },
+      h("span", { class: "text-2xl", "aria-hidden": "true" }, "▶"),
+      h("span", { class: "grid" }, h("b", {}, t("Watch my interview briefing")),
+        h("span", { class: "mute text-sm" }, rec.briefing ? t("Narrated by your coach: the role, example situations, questions and example answers.")
+          : t("Narrated by your coach: the role, the likely questions and example answers. Signed in, the AI writes it for this offer.")))),
     sheetBox,
     h("ol", { class: "grid gap-4" }, s1, s2, s3, s4, s5, s6, s7, s8));
 }

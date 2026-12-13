@@ -2918,3 +2918,75 @@ test("landing: shown before Supabase answers", async ({ page }) => {
   await expect(fp.locator("#homeWelcome")).toBeEmpty(); // a newcomer from a "?path=" link skips it, as before
   await fresh.close();
 });
+
+// Interview briefing (#/briefing/<card id>, js/briefing.js, owner 2026-12-13): a narrated walk-through played in the page.
+// A seeded AI script (rec.briefing), voice off: each scene stays for its reading time; a question stops on "Your turn",
+// Continue gives the example answer; chapters jump; the end panel. Without the AI, scriptOf() uses the path's model answers.
+test("interview briefing: narrated scenes, your-turn pause, chapters, end", async ({ page }) => {
+  const axe = async (where) => {
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    return r.violations.filter((x) => ["serious", "critical"].includes(x.impact)).map((v) => `${where} ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
+  };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("seeded")) return;
+    localStorage.setItem("seeded", "1");
+    localStorage.setItem("hk.path", "de");
+    const now = new Date().toISOString();
+    localStorage.setItem("hk.applications.v1", JSON.stringify([{ id: "p1", path_id: "de", title: "Data Engineer", company: "Acme", stage: "interview",
+      history: [{ stage: "interview", at: now }], created_at: now }]));
+    localStorage.setItem("hk.briefing.prefs", JSON.stringify({ who: "Sarah", voiceOn: false }));
+    localStorage.setItem("hk.prep", JSON.stringify({ p1: { at: Date.now(), format: "video", briefing: {
+      intro: "Acme hires a data engineer to run its batch pipelines.",
+      situations: [{ title: "A nightly load that kept failing", situation: "The nightly load failed twice a week.", task: "Make it reliable.",
+        action: "I added retries and data checks in Airflow.", result: "No failure in three months.", lesson: "Reliability and ownership." }],
+      answers: [{ q: "Why Acme?", answer: "Your data platform is growing and I have built one.", adapt: "Name one Acme product you use." },
+        { q: "How do you test a pipeline?", answer: "Unit tests on transforms and data checks on every load.", adapt: "" }],
+      close: "Ask about the team. Good luck!", at: Date.now() } } }));
+  });
+  await open(page, "#/prep/p1");
+  await expect(page.locator("#prepBriefing")).toBeVisible();
+  await page.locator("#prepBriefing").click();
+  await expect(page).toHaveURL(/#\/briefing\/p1$/);
+  await expect(page.locator("#h-briefing")).toHaveText("Interview briefing");
+  await expect(page.locator("#briefingAi")).toContainText("Written by the AI");
+  await expect(page.locator("#briefingBody")).toContainText("7 scenes"); // role, 1 situation, 2 × (question + answer), close
+  const problems = await axe("briefing start light");
+  await page.locator("#briefingStart").click();
+  await expect(page.locator("#briefingTitle")).toHaveText("Data Engineer · Acme");
+  await expect(page.locator("#briefingCaption")).toContainText("batch pipelines");
+  await page.locator("#briefingPlay").click(); // pause
+  await expect(page.locator("#briefingPlay")).toHaveAttribute("aria-label", "Play");
+  await page.locator("#briefingNext").click();
+  await expect(page.locator("#briefingTitle")).toHaveText("A nightly load that kept failing");
+  await expect(page.locator("#briefingPoints")).toContainText("Result: No failure in three months.");
+  await expect(page.locator("#briefingCount")).toHaveText("2 / 7");
+  // A question: asked, then "Your turn" once it has been read, then the example answer.
+  await page.locator('[data-chapter="questions"]').click();
+  await expect(page.locator("#briefingTitle")).toHaveText("Question 1 of 2");
+  await expect(page.locator('[data-chapter="questions"]')).toHaveAttribute("aria-current", "true");
+  await page.locator("#briefingPlay").click(); // play
+  await expect(page.locator("#briefingTurn")).toBeVisible({ timeout: 10000 });
+  problems.push(...await axe("briefing player light"));
+  await page.locator("#briefingContinue").click();
+  await expect(page.locator("#briefingTitle")).toHaveText("An example answer");
+  await expect(page.locator("#briefingPoints")).toContainText("Make it yours: Name one Acme product you use.");
+  await page.locator("#briefingPlay").click(); // pause
+  await page.locator('[data-chapter="close"]').click();
+  await expect(page.locator("#briefingTitle")).toHaveText("Before you go");
+  await page.locator("#briefingNext").click();
+  await expect(page.locator("#briefingEnd")).toBeVisible();
+  await page.emulateMedia({ colorScheme: "dark" });
+  problems.push(...await axe("briefing dark"));
+  await page.emulateMedia({ colorScheme: "light" });
+  expect(problems).toEqual([]);
+  // Leaving the page stops it; without the AI the script uses the path's model answers.
+  await page.locator("#briefingEnd a").click();
+  await expect(page).toHaveURL(/#\/prep\/p1$/);
+  const s = await page.evaluate(async () => {
+    const { scriptOf } = await import("./js/briefing.js");
+    return scriptOf({ card: { title: "Data Engineer" }, questions: [{ q: "Tell me about a pipeline.", model: "I built one." }, { q: "No model" }], ask: ["What is the team like?"] })
+      .map((x) => [x.chapter, x.title, !!x.turn]);
+  });
+  expect(s).toEqual([["role", "Data Engineer", false], ["questions", "Question 1 of 1", true], ["questions", "An example answer", false], ["close", "Before you go", false]]);
+});

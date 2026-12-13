@@ -2,7 +2,7 @@
 // sub-pages) and moves focus to the page title. An unknown "#/…" address (audit 2026-11-23 P2: it showed Home with no
 // message and kept the wrong address) shows Home with "Page not found" and corrects the address to "#/"; anything that
 // is not "#/…" shows Home, untouched, so supabase-js can read "#access_token=..." after a magic link. Also refreshes pages that depend on data changed elsewhere.
-// Sub-pages (course, AI track, review, skill check, project, interview, mock interview, interview coach, interview prep for one application, admin) are loaded on their first visit with a
+// Sub-pages (course, AI track, review, skill check, project, interview, mock interview, interview coach, interview prep for one application, its narrated briefing, admin) are loaded on their first visit with a
 // dynamic import (functional audit of 2026-11-23, P3: every visit loaded all of them); PAGES caches each module.
 import { $, toast } from "./lib.js";
 import { t } from "./i18n.js";
@@ -16,17 +16,18 @@ import { maybeAutoSearch } from "./offers.js";
 const PAGES = {
   course: () => import("./courses.js"), ai: () => import("./aitrack.js"), review: () => import("./review.js"),
   skillcheck: () => import("./skillcheck.js"), project: () => import("./projects.js"), interview: () => import("./interview.js"),
-  admin: () => import("./admin.js"), mock: () => import("./mock.js"), coach: () => import("./coach.js"), prep: () => import("./prep.js"),
+  admin: () => import("./admin.js"), mock: () => import("./mock.js"), coach: () => import("./coach.js"), prep: () => import("./prep.js"), briefing: () => import("./briefing.js"),
 };
 const page = (name) => PAGES[name]();
+let briefingOpen = false;
 
 const ROUTES = {
   home: "Home", offers: "Offers", training: "Training", cv: "CV check", applications: "My applications", course: "Course",
   account: "Your account & data", legal: "Legal notice", privacy: "Privacy policy", interview: "Interview prep",
   project: "Portfolio project", ai: "AI engineer track", admin: "Site statistics", review: "Review today", skillcheck: "Skill check",
-  mock: "Mock interview", coach: "Interview coach", prep: "Prepare for this interview",
+  mock: "Mock interview", coach: "Interview coach", prep: "Prepare for this interview", briefing: "Interview briefing",
 };
-const NAV_OF = { course: "training", project: "training", ai: "training", admin: "account", review: "training", skillcheck: "training", mock: "interview", coach: "interview", prep: "applications" }; // which nav tab is highlighted for sub-pages
+const NAV_OF = { course: "training", project: "training", ai: "training", admin: "account", review: "training", skillcheck: "training", mock: "interview", coach: "interview", prep: "applications", briefing: "applications" }; // which nav tab is highlighted for sub-pages
 export const coursesReady = loadCourseIndex();
 
 const routeOf = () => {
@@ -50,6 +51,7 @@ export function showRoute(moveFocus) {
   });
   document.title = r === "home" ? t("HelloKhedma: job offers, CV score, AI mock interviews and free courses") : `${t(ROUTES[r])} · HelloKhedma`;
   if (moveFocus) window.scrollTo(0, 0);
+  if (r !== "briefing" && briefingOpen) page("briefing").then((m) => m.stopBriefing()); // the narrated briefing goes quiet when left
   if (r === "course") {
     Promise.all([coursesReady, page("course")]).then(([, m]) => m.renderCourse(param)).then(() => { if (moveFocus) $("#h-course")?.focus({ preventScroll: true }); });
   } else if (r === "ai") {
@@ -62,6 +64,9 @@ export function showRoute(moveFocus) {
     if (path()) page("mock").then((m) => m.renderMock()).then(() => { if (moveFocus) $("#h-mock")?.focus({ preventScroll: true }); });
   } else if (r === "coach") {
     if (path()) page("coach").then((m) => m.renderCoach()).then(() => { if (moveFocus) $("#h-coach")?.focus({ preventScroll: true }); });
+  } else if (r === "briefing") {
+    briefingOpen = true;
+    page("briefing").then((m) => m.renderBriefing(param)).then(() => { if (moveFocus) $("#h-briefing")?.focus({ preventScroll: true }); });
   } else if (r === "prep") {
     page("prep").then((m) => m.renderPrep(param)).then(() => { if (moveFocus) $("#h-prep")?.focus({ preventScroll: true }); });
   } else if (r === "project") {
@@ -96,4 +101,5 @@ export function refreshInterview() {
   // The prep plan of one application (a link or a reload draws it before the cards are loaded; sign-in changes it).
   const { r, param } = routeOf();
   if (r === "prep") page("prep").then((m) => m.renderPrep(param));
+  if (r === "briefing" && !document.querySelector("#briefingBody .briefing-room")) page("briefing").then((m) => m.renderBriefing(param));
 }

@@ -7,6 +7,7 @@
 // A step with a course_id (migration 20261109000600, seed "HelloKhedma courses on the roadmaps") opens our course and shows
 // its progress; its outside resource becomes an optional extra. It counts as done when ticked or when the course is
 // finished (stepDone), and the study plan lists each course once, with the time left in it.
+// "My certifications" (certs.js, ROADMAP 4.6): a passed certification linked to a certification step also ticks it.
 import { $, h, safeUrl, ls } from "./lib.js";
 import { activityStrip, lastCourse, logActivity, streak } from "./activity.js";
 import { t, tn, LOCALE, localize } from "./i18n.js";
@@ -17,6 +18,7 @@ import { renderCourseList, courseForSkill, courseMeta } from "./catalog.js";
 import { renderHome } from "./home.js";
 import { renderProjectList } from "./projects.js";
 import { dueCards, passedCourses } from "./srs.js";
+import { certPassed, renderCerts } from "./certs.js";
 
 export const PROG_KEY = "hk.progress.v2";
 const LEVEL = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" };
@@ -25,7 +27,7 @@ export const stepsOf = (tr) => tr.training_steps || [];
 let waitedCourses = false;
 // Our course for a step (null without one, or when the course list is not loaded yet).
 export const stepCourse = (s) => (s.course_id ? courseMeta(s.course_id) : null);
-export const stepDone = (s) => state.done.has(s.id) || (stepCourse(s)?.done ?? 0) >= 1;
+export const stepDone = (s) => state.done.has(s.id) || (stepCourse(s)?.done ?? 0) >= 1 || (s.kind === "certification" && certPassed(s.id));
 
 export async function loadTracks() {
   const { data, error } = await sb.from("training_tracks")
@@ -153,6 +155,7 @@ function renderTracks() {
     stepsOf(tr).length && stepsOf(tr).every(stepDone) ? "done" : tr === current ? "current" : "todo", i))));
   renderHub();
   renderStudyPlan();
+  renderCerts($("#certs"), all, () => { renderTracks(); renderHome(); });
 }
 
 // "My learning": streak, XP, this week's study days and the course to resume.

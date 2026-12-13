@@ -160,7 +160,7 @@ Done (2026-10-29): 4.3 weekly study plan on the Training page (courses for CV ga
 | 4.4 | Interview prep per path: question bank, STAR story builder, model answers | Interviews are where offers are won | M |
 | 4.4b | Interview stages and take-home tasks per path (screen → technical → case → final), common take-home exercises, red flags on the employer side (EN + FR content) | Know what each round looks like before it happens | M |
 | 4.5 | Portfolio project briefs per path with evaluation checklist | Proof beats certificates | M |
-| 4.6 | Certifications tracker (planned, booked, passed) | Clear goals | S |
+| 4.6 | Certifications tracker (planned, booked, passed) | Clear goals | S · **Built 2026-12-13** (branch claude/happy-hopper-yrb60x: "My certifications" on Training, js/certs.js) |
 | 4.7 | Skill check per path: a short placement test built from the course quizzes; passed skills count as known and the study plan skips them | Learn only what you are missing | M |
 
 ## Phase 4b: training plan (owner-approved direction, 2026-11-06)
@@ -382,8 +382,8 @@ speaking loop with the same voice (Kokoro in the browser, kokoro-js, a ~90-325 M
 - Done (2026-11-06): fonts and supabase-js self-hosted (no Google Fonts, no esm.sh); a page load reaches only Supabase.
 - Database backups (Supabase Pro) once real users rely on it.
 - Watch API quotas (JSearch free plan, Adzuna) and the rate limits in the Supabase dashboard.
-- supabase/setup-all.sql (one-shot setup for a new project) stops at the first three migrations: add the two
-  20261029 migrations to it.
+- Done (2026-12-13): supabase/setup-all.sql regenerated with every migration (the two December ones, mock interview and
+  live interview usage, were missing). Regenerate it after each new migration.
 
 ## Decisions log (so they are not reopened by accident)
 

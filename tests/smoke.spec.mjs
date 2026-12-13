@@ -350,6 +350,40 @@ test("training: roadmap steps open our own courses", async ({ page }) => {
   await expect(page.locator("#nextUp").getByRole("link", { name: "Start the course" })).toHaveAttribute("href", "#/course/dax");
 });
 
+// My certifications (certs.js, ROADMAP 4.6): a roadmap certification step is a one-click suggestion, passing it ticks the
+// step; an own certification gets an exam date and a calendar file; everything stays after a reload ("hk.certs").
+test("training: certifications tracker", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hk.path", "da"));
+  await page.route("**/rest/v1/training_tracks**", (r) => r.fulfill(fake([{ id: "da-cert", path_id: "da", title: "Portfolio and certification",
+    summary: "", outcome: "", level: "advanced", sort_order: 3, training_steps: [
+      { id: "44444444-4444-4444-4444-444444444444", title: "Microsoft Power BI Data Analyst (PL-300)", description: "Recognised if you chose Power BI.",
+        kind: "certification", provider: "Microsoft Learn", url: "https://learn.microsoft.com/", est_hours: 30, is_free: false, sort_order: 1 }] }])));
+  await open(page, "#/training");
+  const step = page.locator("#tracks button.check").first();
+  await expect(step).toHaveAttribute("aria-pressed", "false");
+  await page.locator("[data-cert-suggest]", { hasText: "PL-300" }).click();
+  const pl300 = page.locator("[data-cert^='step:']");
+  await expect(pl300).toContainText("Planned");
+  await pl300.getByLabel("Status").selectOption("passed");
+  await expect(page.locator("[data-cert^='step:']")).toContainText("🏅");
+  await expect(step).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Another certification").fill("AWS Cloud Practitioner");
+  await page.locator("#certs").getByRole("button", { name: "Add", exact: true }).click();
+  const aws = page.locator("[data-cert^='c:']");
+  await aws.getByLabel("Status").selectOption("booked");
+  const soon = new Date(Date.now() + 10 * 86_400_000), iso = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, "0")}-${String(soon.getDate()).padStart(2, "0")}`;
+  await page.locator("[data-cert^='c:']").getByLabel("Exam date").fill(iso);
+  await expect(page.locator("[data-cert^='c:']")).toContainText("Exam in 10 days");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("[data-cert^='c:']").getByRole("button", { name: "📅 Add to calendar" }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/\.ics$/);
+  await page.reload();
+  await page.waitForSelector("html[data-ready]");
+  await expect(page.locator("#certs [data-cert]")).toHaveCount(2);
+  await expect(page.locator("#certs [data-cert]").first()).toContainText("AWS Cloud Practitioner"); // the booked exam comes first
+  await page.locator("[data-cert^='c:']").getByRole("button", { name: /Remove/ }).click();
+  await expect(page.locator("#certs [data-cert]")).toHaveCount(1);
+});
+
 // Who's hiring on Home (pulse.js): Adzuna isn't called from tests, so the block is filled with a function answer.
 test("home: who's hiring, from Adzuna's top companies and regions", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("hk.welcome", "done")); // past the newcomer's landing

@@ -441,6 +441,9 @@ Read the header comment of any file before modifying it; update the header if be
   quick check (lessonChecks: cheat sheet items matched to each lesson's code and text; answers feed the reviews)
 - js/srs.js — spaced-repetition schedule of flashcards ("hk.srs") and skill check results ("hk.placement"), no DOM;
   js/review.js — "Review today" page; js/skillcheck.js — placement test (passed courses leave the study plan and gaps)
+- js/certs.js — "My certifications" on #/training (ROADMAP 4.6): planned / exam booked / passed, exam countdown and .ics,
+  credential link; roadmap certification steps as suggestions, a passed one ticks its step (training.js stepDone);
+  "hk.certs" (synced by learnsync.js, records stamped with "at", removed ones kept as { gone })
 - js/activity.js — XP, study streak, 7-day strip, last course for "Resume" (local only, "hk.activity")
 - js/interview.js — interview prep page
 - sw.js, manifest.json, icons/ — installable app and offline cache; logo: lowercase h + dot (owner's choice 2026-11-09).

@@ -844,6 +844,63 @@ $$;
 revoke all on function public.admin_stats() from public, anon;
 grant execute on function public.admin_stats() to authenticated;
 
+-- ================= supabase/migrations/20261202000100_mock_interview.sql =================
+
+-- Mock interview (#/mock, js/mock.js, 2026-12-02). Counters only: no table holds questions, answers or reports (they stay
+-- in the browser; the explain-mistake function, mode "interview", stores nothing).
+-- - usage_daily kind 'mock_interview': one per AI interview started (the function counts it, day + count only).
+-- - count_feature() kind 'mock': the page was used today in this browser (guests included), for the admin page.
+-- Keeps every earlier kind. Until this runs, the interviews work: the counter calls fail quietly. Safe to run twice.
+-- Ends with a check query (one row, both true) and padding lines for a copy from a phone.
+alter table public.usage_daily drop constraint if exists usage_daily_kind_check;
+alter table public.usage_daily add constraint usage_daily_kind_check
+  check (kind in ('job_search', 'cv_tailor', 'explain', 'explain_saved', 'ask_lesson', 'source_call', 'source_saved',
+                  'alert_search', 'alert_email', 'mock_interview'));
+
+create or replace function public.count_feature(p_kind text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if p_kind not in ('visit', 'job_search_page', 'tailor_open', 'tailor_prompt', 'tailor_signin', 'cover_letter', 'cv_check',
+                    'cv_pdf', 'tracker_add', 'lesson_done', 'quiz_done', 'review', 'interview', 'skillcheck', 'mock') then
+    return;
+  end if;
+  insert into public.feature_daily (day, kind, n) values (current_date, p_kind, 1)
+  on conflict (day, kind) do update set n = public.feature_daily.n + 1;
+end;
+$$;
+revoke all on function public.count_feature(text) from public;
+grant execute on function public.count_feature(text) to anon, authenticated;
+
+-- Check: one row, mock_interview = true and count_feature_ok = true.
+select position('mock_interview' in pg_get_constraintdef(c.oid)) > 0 as mock_interview,
+       position('''mock''' in pg_get_functiondef('public.count_feature(text)'::regprocedure)) > 0 as count_feature_ok
+from pg_constraint c where c.conname = 'usage_daily_kind_check';
+-- End of the mock interview migration.
+-- (These comment lines are padding: a copy from a phone can lose the last lines.)
+--
+--
+
+-- ================= supabase/migrations/20261204000100_mock_live.sql =================
+
+-- Live video interviewer (#/mock, Anna – live video (beta), js/livecall.js, live-interview function, 2026-12-04).
+-- Counters only: the call runs between the browser, Google (Gemini Live) and Simli; nothing of it is stored here.
+-- - usage_daily kind 'mock_live': one per live interview started (the function counts it, day + count only).
+-- The daily limit uses the existing job_search_hit() buckets ("live:<user id>"): no new table.
+-- Keeps every earlier kind. Until this runs, the live interviews work: the counter call fails quietly. Safe to run twice.
+-- Ends with a check query (one row, true) and padding lines for a copy from a phone.
+alter table public.usage_daily drop constraint if exists usage_daily_kind_check;
+alter table public.usage_daily add constraint usage_daily_kind_check
+  check (kind in ('job_search', 'cv_tailor', 'explain', 'explain_saved', 'ask_lesson', 'source_call', 'source_saved',
+                  'alert_search', 'alert_email', 'mock_interview', 'mock_live'));
+
+-- Check: one row, mock_live = true.
+select position('mock_live' in pg_get_constraintdef(c.oid)) > 0 as mock_live
+from pg_constraint c where c.conname = 'usage_daily_kind_check';
+-- End of the live interviewer migration.
+-- (These comment lines are padding: a copy from a phone can lose the last lines.)
+--
+--
+
 -- ================= supabase/seed.sql =================
 
 -- Idempotent seed: safe to re-run. Resource ids are derived from (path, kind, title),
@@ -2045,3 +2102,4 @@ select pg_temp.track_fr('sales-pipeline','Pipeline, prévisions et grands compte
  ["Excel for analysis","Excel pour l’analyse","Cours HelloKhedma : tableaux croisés dynamiques et recherches pour les reportings de pipeline et les prévisions."],
  ["Project: a pipeline analysis and next-quarter forecast","Projet : une analyse de pipeline et la prévision du trimestre suivant","Taux de transformation, cycle de vente et prévision à partir d’un vrai jeu de données CRM (voir les projets de portfolio plus bas)."],
  ["Project: a key account plan","Projet : un plan de compte stratégique","Priorités, comité d’achat, MEDDIC et plan à 90 jours pour une vraie entreprise (voir les projets de portfolio plus bas)."]]'::jsonb);
+

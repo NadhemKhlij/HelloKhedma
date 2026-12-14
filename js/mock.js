@@ -18,7 +18,7 @@
 //   evidence, clarity, feedback, a stronger version of each answer, overall verdict). Only text is sent: the answers,
 //   the questions, the job offer if any, the role and level. If an AI call fails the interview goes on without AI.
 // - Practice without AI (guests, or by choice): the same room, fixed questions, the report shows the model answers.
-// - Delivery measures (js/mockdelivery.js: pace, filler words, hedging, I/we, numbers, length) are computed here.
+// - Delivery measures (js/mockdelivery.js: pace, pauses, pitch variation and voice level from the audio (js/voicetone.js), filler words, hedging, I/we, numbers, length) are computed here.
 // - Voice answers: "Check my microphone" on the set-up page (level meter, "I can hear you", the microphone's name; the
 //   same microphone is then used by the room) and, the first time, the speech engine downloads before the first
 //   question with its progress (or the learner types instead), so the words show while the learner speaks. The room
@@ -74,6 +74,7 @@ import { state, path } from "./state.js";
 import { courseInterviewQuestions, pathBehavioral } from "./catalog.js";
 import { countFeature } from "./usage.js";
 import { delivery, PACE } from "./mockdelivery.js";
+import { MONOTONE_ST, QUIET_DB } from "./voicetone.js";
 import { voiceSupported, engineReady, loadEngine, openMic, onEngineProgress } from "./speech.js";
 import { recentOffers, offerAsText, takePractice } from "./offerpick.js";
 import { activeCv } from "./cvs.js";
@@ -693,7 +694,7 @@ function progressPanel(past) {
   const lastFive = past.slice(0, 5);
   const counts = {};
   for (const r of lastFive) for (const c of deliveryOf(r).checks) if (c.level !== "ok") counts[c.id] = (counts[c.id] || 0) + 1;
-  const TIPS = { pace: t("Your pace was off"), pauses: t("Long pauses mid-answer"), fillers: t("Many filler words"), hedges: t("Hedging (“I think”, “maybe”)"),
+  const TIPS = { pace: t("Your pace was off"), pauses: t("Long pauses mid-answer"), pitch: t("A flat, monotone voice"), volume: t("A voice too quiet"), fillers: t("Many filler words"), hedges: t("Hedging (“I think”, “maybe”)"),
     ownership: t("“We” more than “I”"), numbers: t("Too few numbers or results"), length: t("Answers too short or too long") };
   for (const [id, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
     if (n >= 2 && n * 2 >= lastFive.length) recurring.push(t("{what}: in {n} of your last {m} interviews", { what: TIPS[id] || id, n, m: lastFive.length }));
@@ -1062,7 +1063,7 @@ function listenAnswer(run, resolve, extra = {}) {
       return;
     }
     run.answerArea.replaceChildren();
-    resolve({ text: r.text.slice(0, MAX_ANSWER), seconds: Math.round(r.seconds), pauses: r.pauses, voice: true });
+    resolve({ text: r.text.slice(0, MAX_ANSWER), seconds: Math.round(r.seconds), pauses: r.pauses, voice: true, ...(r.tone ? { tone: r.tone } : {}) });
   });
 }
 
@@ -1251,7 +1252,7 @@ function finish(run, quiet = false) {
     focus: run.opts.focus, style: run.opts.style, target: run.target || "", card: run.card || "", qa: run.qa?.length > 1 ? run.qa : null, mode: run.pitch ? "pitch" : "",
     ai: run.ai, voice: all.some((a) => a.voice), offer: !!run.offer, offerText: run.ai ? String(run.offer || "") : "", notes: run.notes,
     body: body?.frames ? body : null,
-    items: items.map(({ answers, ...it }) => ({ ...it, answers: answers.map(({ text, seconds, pauses, voice }) => ({ text, seconds, pauses, voice })) })),
+    items: items.map(({ answers, ...it }) => ({ ...it, answers: answers.map(({ text, seconds, pauses, voice, tone }) => ({ text, seconds, pauses, voice, ...(tone ? { tone } : {}) })) })),
     report: null };
   const p = run.p;
   S = run; stopRoom();
@@ -1273,7 +1274,7 @@ function finishRetry(run, ans, quiet = false) {
   const item = rec.items[index];
   let attempt = null;
   if (ans?.text) {
-    attempt = { at: new Date().toISOString(), answer: { text: ans.text, seconds: ans.seconds, pauses: ans.pauses, voice: !!ans.voice },
+    attempt = { at: new Date().toISOString(), answer: { text: ans.text, seconds: ans.seconds, pauses: ans.pauses, voice: !!ans.voice, ...(ans.tone ? { tone: ans.tone } : {}) },
       ai: !!run.ai, score: null };
     item.retries = [...(item.retries || []), attempt].slice(-3);
     saveRecord(rec);
@@ -1373,12 +1374,12 @@ const overallScore = (rep) => Math.round((avg(rep.answers.map(answerScore)) / 5)
 function deliveryOf(rec) {
   return delivery(rec.items.map((it) => {
     const as = it.answers.filter((a) => a.text);
-    return { text: as.map((a) => a.text).join(" "), seconds: as.reduce((s, a) => s + (a.seconds || 0), 0), pauses: as.reduce((s, a) => s + (a.pauses || 0), 0), voice: as.some((a) => a.voice) };
+    return { text: as.map((a) => a.text).join(" "), seconds: as.reduce((s, a) => s + (a.seconds || 0), 0), pauses: as.reduce((s, a) => s + (a.pauses || 0), 0), voice: as.some((a) => a.voice), tones: as.map((a) => a.tone).filter(Boolean) };
   }), L);
 }
 // For the AI report: the delivery measures in a line of English (the report is written in the interface language).
 function deliveryLine(d) {
-  return [d.voice ? `Answered by voice; pace ${d.wpm} words a minute (comfortable: ${PACE.low}-${PACE.high}); ${d.pauses} long pauses (1.5 s or more) inside answers.` : "Answered in writing.",
+  return [d.voice ? `Answered by voice; pace ${d.wpm} words a minute (comfortable: ${PACE.low}-${PACE.high}); ${d.pauses} long pauses (1.5 s or more) inside answers.${d.tone?.spread != null ? ` Pitch variation ${d.tone.spread} semitones (under ${MONOTONE_ST} sounds monotone).` : ""}${d.tone ? ` Voice level ${d.tone.db} dBFS (under ${QUIET_DB} reached the microphone softly).` : ""}` : "Answered in writing.",
     `Filler words: ${d.fillers.per100} per 100 words${d.voice ? " (speech-to-text drops some, so a minimum)" : ""}.`,
     `Hedging phrases: ${d.hedges.n}. "I" ${d.i} times, "we" ${d.we} times.`,
     `${d.withNumbers} of ${d.answered} answers include a number or result.`,
@@ -1392,6 +1393,12 @@ function checkText(c, d) {
     case "pauses": return [t("Long pauses mid-answer: {n} ({m} a minute)", { n: c.value[0], m: c.value[1] }), c.level === "ok"
       ? t("A steady flow: pausing to think is fine when it does not cut your sentences.")
       : t("Long silences inside an answer sound like hesitation: take your pause before you start, then speak in full sentences.")];
+    case "pitch": return [t("Voice variation: {n} semitones", { n: c.value }), c.level === "ok"
+      ? t("Your voice rises and falls: it sounds engaged.")
+      : t("Your pitch stayed flat, which can sound monotone or tired: stress the key word of each sentence and let your voice go down at the end of a point.")];
+    case "volume": return [t("Voice level: {n} dB", { n: c.value }), c.level === "ok"
+      ? t("Your voice came through clearly.")
+      : t("Your voice reached the microphone softly: speak up a little, or move closer to the microphone.")];
     case "fillers": return [t("Filler words: {n} per 100 words", { n: c.value }), (c.level === "ok" ? t("Good control.") : t("Replace them with a short silence: it sounds more confident."))
       + (d.fillers.top.length ? " " + t("Most used: {list}.", { list: d.fillers.top.map(([w, n]) => `“${w}” ×${n}`).join(", ") }) : "")
       + (d.voice ? " " + t("Speech-to-text drops some hesitations, so this is a minimum.") : "")];

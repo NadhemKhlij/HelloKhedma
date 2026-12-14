@@ -572,4 +572,12 @@ export default {
   "Answer it aloud first, as in the interview. Then compare.": "Répondez d’abord à voix haute, comme en entretien. Puis comparez.",
   "← Mock interview": "← Entretien blanc",
   "Practise in a mock interview →": "S’entraîner en entretien blanc →",
+  "A flat, monotone voice": "Une voix plate, monotone",
+  "A voice too quiet": "Une voix trop faible",
+  "Voice variation: {n} semitones": "Variation de la voix : {n} demi-tons",
+  "Your voice rises and falls: it sounds engaged.": "Votre voix monte et descend : elle paraît impliquée.",
+  "Your pitch stayed flat, which can sound monotone or tired: stress the key word of each sentence and let your voice go down at the end of a point.": "Votre voix est restée plate, ce qui peut sembler monotone ou fatigué : appuyez sur le mot clé de chaque phrase et laissez votre voix descendre à la fin d’une idée.",
+  "Voice level: {n} dB": "Niveau de la voix : {n} dB",
+  "Your voice came through clearly.": "Votre voix passait clairement.",
+  "Your voice reached the microphone softly: speak up a little, or move closer to the microphone.": "Votre voix arrivait faiblement au micro : parlez un peu plus fort, ou rapprochez-vous du micro.",
 };

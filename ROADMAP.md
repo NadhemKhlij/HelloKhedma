@@ -319,7 +319,7 @@ Still to do (proposed 2026-12-03, in the order recommended):
 | 15 | Weak answers come back in "Review today" (spaced repetition with the feedback and the stronger answer) | **Built 2026-12-06** (branch claude/happy-hopper-p83236: answers at 3/5 or below, srs.js "hk.srs.mock", #/review/mock; a good retry retires the card) |
 | 16 | Interview language independent of the interface (an English interview with a French interface, for international jobs) | Small |
 | 17 | Panel interview: Sarah (HR) and Mehdi (team lead) take turns | Medium |
-| 18 | Voice delivery from the audio: monotone (pitch variation), volume too low | Medium |
+| 18 | Voice delivery from the audio: monotone (pitch variation), volume too low | **Built 2026-12-14** (branch claude/happy-hopper-zfygb5: js/voicetone.js measures the pitch of each speech block on the device (YIN, 75-400 Hz), its spread in semitones (under 2 = "a flat, monotone voice") and the voice level (under -38 dBFS = "reached the microphone softly"); two new lines in "How you came across", in the weak spots that come back and in the AI report's delivery measures; only the numbers are kept) |
 | 19 | Prompt caching on the AI turns (the system prompt and transcript repeat every turn): lower cost per interview | **Built 2026-12-07** (branch claude/happy-hopper-ji85t7: explain-mistake "turn", "qa" and "retry" send the system prompt, role, offer and questions as a cached prefix, read at 0.05× the input price on Sonnet 5.5; admin cost estimate uses Sonnet 5.5's $0.10 cache reads) |
 | 20 | HelloKhedma's own interviewer voice (plan below) | Large, owner's choice |
 Interviewer voice: the browser's natural voice when it has one (owner's choice 2026-12-03, after "the voice is very robotic"

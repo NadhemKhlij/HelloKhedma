@@ -348,7 +348,10 @@ Read the header comment of any file before modifying it; update the header if be
   requirements; PREP_DAILY_LIMIT (default 10), usage "interview_prep". js/prepsteps.js — "hk.prep" storage (synced by
   learnsync.js), prepSteps(), requirementsOf(), dayChecklist(), countdown(), prepCount() (tracker card, Home), no DOM.
   The morning e-mail lists what is left per interview: supabase/functions/follow-up-reminders/left.mjs (same rules, Node-tested)
-- js/mockdelivery.js — the report's delivery measures (pace, filler words, hedging, I / we, numbers, length), no DOM
+- js/mockdelivery.js — the report's delivery measures (pace, pauses, voice variation, voice level, filler words, hedging, I / we, numbers, length), no DOM
+- js/voicetone.js — voice delivery from the audio of a spoken answer (roadmap #18): pitch per microphone block (YIN), the
+  pitch's spread in semitones (under 2 = monotone) and the voice level in dBFS (under -38 = too quiet), fed by speech.js listen();
+  only these numbers are kept with the answer ("tone"), no DOM
 - js/bodylang.js — body language on the device while the learner answers, camera on (MediaPipe Face Landmarker, self-hosted
   in js/vendor/mediapipe/ by scripts/copy-mediapipe.mjs, ~19 MB, gitignored, cached in CI, skipped by sw.js): face
   visible, eye contact, smile, head movement, framing; counts only (rec.body), "How you looked on camera"

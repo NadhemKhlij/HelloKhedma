@@ -17,14 +17,17 @@
 //     piece); onPause(ms left before the auto-stop | null); onNoSpeech(quiet) once when no words are heard for
 //     NO_SPEECH_MS (quiet = something was heard, but softly); onStop() when listening ends (by hand or after the pause),
 //     before the last piece is transcribed. done / stop() resolve to { text, seconds, speakingSeconds,
-//     pauses, error? }: seconds = from the first word to the last, pauses = silences of LONG_PAUSE_MS or more inside the
-//     answer. A quiet voice that never reached the speech level is still transcribed when the person stops by hand.
+//     pauses, tone, error? }: seconds = from the first word to the last, pauses = silences of LONG_PAUSE_MS or more inside the
+//     answer, tone = how much the pitch moved and how loud the voice was (js/voicetone.js, from the speech blocks; null
+//     when too little was voiced). A quiet voice that never reached the speech level is still transcribed when the person stops by hand.
 //   monitor({ onLevel, onHeard }) -> { stop() }: the microphone check (level and "heard"), nothing transcribed.
 // Speech = louder than both a small fixed level and 2.5 x the background noise learned from the quiet moments
 // (nextFloor, isSpeech: pure, exported for the smoke test).
 // Nothing of the microphone is ever played: the tap goes to the output through a gain of 0 (js/mock.js gives the camera
 // tile the video tracks only).
 // Whisper tends to drop hesitations ("euh", "um"), so filler counts made from its text are a minimum (said in the report).
+import { toneTracker } from "./voicetone.js";
+
 const TARGET_RATE = 16000;
 const SEG_PAUSE_MS = 700, SEG_MIN_VOICED_MS = 1200, SEG_MAX_MS = 25000, PRE_ROLL_MS = 400, QUIET_KEEP_MS = 30_000;
 const SPEECH_MIN = 0.006, SOFT_MIN = 0.0025, HEARD_MS = 250;
@@ -162,7 +165,7 @@ export async function openMic(streamOrPromise) {
     current?.stop();
     let floor = null, elapsed = 0, started = false, firstAt = 0, lastAt = 0, silence = 0, pauses = 0, hinted = false, soft = 0;
     let chunks = [], segMs = 0, segVoiced = 0, finished = false, failed = null;
-    const texts = [], jobs = [];
+    const texts = [], jobs = [], tone = toneTracker();
     let finish;
     const done = new Promise((resolve) => { finish = resolve; });
 
@@ -191,7 +194,7 @@ export async function openMic(streamOrPromise) {
       await Promise.all(jobs);
       const text = texts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
       finish({ text, seconds: started ? Math.max(1, (lastAt - firstAt) / 1000) : 0, speakingSeconds: started ? (lastAt - firstAt) / 1000 : 0,
-        pauses, ...(failed && !text ? { error: failed } : {}) });
+        pauses, tone: started ? tone.result() : null, ...(failed && !text ? { error: failed } : {}) });
       if (current?.done === done) current = null;
       return done;
     };
@@ -214,6 +217,7 @@ export async function openMic(streamOrPromise) {
           onHeard?.();
         }
         if (silence >= LONG_PAUSE_MS) pauses++;
+        tone.add(data.samples, ctx.sampleRate, rms);
         silence = 0; lastAt = elapsed; segVoiced += ms;
         onPause?.(null);
       } else {

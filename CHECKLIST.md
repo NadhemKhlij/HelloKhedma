@@ -1,6 +1,13 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-14, scheduled run), branch `claude/happy-hopper-zfygb5`:** mock interview roadmap #18,
+  voice delivery from the audio: the report's "How you came across" now says when the voice stayed flat (pitch spread
+  under 2 semitones, monotone) or reached the microphone too softly (under -38 dBFS), measured on the device from the
+  microphone blocks already read for pauses (js/voicetone.js); only two numbers are kept with each answer, nothing new
+  leaves the browser except those numbers in the AI report's delivery line (text). Thresholds checked on synthetic
+  voices; worth a try with a real voice answer. Nothing to set up (no function deploy, no migration); needs the owner's
+  go to merge.
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

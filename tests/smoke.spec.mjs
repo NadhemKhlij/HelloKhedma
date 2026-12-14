@@ -2051,6 +2051,51 @@ test("mock interview: speech is detected even when the person talks as the micro
   expect(r.fan).toBe(-1);
 });
 
+// Voice delivery from the audio (js/voicetone.js, mock interview #18): the pitch of a synthetic voice is found at 48 and
+// 44.1 kHz, noise has none; a flat voice (±0.6 semitone) is flagged monotone and a lively one (±4) is not; a voice at
+// about -46 dBFS is flagged too quiet. mockdelivery.js turns the measures into the "pitch" and "volume" report lines.
+test("mock interview: monotone and quiet voices are measured from the audio", async ({ page }) => {
+  await open(page, "#/mock");
+  const r = await page.evaluate(async () => {
+    const { pitchOf, toneTracker } = await import("./js/voicetone.js");
+    const { delivery } = await import("./js/mockdelivery.js");
+    const voice = (rate, secs, f0At, amp) => {
+      const out = new Float32Array(rate * secs);
+      let ph = 0, seed = 1;
+      for (let i = 0; i < out.length; i++) {
+        ph += (2 * Math.PI * f0At(i / rate)) / rate;
+        let s = 0;
+        for (let k = 1; k <= 10; k++) s += Math.sin(k * ph) / k;
+        seed = (seed * 16807) % 2147483647;
+        out[i] = amp * s * 0.5 + amp * 0.1 * (seed / 2147483647 - 0.5);
+      }
+      return out;
+    };
+    const tone = (rate, f0At, amp) => {
+      const v = voice(rate, 8, f0At, amp), tr = toneTracker();
+      for (let i = 0; i + 2048 <= v.length; i += 2048) {
+        const b = v.subarray(i, i + 2048);
+        tr.add(b, rate, Math.sqrt(b.reduce((s, x) => s + x * x, 0) / b.length));
+      }
+      return tr.result();
+    };
+    const flat = (t) => 120 * 2 ** ((0.6 * Math.sin(2 * Math.PI * 0.7 * t)) / 12);
+    const lively = (t) => 140 * 2 ** ((4 * Math.sin(2 * Math.PI * 0.4 * t) + 2 * Math.sin(2 * Math.PI * 1.3 * t)) / 12);
+    const noise = new Float32Array(2048).map(() => Math.random() - 0.5);
+    const checks = (tn) => Object.fromEntries(delivery([{ text: "I led the migration and cut costs by 20%.", seconds: 30, voice: true, tone: tn }])
+      .checks.filter((c) => c.id === "pitch" || c.id === "volume").map((c) => [c.id, c.level]));
+    const t1 = tone(48000, flat, 0.1), t2 = tone(44100, lively, 0.1), t3 = tone(48000, lively, 0.01);
+    return {
+      p48: Math.round(pitchOf(voice(48000, 0.1, () => 220, 0.1).subarray(0, 2048), 48000)),
+      p44: Math.round(pitchOf(voice(44100, 0.1, () => 95, 0.1).subarray(0, 2048), 44100)),
+      noise: pitchOf(noise, 48000),
+      flat: checks(t1), lively: checks(t2), quiet: checks(t3), typed: checks(undefined),
+    };
+  });
+  expect(r).toEqual({ p48: 220, p44: 95, noise: null, flat: { pitch: "warn", volume: "ok" }, lively: { pitch: "ok", volume: "ok" },
+    quiet: { pitch: "ok", volume: "warn" }, typed: {} });
+});
+
 // The microphone is never played back (owner's echo, 2026-12-03): with voice answers and the camera on (a stand-in
 // microphone and camera), the camera tile has no sound (muted, video tracks only) and the microphone tap reaches the
 // speakers only through a gain of 0. "Check my microphone" hears the stand-in microphone, and Start keeps that same

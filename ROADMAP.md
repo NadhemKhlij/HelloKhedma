@@ -84,6 +84,10 @@ Done (2026-10-29): "Companies I follow" (career pages on Greenhouse, Lever, Ashb
 "New since last visit"). Done (2026-10-29): "Remote jobs" tab (Jobicy by category + Remotive; Himalayas blocks browser
 calls and Arbeitnow has no search, so they are not used). Next sources to consider: Jooble / Careerjet
 (key on request, France + Tunisia), La Bonne Alternance, Recruitee / Teamtailor career pages, syncing the watchlist to the account.
+Done (2026-12-15, branch claude/happy-hopper-e4v6w4): 3.10 "Import from LinkedIn" in the CV maker: the steps to get the
+LinkedIn data export, then its .zip (Profile, Positions, Education, Skills, Certifications, Languages, Projects, Volunteering,
+e-mail and phone CSVs) is read in the browser by js/linkedin.js and fills the form; the profile PDF ("Save to PDF") goes
+through the CV upload and "Fill the form from my CV". Nothing is sent.
 Done (2026-11-09): "Choose an offer" on the CV page: match without pasting (offers seen, tracked offers with their text kept
 in this browser, "The market" = the 10 skills asked most in the offers seen). js/offerpick.js.
 Done (2026-10-29): 3.7 several CV versions (named, one can be linked to each path and becomes active with it; switch

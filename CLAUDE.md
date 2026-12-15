@@ -417,6 +417,8 @@ Read the header comment of any file before modifying it; update the header if be
   scripts/check-links.mjs checks a sample search per country from CI
 - js/cvparse.js — "📄 Fill the form from my CV" in the CV maker: parseCv(text) splits a CV's plain text into the CV maker's
   fields in the browser (contact by pattern, sections by EN / FR headings, jobs by date ranges), no AI, no DOM
+- js/linkedin.js — "Import from LinkedIn" in the CV maker (ROADMAP 3.10, 2026-12-15): the LinkedIn data export (.zip) read in
+  the browser (own zip reader with DecompressionStream, CSV reader) → the CV maker's fields (parseCv's shape); nothing sent
 - js/offerpick.js — "Choose an offer" on #/cv (match without pasting): offers seen on the Offers page ("hk.recentOffers.<path>",
   newest 60, 30 days) and the text of tracked offers ("hk.trackedOffers"), this browser only
 - js/tailor.js — "Tailor my CV" dialog: honest gap analysis, prompt to copy for the user's own AI, "Correct, tailor and

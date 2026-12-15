@@ -8,6 +8,7 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { checkCv, finish, retryPrompt, cvLanguage, presentStart } from "../supabase/functions/cv-tailor/checks.mjs";
 import { prepLeft } from "../supabase/functions/follow-up-reminders/left.mjs";
+import { deflateRawSync } from "node:zlib";
 
 // Uncaught errors fail the test. Console errors too, except failed network loads (a third-party hiccup is not a bug).
 let errors = [];
@@ -733,6 +734,55 @@ test("CV maker: fill the form from my CV", async ({ page }) => {
   await expect(preview).toContainText("Université Paris-Saclay");
   await expect(preview).toContainText("Cloud:");
   await expect(preview).toContainText("English (C1)");
+});
+
+// "Import from LinkedIn" (linkedin.js, ROADMAP 3.10, 2026-12-15): a LinkedIn data export (.zip, one entry deflated, one
+// stored, inside a folder like LinkedIn's) fills the CV maker in the browser; a file that is not a zip is refused.
+function zipOf(files) {
+  const locals = [], centrals = [];
+  let offset = 0;
+  for (const [name, text, deflate] of files) {
+    const raw = Buffer.from(text, "utf8"), data = deflate ? deflateRawSync(raw) : raw, n = Buffer.from(name);
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(deflate ? 8 : 0, 8);
+    lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(raw.length, 22); lh.writeUInt16LE(n.length, 26);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(deflate ? 8 : 0, 10);
+    ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(raw.length, 24); ch.writeUInt16LE(n.length, 28); ch.writeUInt32LE(offset, 42);
+    locals.push(lh, n, data); centrals.push(ch, n);
+    offset += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(centrals), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+test("CV maker: import from LinkedIn (data export .zip)", async ({ page }) => {
+  await open(page, "#/cv/maker");
+  const box = page.locator("[data-linkedin]");
+  await box.locator("summary").click();
+  await expect(box).toContainText("Get a copy of your data");
+  const zip = zipOf([
+    ["Basic_LinkedInDataExport/Profile.csv", "\uFEFFFirst Name,Last Name,Maiden Name,Address,Birth Date,Headline,Summary,Industry,Zip Code,Geo Location,Twitter Handles,Websites,Instant Messengers\n" +
+      'Lea,Martin,,,,Data Engineer,"Data engineer, 3 years of pipelines.",IT,,"Paris, France",,[PORTFOLIO:https://lea.example.com],\n', true],
+    ["Basic_LinkedInDataExport/Positions.csv", "Company Name,Title,Description,Location,Started On,Finished On\n" +
+      'Acme,Data Engineer,"Built 12 pipelines on Airflow\nCut cloud costs by 30%","Paris, France",Mar 2022,\nGlobex,Junior Data Analyst,,Lyon,Sep 2020,Feb 2022\n', true],
+    ["Basic_LinkedInDataExport/Skills.csv", "Name\nPython\nSQL\nApache Airflow\n", false],
+    ["Basic_LinkedInDataExport/Languages.csv", "Name,Proficiency\nEnglish,Full professional proficiency\n", true],
+    ["Basic_LinkedInDataExport/Email Addresses.csv", "Email Address,Confirmed,Primary,Updated On\nlea@example.com,Yes,Yes,\n", true],
+  ]);
+  await box.locator('input[type="file"]').setInputFiles({ name: "Basic_LinkedInDataExport_12-15-2026.zip", mimeType: "application/zip", buffer: zip });
+  const preview = page.locator("#cvPreview");
+  await expect(preview).toContainText("Lea Martin");
+  await expect(preview).toContainText("lea@example.com");
+  await expect(preview).toContainText("Acme");
+  await expect(preview).toContainText("03/2022");
+  await expect(preview).toContainText("Cut cloud costs by 30%");
+  await expect(preview).toContainText("Globex");
+  await expect(preview).toContainText("Apache Airflow");
+  await expect(preview).toContainText("English (fluent)");
+  // Not a zip: a message, the form is kept.
+  await box.locator('input[type="file"]').setInputFiles({ name: "notes.zip", mimeType: "application/zip", buffer: Buffer.from("not a zip") });
+  await expect(page.getByText("This file could not be read as a .zip archive.")).toBeVisible();
+  await expect(preview).toContainText("Lea Martin");
 });
 
 // "Improve my CV with AI" (tailor.js improveBox, 2026-11-18): under the CV score, no offer needed. A guest is asked to sign

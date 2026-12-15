@@ -1,6 +1,12 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-15, scheduled run), branch `claude/happy-hopper-e4v6w4`:** ROADMAP 3.10, "Import from
+  LinkedIn" in the CV maker: how to download the LinkedIn data export, then the .zip is read in the browser (js/linkedin.js,
+  no library: a small zip reader + CSV reader) and fills the form (profile, contact, jobs with dates and bullets, education,
+  skills, certifications, languages, projects, volunteering). Nothing is sent; privacy policy says so (FR + EN). Nothing to
+  set up; needs the owner's go to merge. Worth a try with your own LinkedIn export (Settings → Data privacy → Get a copy
+  of your data): LinkedIn's column names were taken from its documented export, not from a real file.
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

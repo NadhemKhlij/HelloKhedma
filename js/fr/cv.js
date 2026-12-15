@@ -253,4 +253,17 @@ export default {
   "Add it by hand where it fits": "Ajoutez-le à la main là où il convient",
   "Restored. Check where it sits and adjust its wording.": "Rétabli. Vérifiez sa place et ajustez sa formulation.",
   "Recruiters often call before they write: add the number you answer. HelloKhedma never fills it in for you.": "Les recruteurs appellent souvent avant d’écrire : ajoutez le numéro auquel vous répondez. HelloKhedma ne le remplit jamais à votre place.",
+  // Import from LinkedIn (CV maker, ROADMAP 3.10, 2026-12-15)
+  "Replace the CV maker form with your LinkedIn data? The current form is not saved as a CV version.": "Remplacer le formulaire du créateur de CV par vos données LinkedIn ? Le formulaire actuel n’est pas enregistré comme version de CV.",
+  "This browser cannot open .zip files. Update it, or use your LinkedIn profile PDF instead.": "Ce navigateur ne sait pas ouvrir les fichiers .zip. Mettez-le à jour, ou utilisez plutôt le PDF de votre profil LinkedIn.",
+  "No LinkedIn file found in this .zip. Choose the archive LinkedIn e-mailed you (Basic or complete).": "Aucun fichier LinkedIn dans ce .zip. Choisissez l’archive que LinkedIn vous a envoyée par e-mail (de base ou complète).",
+  "This file could not be read as a .zip archive.": "Ce fichier n’a pas pu être lu comme une archive .zip.",
+  "Form filled from your LinkedIn data ({files}). Check each field, then add numbers to your achievements.": "Formulaire rempli avec vos données LinkedIn ({files}). Vérifiez chaque champ, puis ajoutez des chiffres à vos réalisations.",
+  "Import from LinkedIn": "Importer depuis LinkedIn",
+  "On LinkedIn: Me → Settings & Privacy → Data privacy → Get a copy of your data.": "Sur LinkedIn : Vous → Préférences et confidentialité → Confidentialité des données → Obtenir une copie de vos données.",
+  "Tick Positions, Profile, Education, Skills (and Certifications, Languages, Projects if you have them), then Request archive.": "Cochez Postes, Profil, Formation, Compétences (et Certifications, Langues, Projets si vous en avez), puis Demander l’archive.",
+  "LinkedIn e-mails you a link to the .zip, usually within 10 minutes. Choose it below: it is read in this browser and sent nowhere.": "LinkedIn vous envoie par e-mail un lien vers le .zip, en général sous 10 minutes. Choisissez-le ci-dessous : il est lu dans ce navigateur et n’est envoyé nulle part.",
+  "📥 Choose the LinkedIn .zip": "📥 Choisir le .zip LinkedIn",
+  "LinkedIn data export (.zip)": "Export des données LinkedIn (.zip)",
+  "Quicker but less complete: on your LinkedIn profile, More → Save to PDF, upload that PDF in the \"CV check & ATS score\" tab, then \"📄 Fill the form from my CV\".": "Plus rapide mais moins complet : sur votre profil LinkedIn, Plus → Enregistrer au format PDF, importez ce PDF dans l’onglet « Analyse du CV et score ATS », puis « 📄 Remplir le formulaire avec mon CV ».",
 };

@@ -11,7 +11,8 @@
 // offerplace.js checks where it really is: the place written in the offer when the source names another city or country
 // ("📍 Place from the offer’s text"), "Location not stated" without any, "Outside the country searched" for another country.
 // offercheck.js adds its age ("Posted 3 days ago", date filter, "Most recent" sort), its level (Junior…Lead, level
-// filter) and the "⚠ Check this offer" warnings (scam signals, stale offer, no company; filter to hide them).
+// filter) and the "⚠ Check this offer" warnings (scam signals, stale offer, no company; filter to hide them), and
+// "Seen before" when the same company posted the same job weeks earlier (reposts, "hk.offerHistory").
 // Contract, remote and "posted" are also sent to the sources with the search (jobs.js): changing one searches again.
 // "Job type" in the search form (#jobKind: all jobs, internships, work-study; owner request 2026-11-28) sets the same
 // Contract filter, so internships can be searched for before any result is shown.
@@ -31,7 +32,7 @@
 import { $, h, safeUrl, ls, toast, debugLog } from "./lib.js";
 import { t, tn, LOCALE, skillLabel } from "./i18n.js";
 import { CONFIG } from "./supabase.js";
-import { offerAge, ageLabel, seniority, trustFlags, STALE_DAYS } from "./offercheck.js";
+import { offerAge, ageLabel, seniority, trustFlags, noteReposts, STALE_DAYS } from "./offercheck.js";
 import { recordOffers } from "./pulse.js";
 import { rememberOffers, rememberTracked } from "./offerpick.js";
 import { state, path, fitColor, skillChip } from "./state.js";
@@ -289,6 +290,7 @@ export function renderOffers() {
     j.placeInfo = where; // kept for Track, which copies the place into the application
     return { j, skills, fit, tags: offerTags(j), key: offerKey(j), salary, days, level: seniority(j), flags: trustFlags(j, days), where };
   });
+  noteReposts(list); // "Seen before": the same job posted again weeks later (offercheck.js, this browser only)
   recordOffers(list); // market pulse on Home (pulse.js): every result counts, hidden ones too
   rememberOffers(state.pathId, list.filter((x) => !state.hidden.has(x.key))); // "Choose an offer" on the CV page
   const total = list.length, showHidden = $("#fHidden").checked;

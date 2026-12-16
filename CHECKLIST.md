@@ -1,6 +1,11 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-16, scheduled run), branch `claude/happy-hopper-6nmuqz`:** ROADMAP 3.8, reposted offers.
+  The Offers page remembers, in this browser only ("hk.offerHistory", newest 2000, 120 days), when each company + job
+  title + city was first seen posted; the same job posted again 21+ days later gets "🕒 Worth checking" with "Seen
+  before: this company first posted the same job on <date>". New smoke test. Nothing to set up; needs the owner's go to merge.
+  Supabase logs of the last 24 h were quiet (only the guests' anon-key /auth/v1/user 403s, fixed on `claude/happy-hopper-we10r0`).
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

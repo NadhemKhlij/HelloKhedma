@@ -6,8 +6,13 @@
 // - trustFlags(j, days): reasons to check an offer before applying (messaging-app contact, personal email address,
 //   fees or money transfers, easy-money wording, no company name, stale). Signals, not proof: the card says so.
 //   Adzuna gives only ~500 characters per offer, so its checks see less of the text.
-import { t, tn } from "./i18n.js";
+// - noteReposts(items): reposted offers (2026-12-16). "hk.offerHistory" keeps, per company + job title + city seen on the
+//   Offers page, the earliest posting date seen (this browser only; entries unseen for 120 days dropped, newest 2000
+//   kept). An offer posted REPOST_DAYS+ days after that date gets a "Seen before" flag (not serious: a job put up again
+//   is often hard to fill, or not really open). repostKey() and repostFlag() are pure (smoke-tested).
+import { t, tn, LOCALE } from "./i18n.js";
 import { norm } from "./ats.js";
+import { ls } from "./lib.js";
 
 const DAY = 86_400_000;
 export const STALE_DAYS = 45;
@@ -62,4 +67,63 @@ export function trustFlags(j, days = offerAge(j)) {
   if (!company || NO_COMPANY.test(company)) flags.push({ serious: false, text: t("No company name: look the employer up before sending your CV.") });
   if (days != null && days > STALE_DAYS) flags.push({ serious: false, text: t("Posted more than {n} days ago: it may already be filled.", { n: STALE_DAYS }) });
   return flags;
+}
+
+// ---- Reposted offers ----
+export const REPOST_DAYS = 21;
+const HISTORY_KEY = "hk.offerHistory", HISTORY_MAX = 2000, HISTORY_KEEP_DAYS = 120;
+// Gender markers ("(H/F)", "m/w/d", "F/H") and punctuation do not make another job.
+const words = (s) => norm(s).replace(/\((?:\s*[hfmwdx]\s*\/?)+\)|\b[hfmwdx](?:\s*\/\s*[hfmwdx])+\b/g, " ")
+  .replace(/[^a-z0-9+#]+/g, " ").trim();
+
+// "company|title|city", or null without a company (every "Confidential" offer would look like the same job).
+export function repostKey(j) {
+  const company = words(j.company || "");
+  if (!company || NO_COMPANY.test(norm(j.company || "").trim())) return null;
+  const title = words(j.title || "");
+  if (!title) return null;
+  // City: the first part of the place, without a postcode ("75008 Paris, France" → "paris").
+  const city = words(String(j.location || "").split(/[,(;]| - /)[0].replace(/\d+/g, " "));
+  return `${company}|${title}|${city}`;
+}
+
+// The flag for one offer, given the earliest posting date known for its key (ms), or null.
+export function repostFlag(j, firstMs) {
+  const at = j.posted ? new Date(j.posted).getTime() : NaN;
+  if (!Number.isFinite(at) || !Number.isFinite(firstMs) || at - firstMs < REPOST_DAYS * DAY) return null;
+  const date = new Date(firstMs).toLocaleDateString(LOCALE, { day: "numeric", month: "long", year: "numeric" });
+  return { serious: false, repost: true,
+    text: t("Seen before: this company first posted the same job on {date}. A job put up again is often hard to fill, or not really open: ask how long it has been open.", { date }) };
+}
+
+function loadHistory() {
+  try { const o = JSON.parse(ls.get(HISTORY_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; }
+}
+
+// items: [{ j, flags }] from the Offers page. Records every dated offer, then adds the repost flag where it applies.
+// Writes only when something changed (the page redraws on every filter change).
+export function noteReposts(items, now = Date.now()) {
+  const history = loadHistory();
+  let changed = false;
+  const keyed = items.map((x) => {
+    const key = repostKey(x.j), at = x.j.posted ? new Date(x.j.posted).getTime() : NaN;
+    if (!key || !Number.isFinite(at) || at > now + DAY) return null;
+    const old = history[key];
+    if (!old) { history[key] = [at, now]; changed = true; }
+    else {
+      if (at < old[0]) { old[0] = at; changed = true; }
+      if (now - old[1] > DAY) { old[1] = now; changed = true; }
+    }
+    return key;
+  });
+  items.forEach((x, i) => {
+    const flag = keyed[i] && repostFlag(x.j, history[keyed[i]][0]);
+    if (flag && !x.flags.some((f) => f.repost)) x.flags.push(flag);
+  });
+  if (changed) {
+    const kept = Object.entries(history).filter(([, v]) => Array.isArray(v) && now - v[1] < HISTORY_KEEP_DAYS * DAY)
+      .sort((a, b) => b[1][1] - a[1][1]).slice(0, HISTORY_MAX);
+    ls.set(HISTORY_KEY, JSON.stringify(Object.fromEntries(kept)));
+  }
+  return items;
 }

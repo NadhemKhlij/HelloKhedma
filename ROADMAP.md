@@ -68,8 +68,9 @@ Done (2026-10-30): 3.1 date and level filters and 3.8 offer trust check (js/offe
 days ago" chip (orange after 45 days), date filter (offers without a date are left out), level from the title or the
 years of experience asked (offers with no level stay in when filtering), "⚠ Check this offer" (WhatsApp / Telegram
 contact, personal email address, fees or money transfers, easy-money wording) and "🕒 Worth checking" (no company,
-older than 45 days) with the reasons, and a filter to hide them. Reposted offers are not detected yet (needs history
-across searches).
+older than 45 days) with the reasons, and a filter to hide them. Reposted offers: done 2026-12-16 (branch
+claude/happy-hopper-6nmuqz): "hk.offerHistory" keeps the earliest posting date seen per company + title + city in this
+browser; an offer posted 21+ days after it gets "Seen before: this company first posted the same job on …" (🕒 Worth checking).
 Done (2026-10-30): 3.9 path market pulse (js/pulse.js): a "Your market" card on Home built from the offers the user
 looked at for the path (last 60 days, up to 400, in this browser only): typical salary (middle half of the euro
 salaries given by employers; estimates and other currencies left out), % remote / hybrid, % stating a salary, top 10

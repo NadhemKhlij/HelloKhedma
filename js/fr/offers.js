@@ -307,6 +307,7 @@ export default {
   "Mentions fees, gift cards, cheques or money transfers: never pay to get a job.": "Parle de frais, de cartes cadeaux, de chèques ou de virements : ne payez jamais pour obtenir un emploi.",
   "Promises easy money: real offers describe the work, not the earnings.": "Promet de l’argent facile : une vraie offre décrit le travail, pas les gains.",
   "No company name: look the employer up before sending your CV.": "Pas de nom d’entreprise : renseignez-vous sur l’employeur avant d’envoyer votre CV.",
+  "Seen before: this company first posted the same job on {date}. A job put up again is often hard to fill, or not really open: ask how long it has been open.": "Déjà vue : cette entreprise a publié la même offre pour la première fois le {date}. Une offre republiée est souvent difficile à pourvoir, ou pas vraiment ouverte : demandez depuis quand le poste est ouvert.",
   "Posted more than {n} days ago: it may already be filled.": "Publiée il y a plus de {n} jours : le poste est peut-être déjà pourvu.",
   "These are warning signs, not proof. Look the company up on its own website, and never pay or share bank details to apply.": "Ce sont des signaux d’alerte, pas des preuves. Vérifiez l’entreprise sur son propre site, et ne payez jamais ni ne donnez vos coordonnées bancaires pour postuler.",
   "Look the company up and check the offer is still open on its website before applying.": "Renseignez-vous sur l’entreprise et vérifiez sur son site que l’offre est toujours ouverte avant de postuler.",

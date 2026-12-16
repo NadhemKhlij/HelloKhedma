@@ -400,6 +400,40 @@ test("offers: age, level and trust warnings, and their filters", async ({ page }
   await expect(cards.first()).toContainText("Data Engineer");
 });
 
+test("offers: a job posted again weeks later is flagged as seen before", async ({ page }) => {
+  await open(page, "#/offers");
+  const keys = await page.evaluate(async () => {
+    const { repostKey } = await import("/js/offercheck.js");
+    return [repostKey({ company: "Acme", title: "Data Engineer (H/F)", location: "75008 Paris, France" }),
+      repostKey({ company: "ACME", title: "Data engineer - m/w/d", location: "Paris" }),
+      repostKey({ company: "Confidential", title: "Data Engineer", location: "Paris" })];
+  });
+  expect(keys[0]).toBe("acme|data engineer|paris");
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).toBeNull();
+  await page.evaluate(async () => {
+    const { state } = await import("/js/state.js");
+    const { renderOffers } = await import("/js/offers.js");
+    const day = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
+    // First search: the job as first posted 40 days ago.
+    state.jobs = [{ id: "old", source: "jsearch", title: "Data Engineer (H/F)", company: "Acme", location: "Paris", url: "https://example.com/1",
+      posted: day(40), snippet: "", text: "Python and SQL." }];
+    renderOffers();
+    // A later search: the same job put up again 2 days ago, and another job at the same company.
+    state.jobs = [{ id: "new", source: "adzuna", title: "Data Engineer", company: "Acme", location: "Paris", url: "https://example.com/2",
+      posted: day(2), snippet: "", text: "Python and SQL again." },
+      { id: "other", source: "adzuna", title: "Senior Data Engineer", company: "Acme", location: "Paris", url: "https://example.com/3",
+        posted: day(2), snippet: "", text: "Spark and Kafka." }];
+    renderOffers();
+  });
+  const cards = page.locator("#results > li");
+  await expect(cards).toHaveCount(2);
+  const repost = cards.filter({ hasNotText: "Senior" });
+  await expect(repost.locator("summary")).toHaveText("🕒 Worth checking");
+  await expect(repost).toContainText("Seen before: this company first posted the same job on");
+  await expect(cards.filter({ hasText: "Senior Data Engineer" }).locator("details")).toHaveCount(0);
+});
+
 // More job sources (2026-11-09). No real provider is called: every source is answered by the test.
 const fake = (body, type = "application/json") => ({ status: 200, contentType: type, headers: { "Access-Control-Allow-Origin": "*" },
   body: typeof body === "string" ? body : JSON.stringify(body) });

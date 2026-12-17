@@ -1014,6 +1014,70 @@
    "q": "Cas pratique, Analyste financier (6/6). Rédigez le commentaire des écarts de mars pour le DAF (quelques lignes courtes) : message principal, ponts du chiffre d’affaires et de la marge, opex, actions et effet sur la prévision. Utilisez les chiffres des parties précédentes.",
    "hint": "Le message d’abord (EBITDA contre budget et résultat sous-jacent hors décalages), puis les ponts chiffrés, puis les opex en signalant les décalages, puis deux ou trois actions avec un responsable, puis la prévision.",
    "answer": "EBITDA de mars 41,1 k, +2,1 k (+5,3 %) par rapport au budget, favorable, mais le résultat sous-jacent est 4,0 k sous le budget : les +6,0 k de marketing sont un décalage (le salon passé en mai) qui s’inverse en mai.\nChiffre d’affaires 218,5 k, +8,5 k (+4,0 %) : volume +24,5 k (3 350 lampes contre 3 000), mix −15,0 k (plus de lampes de bureau, moins de lampadaires), prix −1,0 k (remise de 2 € par lampe de bureau −4,8 k, hausse de 4 € du lampadaire +3,8 k).\nMarge brute 112,6 k, −1,5 k (−1,3 %) : volume +13,3 k, mix −8,0 k (un lampadaire rapporte 70 de marge, une lampe de bureau 22), prix −1,0 k, coûts unitaires −5,8 k, surtout la lampe de bureau (18 → 20 par unité, −4,8 k).\nOpex 71,5 k contre 75,0 k : marketing +6,0 k en décalage, salaires −2,5 k (intérimaires pour le volume supplémentaire), loyer au budget.\nActions : (1) directeur commercial, d’ici mi-avril : le report des lampadaires vers les lampes de bureau est-il durable (la hausse de prix de 130 à 134 a-t-elle coûté du volume ?) ; (2) achats : la hausse du coût de la lampe de bureau est-elle permanente ; (3) commerce : la remise sur la lampe de bureau continue-t-elle.\nPrévision : chiffre d’affaires du T1 618 k contre 600 k (+3 %), atterrissage mécanique 2 678 k ; nous n’ajustons pas la marge de la même façon : si le mix et le coût de la lampe de bureau durent, la marge brute annuelle finit sous le budget. Mise à jour à la reprévision d’avril."
+  },
+  {
+   "q": "SQL sur le grand livre (1/6). Avant toute analyse, vérifiez les comptes (base d’entraînement finance : accounts, cost_centers, gl_lines et budget de Verdal SAS, éditeur de logiciels B2B fictif, de janvier à mars 2026). Dans un grand livre, chaque écriture doit être équilibrée : ses débits égalent ses crédits. Listez les écritures déséquilibrées, avec leur total débit, leur total crédit et l’écart (débit − crédit).",
+   "hint": "GROUP BY journal_id, puis gardez les groupes dont les totaux diffèrent avec HAVING (WHERE filtre les lignes avant le regroupement, HAVING filtre les groupes). Avec des centimes dans des données réelles, comparez ROUND(SUM(debit) - SUM(credit), 2) <> 0.",
+   "code": "sql",
+   "answer": "SELECT journal_id,\n       SUM(debit) AS total_debit,\n       SUM(credit) AS total_credit,\n       SUM(debit) - SUM(credit) AS difference\nFROM gl_lines\nGROUP BY journal_id\nHAVING SUM(debit) <> SUM(credit);",
+   "run": {
+    "db": "finance"
+   },
+   "explain": "Une écriture : JV-0207 (26 février, un déplacement au salon de Lyon) : 1 250 débités en Déplacements mais 1 205 crédités en banque, 45 d’écart, une faute de frappe. La balance est déséquilibrée d’exactement ce montant, et les déplacements sont peut-être surévalués de 45 : demandez à la comptabilité une écriture de correction avant d’envoyer le reporting mensuel. Ce contrôle passe en premier, car tout chiffre bâti sur un grand livre déséquilibré est faux quelque part."
+  },
+  {
+   "q": "SQL sur le grand livre (2/6). Même base. Les factures fournisseurs comptabilisées deux fois sont un grand classique de la clôture. Trouvez les charges enregistrées deux fois dans le même mois : même compte, même libellé, même montant. Affichez le mois (AAAA-MM), le libellé, le montant et le nombre d’écritures.",
+   "hint": "Gardez les lignes avec un centre de coût et un débit, regroupez par mois (substr(posting_date, 1, 7)), compte, libellé et montant, puis HAVING COUNT(*) > 1. Sans le mois dans le GROUP BY, le loyer, comptabilisé chaque mois, ressemblerait à un doublon.",
+   "code": "sql",
+   "answer": "SELECT substr(posting_date, 1, 7) AS month,\n       label,\n       debit AS amount,\n       COUNT(*) AS postings\nFROM gl_lines\nWHERE debit > 0 AND cost_center IS NOT NULL\nGROUP BY month, account, label, debit\nHAVING COUNT(*) > 1;",
+   "run": {
+    "db": "finance"
+   },
+   "explain": "La facture AG-313 de l’agence Studio Brume (2 474) a été comptabilisée deux fois en mars, le 11 (PU-0305) et le 18 (PU-0306) : même référence fournisseur, deux écritures. Le fournisseur serait payé deux fois. Demandez à la comptabilité fournisseurs d’extourner PU-0306 et retenez ces 2 474 : ils expliquent plus loin l’écart du marketing. Le mois compte : sur le trimestre, le loyer de 6 500 apparaît trois fois, ce qui est normal."
+  },
+  {
+   "q": "SQL sur le grand livre (3/6). Même base. Construisez le compte de résultat mensuel : pour chaque mois (AAAA-MM), le chiffre d’affaires, les charges, le résultat d’exploitation (chiffre d’affaires − charges) et la marge d’exploitation en % (1 décimale), dans l’ordre des mois.",
+   "hint": "Joignez gl_lines à accounts pour le type. Chiffre d’affaires = crédit − débit sur les comptes de produits (type revenue), charges = débit − crédit sur les comptes de charges (type expense) ; le CASE écarte les lignes de bilan. Calculez les deux dans une CTE, puis le résultat et la marge à partir d’eux ; multipliez par 100.0 pour éviter la division entière.",
+   "code": "sql",
+   "answer": "WITH pnl AS (\n  SELECT substr(g.posting_date, 1, 7) AS month,\n         SUM(CASE WHEN a.type = 'revenue' THEN g.credit - g.debit ELSE 0 END) AS revenue,\n         SUM(CASE WHEN a.type = 'expense' THEN g.debit - g.credit ELSE 0 END) AS expenses\n  FROM gl_lines g\n  JOIN accounts a ON a.account = g.account\n  GROUP BY month\n)\nSELECT month,\n       revenue,\n       expenses,\n       revenue - expenses AS operating_result,\n       ROUND(100.0 * (revenue - expenses) / revenue, 1) AS margin_pct\nFROM pnl\nORDER BY month;",
+   "run": {
+    "db": "finance",
+    "ordered": true
+   },
+   "explain": "Janvier : 108 114 de chiffre d’affaires, 12 569 de résultat (11,6 %) ; février : 106 298 et seulement 3 424 (3,2 %) ; mars : 124 544 et 19 811 (15,9 %). Le creux de février était en grande partie prévu : l’acompte du stand VivaTech (9 072 de marketing ce mois-là) était budgété à cette date. Mars est le meilleur mois grâce aux jours d’intégration (prestations) et à deux hausses d’abonnement. Ces chiffres incluent encore les deux problèmes trouvés plus haut (45 et 2 474) : dites-le dans le reporting plutôt que de laisser quelqu’un d’autre les trouver."
+  },
+  {
+   "q": "SQL sur le grand livre (4/6). Même base. Budget contre réel du trimestre, par compte de résultat : compte, libellé, réel, budget, écart (réel − budget) et écart en % du budget (1 décimale), triés par compte. Les produits se comptent crédit − débit et les charges débit − crédit, pour que les deux se lisent en montants positifs.",
+   "hint": "Agrégez d’abord chaque côté séparément (une CTE pour le réel, une pour le budget), puis joignez les deux résultats sur le compte. Joindre gl_lines directement à budget répète chaque ligne du grand livre une fois par mois de budget et triple le réel : le piège de la démultiplication (fan-out).",
+   "code": "sql",
+   "answer": "WITH act AS (\n  SELECT g.account,\n         SUM(CASE WHEN a.type = 'revenue' THEN g.credit - g.debit ELSE g.debit - g.credit END) AS actual\n  FROM gl_lines g\n  JOIN accounts a ON a.account = g.account\n  WHERE a.type IN ('revenue', 'expense')\n  GROUP BY g.account\n),\nbud AS (\n  SELECT account, SUM(amount) AS budget\n  FROM budget\n  GROUP BY account\n)\nSELECT a.account,\n       a.name,\n       act.actual,\n       bud.budget,\n       act.actual - bud.budget AS variance,\n       ROUND(100.0 * (act.actual - bud.budget) / bud.budget, 1) AS variance_pct\nFROM act\nJOIN bud ON bud.account = act.account\nJOIN accounts a ON a.account = act.account\nORDER BY a.account;",
+   "run": {
+    "db": "finance",
+    "ordered": true
+   },
+   "explain": "Le chiffre d’affaires dépasse le budget : abonnements +3 614 (+1,2 %), prestations +7 042 (+19,0 %). Les dépassements suivent les prestations : sous-traitance +2 927 (+21,7 %, développeurs freelances) et déplacements +1 176 (+24,5 %, qui contiennent aussi les 1 250 déséquilibrés de JV-0207). Lisez ensemble le chiffre d’affaires et les coûts qui le produisent : des jours d’intégration en plus coûtent des freelances. Le marketing à −342 semble dans le budget mais contient le doublon de 2 474 : une fois extourné, il est 2 816 en dessous. Le piège : joindre gl_lines à budget ligne à ligne multiplie les salaires réels par trois (489 285 au lieu de 163 095)."
+  },
+  {
+   "q": "SQL sur le grand livre (5/6). Même base. Le DAF veut les coûts de mars par centre de coût : nom du centre, charges réelles, charges budgétées, écart (réel − budget) et un statut, Favourable quand réel ≤ budget et Unfavourable sinon (gardez ces mots anglais, ce sont les valeurs attendues), le plus grand écart en premier.",
+   "hint": "Uniquement les comptes de charges, les dates de mars pour le réel et month = '2026-03' pour le budget. Même schéma qu’avant : une CTE par côté regroupée par cost_center, puis la jointure, et un CASE pour le statut. Pour une charge, dépenser moins que prévu est favorable.",
+   "code": "sql",
+   "answer": "WITH act AS (\n  SELECT g.cost_center, SUM(g.debit - g.credit) AS actual\n  FROM gl_lines g\n  JOIN accounts a ON a.account = g.account\n  WHERE a.type = 'expense' AND g.posting_date BETWEEN '2026-03-01' AND '2026-03-31'\n  GROUP BY g.cost_center\n),\nbud AS (\n  SELECT b.cost_center, SUM(b.amount) AS budget\n  FROM budget b\n  JOIN accounts a ON a.account = b.account\n  WHERE a.type = 'expense' AND b.month = '2026-03'\n  GROUP BY b.cost_center\n)\nSELECT c.name,\n       act.actual,\n       bud.budget,\n       act.actual - bud.budget AS variance,\n       CASE WHEN act.actual <= bud.budget THEN 'Favourable' ELSE 'Unfavourable' END AS status\nFROM act\nJOIN bud ON bud.cost_center = act.cost_center\nJOIN cost_centers c ON c.cost_center = act.cost_center\nORDER BY variance DESC;",
+   "run": {
+    "db": "finance",
+    "ordered": true
+   },
+   "explain": "Delivery +6 175, défavorable : freelances 8 174 contre 4 500, salaires +1 745 et charges sociales +785 pour le renfort. Mais Delivery a aussi rapporté 23 394 de prestations contre 14 000 prévus : un bon dépassement, à présenter avec le chiffre d’affaires à côté. Marketing +860, défavorable : c’est la facture en double ; une fois les 2 474 extournés, il est 1 614 sous le budget. Sales (−149) et General and administration (−153) sont dans le plan. Commentez les causes, pas la couleur."
+  },
+  {
+   "q": "SQL sur le grand livre (6/6). Même base. Pour la revue trimestrielle, montrez le chiffre d’affaires face au budget mois par mois avec les cumuls depuis le début de l’année : mois, chiffre d’affaires, budget, cumul du chiffre d’affaires, cumul du budget et écart cumulé (cumul réel − cumul budget), dans l’ordre des mois.",
+   "hint": "Chiffre d’affaires mensuel et budget mensuel des produits dans deux CTE, jointes sur le mois ; puis SUM(…) OVER (ORDER BY month) donne les cumuls.",
+   "code": "sql",
+   "answer": "WITH rev AS (\n  SELECT substr(g.posting_date, 1, 7) AS month, SUM(g.credit - g.debit) AS revenue\n  FROM gl_lines g\n  JOIN accounts a ON a.account = g.account\n  WHERE a.type = 'revenue'\n  GROUP BY month\n),\nbud AS (\n  SELECT b.month, SUM(b.amount) AS budget\n  FROM budget b\n  JOIN accounts a ON a.account = b.account\n  WHERE a.type = 'revenue'\n  GROUP BY b.month\n)\nSELECT rev.month,\n       rev.revenue,\n       bud.budget,\n       SUM(rev.revenue) OVER (ORDER BY rev.month) AS ytd_revenue,\n       SUM(bud.budget) OVER (ORDER BY rev.month) AS ytd_budget,\n       SUM(rev.revenue - bud.budget) OVER (ORDER BY rev.month) AS ytd_variance\nFROM rev\nJOIN bud ON bud.month = rev.month\nORDER BY rev.month;",
+   "run": {
+    "db": "finance",
+    "ordered": true
+   },
+   "explain": "En cumul, l’entreprise avait 2 386 de retard sur le budget après janvier et 2 188 après février, puis les 124 544 de mars (budget 111 700) la placent 10 656 devant. Un mois seul peut cacher une tendance et le cumul lisse les décalages de calendrier : montrez les deux. Étapes suivantes pour un analyste : séparer l’avance de mars entre la montée des prestations (jours d’intégration ponctuels) et les hausses d’abonnement récurrentes, et ne reporter dans la prévision que la partie récurrente."
   }
  ],
  "interview": [

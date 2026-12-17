@@ -244,7 +244,7 @@ Corporate Finance). Reuses the Excel, SQL, Power BI, Python and statistics cours
 |---|---|---|
 | A | Path in seed.sql (EN + FR: titles, tools, tips, keywords, 3 learning tracks fa-foundations / fa-modeling / fa-fpa on free material, roadmap steps opening our courses), 14 finance skills in js/ats.js (category "Finance"), 8 role interview questions, 3 portfolio projects on public data (three-statement model + DCF from SEC filings, budget vs actual pack, peer ratios from EDGAR XBRL), path card illustration, NPV / IRR / PV / FV / PMT in the Excel checker | **Done 2026-11-17** (owner: re-run seed.sql, O48) |
 | B | Four courses (EN + FR): Accounting and financial statements, Financial modelling in Excel, FP&A (budgets, forecasts, variances), Corporate finance and valuation | **Done 2026-11-17** |
-| C | Practice on finance data: a fictional general ledger / budget dataset for runnable SQL exercises, a take-home case "Financial Analyst" | Later |
+| C | Practice on finance data: a fictional general ledger / budget dataset for runnable SQL exercises, a take-home case "Financial Analyst" | Take-home case done 2026-11-27 (fpa). **SQL done 2026-12-17** (branch claude/happy-hopper-xbslis): content/sql/finance.sql (Verdal SAS, Q1 2026 ledger with debit / credit lines + monthly budget, scripts/gen-finance-sql.mjs), 6 runnable exercises "SQL on the ledger" in fpa (EN + FR): unbalanced journal, duplicate invoice, monthly P&L, budget vs actual without the fan-out trap, cost centres Favourable / Unfavourable, YTD with window functions |
 | D | Expert review by a finance professional (part of O11) | Owner |
 
 ## Course review against job offers (2026-11-19)

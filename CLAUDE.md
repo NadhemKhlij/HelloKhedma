@@ -144,7 +144,8 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
   `"code": "sql"` (same in the French copy); the answer must run on content/sql/<db>.sql in SQLite (CI checks it).
   Datasets are fictional, small, and designed so each answer has one unambiguous result (no ties at a LIMIT):
   shop (SQL basics), dwh (star schema + SCD2 customers + staging orders with planted quality problems), payments
-  (incident case, consistent with content/logs/payments-api.log)), marketing (campaign costs, new customers and orders by channel, Sept-Oct 2026: the Digital Marketing take-home case, CAC / ROAS without fan-out joins). "Fix this query": `"start"` = the broken query the
+  (incident case, consistent with content/logs/payments-api.log)), marketing (campaign costs, new customers and orders by channel, Sept-Oct 2026: the Digital Marketing take-home case, CAC / ROAS without fan-out joins), finance (Verdal SAS general ledger + budget, Q1 2026, debit / credit lines, a planted unbalanced journal
+  and a duplicate invoice: the FP&A course's "SQL on the ledger" exercises; written by scripts/gen-finance-sql.mjs). "Fix this query": `"start"` = the broken query the
   editor opens on (identical in French; CI checks it is not accepted). Query plans: `"run": { "db", "plan": "<index>" }`
   passes when EXPLAIN QUERY PLAN uses that index and scans no table. Take-home cases are consecutive exercises
   "Take-home case, <path> (n/N)" (French "Cas pratique, …") ending with a written answer (plain exercise, model answer):
@@ -470,7 +471,7 @@ Read the header comment of any file before modifying it; update the header if be
   deploy time; js/i18n.js reads `?lang=`, js/app.js `?path=` (guide.js pathFromLink keeps the first-visit guide)
 - scripts/whats-new.sh — before a deploy: what main got since your branch started, shared files, other branches
 - scripts/ — write-config.mjs (build config), copy-pyodide.mjs (build: Python engine into js/vendor/pyodide/), copy-whisper.mjs (build: speech-to-text engine and model into js/vendor/whisper/), copy-mediapipe.mjs (build: face tracker into js/vendor/mediapipe/), copy-talkinghead.mjs (build: 3D interviewer engine into js/vendor/three/ and js/vendor/talkinghead/), copy-simli.mjs (build: Simli's browser client bundled with esbuild into js/vendor/simli/), gen-avatars.mjs (mock interview portraits), prep-avatar.mjs (an Avaturn T2 export → a 3D interviewer model, run by hand), check-links.mjs (link checker), preview-cdn.sh + serve.ps1 (preview without Node),
-  gen-practice-2e.mjs (rebuilds the dwh / payments datasets and the payments log, fixed seed)
+  gen-practice-2e.mjs (rebuilds the dwh / payments datasets and the payments log, fixed seed), gen-finance-sql.mjs (rebuilds the finance dataset, fixed seed)
 - .github/workflows/deploy.yml — build, smoke tests, publish to GitHub Pages (main only)
 - .github/workflows/deploy-functions.yml — deploy one Edge Function on demand (Run workflow)
 - .github/workflows/reminders.yml — every morning, calls follow-up-reminders then search-alerts (needs REMINDERS_CRON_SECRET)

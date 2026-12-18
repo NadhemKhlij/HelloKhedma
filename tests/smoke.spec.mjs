@@ -1637,7 +1637,7 @@ test("mock interview: a technical interview has a live exercise, checked in the 
   await page.locator("#mockAnswer").fill("I filtered first, then grouped by customer and checked the totals against the source.");
   await page.getByRole("button", { name: "Send my answer" }).click();
   await expect(page.locator(".mock-room .chip")).toHaveText("Your questions");
-  await page.getByRole("button", { name: "No more questions" }).click();
+  await page.getByRole("button", { name: "I have no questions" }).click();
   await expect(page.locator("#mockReportTitle")).toBeVisible({ timeout: 10_000 });
   const card = page.locator("#mockQ2");
   await expect(card.locator("[data-mock-task-result]")).toHaveAttribute("data-mock-task-result", kind === "python" ? "no" : "ok");

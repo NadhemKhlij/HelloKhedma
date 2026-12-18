@@ -314,7 +314,7 @@ Still to do (proposed 2026-12-03, in the order recommended):
 | # | Improvement | Effort |
 |---|---|---|
 | 13 | Debrief a real interview: from a tracker card after the interview date, note the questions asked; AI comments; "Practise these questions" opens a mock interview with exactly them | Medium |
-| 14 | Technical round with a live exercise: in a technical interview, one question becomes a short SQL / Python / Excel task in the course runners (already in the site), scored with the answer | Medium |
+| 14 | Technical round with a live exercise: in a technical interview, one question becomes a short SQL / Python / Excel task in the course runners (already in the site), scored with the answer | **Built 2026-12-18** (branch claude/happy-hopper-4n5ygz: catalog.js courseTasks picks the path's browser-checked exercises, practice.js taskRunner draws it in the room, then "walk me through your solution"; the code and its check result go into the AI report; the report shows the code, pass / not yet, the expected answer and the course) |
 | 3 | Salary expectations question judged against the market range (pulse.js / Adzuna statistics, offer coach) | Small |
 | 15 | Weak answers come back in "Review today" (spaced repetition with the feedback and the stronger answer) | **Built 2026-12-06** (branch claude/happy-hopper-p83236: answers at 3/5 or below, srs.js "hk.srs.mock", #/review/mock; a good retry retires the card) |
 | 16 | Interview language independent of the interface (an English interview with a French interface, for international jobs) | Small |

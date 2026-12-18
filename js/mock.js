@@ -51,6 +51,13 @@
 // - Weak answers come back in "Review today" (roadmap #15, 2026-12-06): an AI-scored answer at srs.js WEAK_SCORE (3/5)
 //   or below becomes a review card (question; feedback and stronger answer), kept in this browser ("hk.srs.mock"); a
 //   retry scored STRONG_SCORE+ retires it. The report says how many and links to #/review/mock.
+// - Live exercise (roadmap #14, 2026-12-18): a technical interview turns one question into a short exercise from the
+//   path's courses that the browser checks itself (catalog.js courseTasks: runnable SQL, Python with hidden tests, an
+//   Excel formula), drawn with the course runner (practice.js taskRunner, loaded then). The learner runs and checks it,
+//   then "I'm done" (or skips it); the interviewer asks to walk through the solution, answered like any question (AI
+//   follow-ups included). The item keeps task { course, index, code, solved, attempt, seconds }; the code goes into the
+//   exchange (code: the language) so the AI report scores it with the explanation. The report shows the code, whether it
+//   passed the check, the expected answer and the course; no "Try this question again" on it.
 // - History: the last HISTORY interviews in this browser ("hk.mock"; answers included, never synced), settings in
 // - Anna, live video (beta, signed-in users, owner's choice 2026-12-04): a third interviewer choice that opens a real-time
 //   spoken call instead of this room (js/livecall.js: a Simli avatar speaking with Google's Gemini Live; live-interview
@@ -71,7 +78,7 @@ import { $, h, ls, toast, download } from "./lib.js";
 import { t, tn, lang, LOCALE, fetchContent } from "./i18n.js";
 import { sb } from "./supabase.js";
 import { state, path } from "./state.js";
-import { courseInterviewQuestions, pathBehavioral } from "./catalog.js";
+import { courseInterviewQuestions, courseTasks, taskCode, pathBehavioral } from "./catalog.js";
 import { countFeature } from "./usage.js";
 import { delivery, PACE } from "./mockdelivery.js";
 import { voiceSupported, engineReady, loadEngine, openMic, onEngineProgress } from "./speech.js";
@@ -139,9 +146,9 @@ let content = null, contentPath = null;
 const getJson = (file) => fetchContent("content/interview/", file);
 async function loadContent(pathId) {
   if (content && contentPath === pathId) return content;
-  const [common, role, tech] = await Promise.all([getJson("common.json"), getJson(`${pathId}.json`).catch(() => ({ role: [] })),
-    courseInterviewQuestions(pathId).catch(() => [])]);
-  content = { common: { ...common, behavioral: pathBehavioral(common, role, pathId) }, role: role.role || [], tech }; // the path's own model answers
+  const [common, role, tech, tasks] = await Promise.all([getJson("common.json"), getJson(`${pathId}.json`).catch(() => ({ role: [] })),
+    courseInterviewQuestions(pathId).catch(() => []), courseTasks(pathId).catch(() => [])]);
+  content = { common: { ...common, behavioral: pathBehavioral(common, role, pathId) }, role: role.role || [], tech, tasks }; // the path's own model answers
   contentPath = pathId;
   return content;
 }
@@ -170,7 +177,12 @@ function chooseQuestions(c, n, focus) {
     body = [...body.filter(Boolean), ...tq];
   }
   const kind = (q) => (c.common.behavioral.includes(q) ? "behavioral" : c.role.includes(q) ? "role" : "tech");
-  return [opener, ...body].filter(Boolean).slice(0, n).map((q) => ({ id: q.id, text: q.q, model: q.model || "", tips: q.tips || [], why: q.why || "", kind: kind(q), course: q.course || null, example: q.example || "" }));
+  const list = [opener, ...body].filter(Boolean).slice(0, n).map((q) => ({ id: q.id, text: q.q, model: q.model || "", tips: q.tips || [], why: q.why || "", kind: kind(q), course: q.course || null, example: q.example || "" }));
+  // A technical interview: one question (the one before last, or the last of a short one) becomes a live exercise.
+  const task = focus === "technical" && list.length >= 3 ? pick(c.tasks || [], 1, seen)[0] : null;
+  if (task) list[list.length >= 4 ? list.length - 2 : list.length - 1] = { id: task.id, text: task.q, model: "", tips: [], why: "", kind: "exercise",
+    course: task.course, example: "", task: task.task };
+  return list;
 }
 
 /* ---------- the interviewer: picture and voice ---------- */
@@ -438,6 +450,8 @@ function renderSetup(root, p) {
       if (li) li.hidden = !f.get(name);
     }
     showEngineNote(f.get("answer") === "voice");
+    const taskNote = form.querySelector("#mockTaskNote");
+    if (taskNote) taskNote.hidden = f.get("focus") !== "technical";
     const type = { behavioral: t("HR screening"), technical: t("Technical interview"), mixed: t("Hiring manager") }[f.get("focus")] || "";
     const level = { junior: t("Junior"), mid: t("Mid-level"), senior: t("Senior") }[f.get("level")] || "";
     summary.textContent = live ? t("Live video interview with {name} · 10 min", { name: who })
@@ -530,6 +544,9 @@ function renderSetup(root, p) {
         section("3", t("Interview type"),
           h("div", { class: "flex flex-wrap gap-2" }, pill("focus", "behavioral", t("HR screening")), pill("focus", "technical", t("Technical interview")),
             pill("focus", "mixed", t("Hiring manager"))),
+          content?.tasks?.length ? h("p", { id: "mockTaskNote", class: "mute text-sm", hidden: pr.focus !== "technical" },
+            "🧪 ", t("A technical interview includes a short live exercise ({kinds}), checked in your browser.",
+              { kinds: [...new Set(content.tasks.map((x) => ({ sql: "SQL", python: "Python", excel: "Excel" })[taskCode(x.task)]))].join(", ") })) : null,
           h("fieldset", { class: "grid gap-2" }, h("legend", { class: "text-sm font-medium mb-1" }, t("Interviewer style")),
             h("div", { class: "flex flex-wrap gap-2" }, pill("style", "friendly", t("😊 Friendly")), pill("style", "challenging", t("🧐 Challenging"))))),
         section("4", t("Level"),
@@ -1080,7 +1097,7 @@ async function conduct() {
       if (run.cv) run.notes.push("cv");
       run.cv = ""; // sent once, for the questions; not kept
       if (S !== run) return;
-      (r.questions || []).forEach((q, i) => { if (S.questions[i] && q.changed) { S.questions[i] = { ...S.questions[i], text: q.text, model: "", tips: [], changed: true }; } });
+      (r.questions || []).forEach((q, i) => { if (S.questions[i] && q.changed && !S.questions[i].task) { S.questions[i] = { ...S.questions[i], text: q.text, model: "", tips: [], changed: true }; } });
     } catch (err) {
       if (S !== run) return;
       S.ai = false;
@@ -1108,8 +1125,25 @@ async function conduct() {
     S.items.push(item); // kept even if the interview ends during this question
     run.recorder?.mark(t("Question {i}", { i: i + 1 }));
     const lead = i === n - 1 && n > 1 ? t("Last question.") : "";
-    await speak([ack, lead, q.text].filter(Boolean).join(" "));
-    let followupsLeft = MAX_FOLLOWUPS, turns = 0;
+    if (q.task) {
+      await speak([ack, lead, t("Let's do a short exercise. The task is on your screen: take a few minutes, run and check your answer, then tell me when you're done.")].filter(Boolean).join(" "));
+      if (S !== run || run.ended) return;
+      const done = await liveTask(run, q);
+      if (!done || S !== run || run.ended) return;
+      const parts = q.id.split(":");
+      item.task = { course: q.course?.id || parts[1], index: Number(parts[2]), code: taskCode(q.task), solved: done.solved, attempt: done.attempt, seconds: Math.round(done.seconds), answer: q.task.answer };
+      const label = { sql: "SQL", python: "Python", excel: "Excel" }[item.task.code];
+      item.exchange.push({ who: "candidate", code: item.task.code, attempt: done.attempt,
+        text: done.attempt ? `[${label} ${done.solved ? "passes the check" : "does not pass the check yet"}, ${Math.round(done.seconds / 60)} min]\n${done.attempt}` : "" });
+      if (!done.attempt) { item.answers.push({ text: "", seconds: 0, pauses: 0, voice: false, skipped: true }); ack = acks(opts.style)[i % 4]; continue; }
+      const walk = done.solved ? t("Nice, it passes. Walk me through your solution: how did you approach it?")
+        : t("Thanks. It doesn't pass the check yet: walk me through your approach, and what you would try next.");
+      item.exchange.push({ who: "interviewer", text: walk });
+      await speak(walk);
+    } else await speak([ack, lead, q.text].filter(Boolean).join(" "));
+    // The exercise already used two lines of the exchange (the code, "walk me through"): one follow-up at most, so the
+    // exchange stays within the function's limit (9 lines).
+    let followupsLeft = q.task ? 1 : MAX_FOLLOWUPS, turns = q.task ? 1 : 0;
     ack = "";
     for (;;) {
       if (S !== run || run.ended) return;
@@ -1147,6 +1181,37 @@ async function conduct() {
   await speak(asked ? t("Thank you for your questions. That's the end of the interview. I'm preparing your feedback.")
     : t("That's the end of the interview. Thank you! I'm preparing your feedback."));
   finish(run);
+}
+
+// The live exercise of a technical interview: the task and the course's runner in the room. Resolves to
+// { attempt, solved, seconds } on "I'm done" (attempt "" when skipped), or null when the interview ends meanwhile.
+function liveTask(run, q) {
+  return new Promise((resolve) => {
+    let solved = false;
+    const t0 = Date.now();
+    run.pending = () => resolve(null); // the room's end resolves it
+    setState("listening", t("Your exercise: run and check it, then press “I'm done”."));
+    startTimer(0);
+    const slot = h("div", { class: "grid gap-2" }, h("p", { class: "mute text-sm" }, t("Loading the exercise…")));
+    run.answerArea.replaceChildren(h("div", { class: "panel !shadow-none grid gap-3", "data-mock-task": taskCode(q.task) },
+      h("p", { class: "text-xs mute" }, "🧪 ", t("Live exercise"), q.course?.name ? ` · ${q.course.name}` : ""),
+      h("p", { class: "font-medium whitespace-pre-wrap" }, q.text), slot));
+    import("./practice.js").then(({ taskRunner }) => {
+      if (S !== run || run.ended) return;
+      slot.replaceChildren(taskRunner(q.task, () => { solved = true; }));
+      slot.querySelector("textarea, input")?.focus({ preventScroll: true });
+    }).catch(() => slot.replaceChildren(h("p", { class: "text-sm", style: "color:var(--bad)" }, t("This exercise could not load. Check your connection, or skip it."))));
+    const end = (skip) => {
+      const attempt = skip ? "" : String(slot.querySelector("textarea, input")?.value || "").trim().slice(0, MAX_ANSWER);
+      if (!skip && !attempt) { slot.querySelector("textarea, input")?.focus(); return; }
+      run.pending = null;
+      run.answerArea.replaceChildren(); run.controls.replaceChildren();
+      resolve({ attempt, solved: !skip && solved, seconds: (Date.now() - t0) / 1000 });
+    };
+    run.controls.replaceChildren(
+      h("button", { type: "button", class: "btn", onClick: () => end(false) }, t("I'm done")),
+      h("button", { type: "button", class: "btn-ghost", onClick: () => end(true) }, t("Skip the exercise")));
+  });
 }
 
 // "Do you have any questions for us?": up to 3 questions. The AI answers in role (step "qa"); in practice mode the
@@ -1245,7 +1310,7 @@ function finish(run, quiet = false) {
   const body = run.face?.stop() || null;
   const recording = run.recorder?.stop() || null;
   run.face = null; run.recorder = null;
-  const items = run.items.filter((it) => it.answers.some((a) => a.text));
+  const items = run.items.filter((it) => it.answers.some((a) => a.text) || it.task?.attempt);
   const all = items.flatMap((it) => it.answers.filter((a) => a.text));
   const rec = { id: run.id, at: new Date().toISOString(), pathId: run.p.id, pathName: run.p.name, who: run.opts.who, level: run.opts.level,
     focus: run.opts.focus, style: run.opts.style, target: run.target || "", card: run.card || "", qa: run.qa?.length > 1 ? run.qa : null, mode: run.pitch ? "pitch" : "",
@@ -1414,7 +1479,7 @@ const STAR = () => [["situation", t("Situation")], ["task", t("Task")], ["action
 const criterionTip = (k) => ({ structure: t("Tell it in order: the situation, your task, what you did, the result."),
   relevance: t("Answer the question asked first, then add context."), evidence: t("Give one concrete example with a number or a result."),
   clarity: t("Shorter sentences, one idea each; stop when you have answered.") })[k];
-const courseOf = (it) => it.course || (/^tech:([^:]+):/.test(it.id || "") ? { id: it.id.split(":")[1], name: "" } : null);
+const courseOf = (it) => it.course || (/^(tech|ex):([^:]+):/.test(it.id || "") ? { id: it.id.split(":")[1], name: "" } : null);
 const typeLabel = (focus) => ({ behavioral: t("HR screening"), technical: t("Technical interview"), mixed: t("Hiring manager") })[focus] || t("Hiring manager");
 const styleLabel = (style) => (style === "challenging" ? t("🧐 Challenging") : t("😊 Friendly"));
 const candidateText = (it) => it.exchange.filter((e) => e.who === "candidate" && e.text).map((e) => e.text).join("\n");
@@ -1701,8 +1766,8 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
     const a = rec.report?.answers?.[i];
     return h("article", { class: "panel grid gap-3", id: `mockQ${i}` },
       h("h3", { class: "font-semibold", tabindex: "-1" }, t("Question {i}", { i: i + 1 }), h("span", { class: "mute font-normal" }, ` · ${it.question}`)),
-      h("div", { class: "grid gap-1 text-sm" }, it.exchange.slice(1).map((e) => h("p", { class: e.who === "candidate" ? "mock-you" : "mute" },
-        h("b", {}, e.who === "candidate" ? t("You") : rec.who), ": ", e.text || t("(skipped)")))),
+      h("div", { class: "grid gap-1 text-sm" }, it.exchange.slice(1).map((e) => (e.code ? taskBlock(it)
+        : h("p", { class: e.who === "candidate" ? "mock-you" : "mute" }, h("b", {}, e.who === "candidate" ? t("You") : rec.who), ": ", e.text || t("(skipped)"))))),
       a ? h("div", { class: "grid gap-2" },
         h("div", { class: "grid grid-cols-2 sm:grid-cols-4 gap-2" }, CRITERIA.map(([k]) => h("div", { class: "text-xs" },
           h("div", { class: "flex justify-between" }, h("span", {}, criterionLabel(k)), h("b", {}, `${a[k]}/5`)),
@@ -1719,7 +1784,21 @@ function renderReport(root, rec, fetchAi = false, view = {}) {
           : null,
       courseLink(it, a),
       it.retries?.length ? attemptBlock(it, i) : null,
-      h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: () => retryQuestion(rec, i) }, t("↻ Try this question again")));
+      it.task ? null : h("button", { type: "button", class: "btn-ghost justify-self-start", onClick: () => retryQuestion(rec, i) }, t("↻ Try this question again")));
+  }
+
+  // The live exercise in the report: the learner's code, whether it passed the check, the expected answer, the course.
+  function taskBlock(it) {
+    const k = it.task;
+    if (!k?.attempt) return h("p", { class: "mute" }, t("Exercise skipped."));
+    const pre = (code) => h("pre", { tabindex: "0", class: "codeblock !text-xs max-h-60 overflow-auto", dir: "ltr" }, h("code", {}, code));
+    return h("div", { class: "grid gap-2 rounded-lg p-3", style: "background:var(--soft)", "data-mock-task-result": k.solved ? "ok" : "no" },
+      h("p", { class: "flex flex-wrap items-center gap-2" }, h("b", {}, t("Your code")),
+        h("span", { class: "font-medium", style: `color:var(--${k.solved ? "ok" : "warn"})` }, k.solved ? t("✓ Passes the check") : t("✗ Does not pass the check yet")),
+        h("span", { class: "mute text-xs" }, t("{n} min", { n: Math.max(1, Math.round(k.seconds / 60)) }))),
+      pre(k.attempt),
+      k.answer ? h("details", {}, h("summary", { class: "cursor-pointer font-medium" }, t("Expected answer")), pre(k.answer)) : null,
+      k.course ? h("a", { href: `#/course/${k.course}`, class: "underline justify-self-start", style: "color:var(--accent-ink)" }, t("Practise more exercises like this in the course")) : null);
   }
 
   async function fetchReport() {

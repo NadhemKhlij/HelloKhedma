@@ -572,4 +572,26 @@ export default {
   "Answer it aloud first, as in the interview. Then compare.": "Répondez d’abord à voix haute, comme en entretien. Puis comparez.",
   "← Mock interview": "← Entretien blanc",
   "Practise in a mock interview →": "S’entraîner en entretien blanc →",
+  /* ---------- mock interview: live exercise (roadmap #14) ---------- */
+  "Let's do a short exercise. The task is on your screen: take a few minutes, run and check your answer, then tell me when you're done.":
+    "Passons à un court exercice. L’énoncé est sur votre écran : prenez quelques minutes, exécutez et vérifiez votre réponse, puis dites-moi quand vous avez terminé.",
+  "Nice, it passes. Walk me through your solution: how did you approach it?":
+    "Bien, ça passe. Expliquez-moi votre solution : comment l’avez-vous abordée ?",
+  "Thanks. It doesn't pass the check yet: walk me through your approach, and what you would try next.":
+    "Merci. Ça ne passe pas encore la vérification : expliquez-moi votre démarche, et ce que vous essaieriez ensuite.",
+  "Your exercise: run and check it, then press “I'm done”.": "Votre exercice : exécutez-le et vérifiez-le, puis appuyez sur « J’ai terminé ».",
+  "Live exercise": "Exercice en direct",
+  "Loading the exercise…": "Chargement de l’exercice…",
+  "This exercise could not load. Check your connection, or skip it.": "Impossible de charger cet exercice. Vérifiez votre connexion, ou passez-le.",
+  "I'm done": "J’ai terminé",
+  "Skip the exercise": "Passer l’exercice",
+  "Exercise skipped.": "Exercice passé.",
+  "Your code": "Votre code",
+  "✓ Passes the check": "✓ Passe la vérification",
+  "✗ Does not pass the check yet": "✗ Ne passe pas encore la vérification",
+  "{n} min": "{n} min",
+  "Expected answer": "Réponse attendue",
+  "Practise more exercises like this in the course": "S’entraîner sur d’autres exercices de ce type dans le cours",
+  "A technical interview includes a short live exercise ({kinds}), checked in your browser.":
+    "Un entretien technique comprend un court exercice en direct ({kinds}), vérifié dans votre navigateur.",
 };

@@ -1583,6 +1583,73 @@ test("mock interview: a guest practises with typed answers, asks a question, get
   await expect(page.getByRole("button", { name: "Open the report" })).toHaveCount(1);
 });
 
+// Roadmap #14: a technical interview turns one question into a live exercise from the path's courses (runnable SQL,
+// Python or an Excel formula), checked in the browser; the learner explains it, and the report shows the code, whether
+// it passed the check and the expected answer, without "Try this question again".
+test("mock interview: a technical interview has a live exercise, checked in the browser, shown in the report", async ({ page }) => {
+  const axe = async (where) => {
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    return r.violations.filter((x) => ["serious", "critical"].includes(x.impact)).map((v) => `${where} ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
+  };
+  await page.addInitScript(() => { localStorage.setItem("hk.path", "da"); localStorage.setItem("hk.mock.prefs", JSON.stringify({ voiceOn: false })); });
+  await open(page, "#/mock");
+  await expect(page.locator("#mockStart")).toBeVisible();
+  await page.locator('input[name="answer"][value="type"]').check();
+  await page.locator('input[name="length"][value="3"]').check();
+  await page.locator('input[name="focus"][value="behavioral"]').check();
+  await expect(page.locator("#mockTaskNote")).toBeHidden();
+  await page.locator('input[name="focus"][value="technical"]').check();
+  await expect(page.locator("#mockTaskNote")).toContainText("live exercise");
+  await page.locator("#mockStart").click();
+  for (let i = 0; i < 2; i++) {
+    await expect(page.locator(".mock-room .chip")).toHaveText(`Question ${i + 1} of 3`);
+    await expect(page.locator("#mockAnswer")).toBeVisible();
+    await page.locator("#mockAnswer").fill(`I checked the row counts after every join and cut a report's refresh by 40%. Answer ${i + 1}.`);
+    await page.getByRole("button", { name: "Send my answer" }).click();
+  }
+  // The exercise: its runner in the room; SQL and Excel answers are checked here (Python is typed only: its engine is 13 MB).
+  const task = page.locator("[data-mock-task]");
+  await expect(task).toBeVisible();
+  await expect(page.locator(".mock-caption")).toContainText("short exercise");
+  const kind = await task.getAttribute("data-mock-task");
+  const text = await task.locator("p.font-medium").first().textContent();
+  const ex = await page.evaluate(async (q) => {
+    const idx = await (await fetch("content/courses/index.json")).json();
+    for (const c of idx.filter((x) => (x.paths || []).includes("da"))) {
+      const r = await fetch(`content/courses/${c.id}.json`);
+      if (!r.ok) continue;
+      const e = ((await r.json()).exercises || []).find((x) => x.q === q);
+      if (e) return e;
+    }
+    return null;
+  }, text);
+  expect(ex).not.toBeNull();
+  const box = task.locator("textarea, input").first();
+  await expect(box).toBeVisible();
+  await box.fill(ex.answer);
+  if (kind !== "python") {
+    await task.getByRole("button", { name: "✓ Check my answer" }).click();
+    await expect(task.getByText(/✓ Correct!/)).toBeVisible({ timeout: 15_000 });
+  }
+  const problems = await axe("exercise");
+  await page.getByRole("button", { name: "I'm done" }).click();
+  await expect(page.locator(".mock-caption")).toContainText(kind === "python" ? "doesn't pass the check yet" : "Walk me through your solution");
+  await page.locator("#mockAnswer").fill("I filtered first, then grouped by customer and checked the totals against the source.");
+  await page.getByRole("button", { name: "Send my answer" }).click();
+  await expect(page.locator(".mock-room .chip")).toHaveText("Your questions");
+  await page.getByRole("button", { name: "No more questions" }).click();
+  await expect(page.locator("#mockReportTitle")).toBeVisible({ timeout: 10_000 });
+  const card = page.locator("#mockQ2");
+  await expect(card.locator("[data-mock-task-result]")).toHaveAttribute("data-mock-task-result", kind === "python" ? "no" : "ok");
+  await expect(card.locator("pre").first()).toContainText(ex.answer.split("\n")[0].trim());
+  await expect(card.locator("summary", { hasText: "Expected answer" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "↻ Try this question again" })).toHaveCount(0);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("hk.mock") || "[]"));
+  expect(saved[0].items[2].task).toMatchObject({ code: kind, solved: kind !== "python" });
+  problems.push(...await axe("report with an exercise"));
+  expect(problems).toEqual([]);
+});
+
 // Owner's test 2026-12-03 (Mehdi's mouth out of sync, a data analyst's "Tell me about yourself" for a support engineer):
 // with a stand-in browser voice that starts 0.4 s after it is asked and sends word events, the mouth opens only while a
 // sentence is heard (between its start and end events), per syllable, and is closed when the question is on screen;

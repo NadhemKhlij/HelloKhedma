@@ -22,6 +22,8 @@
 //   cheat sheet items that lesson teaches (matched on the words of its example code and text), answered in place;
 //   every answer schedules the card for spaced-repetition reviews (srs.js), like a flashcard.
 // - interviewCards(): think first, then reveal the model answer.
+// - taskRunner(): the runner of one checked exercise (SQL, Python or an Excel formula) on its own, for the live exercise
+//   of a technical mock interview (mock.js, roadmap #14); nothing is marked solved in the course there.
 // Everything stays in this browser (synced to the account when signed in, learnsync.js); each action adds XP (activity.js).
 import { h, ls } from "./lib.js";
 import { t, tn } from "./i18n.js";
@@ -281,6 +283,10 @@ export function exercises(root, c, codeBlock, playLink) {
     c.playground.about ? h("span", { class: "mute text-xs" }, c.playground.about) : null) : null;
   root.replaceChildren(h("div", { class: "grid gap-3" }, play, count, h("ol", { class: "grid gap-3" }, c.exercises.map(one))));
 }
+
+// One checked exercise's runner (runnable SQL, Python or an Excel formula): the mock interview's live exercise.
+export const taskRunner = (e, onSolved, onWrong = () => {}) =>
+  (e.run?.python != null ? pyRunner(e, onSolved, onWrong) : e.run ? sqlRunner(e, onSolved, onWrong) : drill(e, onSolved, onWrong));
 
 /* ---------- runnable Python exercises (training step 5) ---------- */
 // exercise.run = { python: "<hidden tests: Python asserts>" } with code "python": ▶ Run shows what the code prints,

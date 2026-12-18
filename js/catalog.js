@@ -4,7 +4,8 @@
 // - loadCourseIndex(): content/courses/index.json (+ French names and summaries) and the ready AI track courses;
 // - courseMeta(id), courseForSkill(name), indexEntry(id); renderCourseList(root, pathId) (Training's course cards);
 // - loadCourse(id): one course file (AI track from content/ai/<language>/), cached per language;
-// - courseInterviewQuestions(pathId); doneSet() / saveDone() for lesson progress ("hk.lessons", synced by learnsync.js);
+// - courseInterviewQuestions(pathId); courseTasks(pathId): the path's exercises checked in the browser (runnable SQL,
+//   runnable Python, Excel formula), for the live exercise of a technical mock interview (mock.js, roadmap #14); doneSet() / saveDone() for lesson progress ("hk.lessons", synced by learnsync.js);
 // - pathBehavioral(common, pathFile, pathId): the common behavioral interview questions with the path's own model answers.
 // Imports nothing heavy: no practice.js (the quiz best score is read from "hk.quiz" directly).
 import { h, ls } from "./lib.js";
@@ -112,6 +113,20 @@ export function pathBehavioral(common, pathFile, pathId) {
 }
 
 // Interview questions of every course of a path, for the Interview prep "Technical" deck.
+// A technical mock interview's live exercise: the exercises of the path's courses that the browser checks by itself
+// (runnable SQL on a practice dataset, Python with hidden tests, an Excel formula on a small sheet). Left out: query
+// plans (EXPLAIN), and the take-home cases (several linked steps). id "ex:<course>:<exercise index>".
+export const isTask = (e) => !!e && !/^(Take-home case|Cas pratique)/.test(e.q || "") && (
+  e.run?.python != null || (e.run?.db && !e.run.plan) || (e.type === "sheet" && e.code === "excel"));
+export const taskCode = (e) => (e.run?.python != null ? "python" : e.run?.db ? "sql" : "excel");
+export async function courseTasks(pathId) {
+  if (!index.length) await loadCourseIndex();
+  const mine = index.map(aiView).filter((c) => c.paths.includes(pathId));
+  const loaded = await Promise.all(mine.map((c) => loadCourse(c.id).then((x) => ({ c, x })).catch(() => null)));
+  return loaded.filter(Boolean).flatMap(({ c, x }) => (x.exercises || []).map((e, i) => (isTask(e)
+    ? { id: `ex:${c.id}:${i}`, q: e.q, task: e, course: { id: c.id, name: c.name } } : null)).filter(Boolean));
+}
+
 export async function courseInterviewQuestions(pathId) {
   if (!index.length) await loadCourseIndex();
   const mine = index.map(aiView).filter((c) => c.paths.includes(pathId));

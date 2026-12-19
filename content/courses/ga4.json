@@ -328,6 +328,33 @@
     {
       "q": "Write a short measurement plan for a training website whose goal is paid sign-ups: three key events, two micro-events and the parameters you need.",
       "answer": "Key events: purchase (paid sign-up: transaction_id, value, currency, course_id), generate_lead (brochure request: form_name, course_id), sign_up (free account: method). Micro-events: view_item on a course page (course_id, course_name, price) and begin_checkout. Parameters registered as custom dimensions: course_id, form_name. Every campaign link carries UTM tags; owner: marketing analyst; check monthly against the payment system."
+    },
+    {
+      "q": "JSON: this is a day of a shop’s GA4 export in BigQuery (one row per event, as bq query --format=prettyjson prints it). Write a jq filter that returns the transaction_id of every purchase event.",
+      "type": "json",
+      "code": "jq",
+      "file": "data/ga4-events.json",
+      "answer": ".[] | select(.event_name == \"purchase\") | .ecommerce.transaction_id",
+      "hint": ".[] goes through the events; select(.event_name == \"purchase\") keeps the purchases; .ecommerce.transaction_id gives the order number.",
+      "explain": "Four purchase events but three orders: T-10482 appears twice, 22 seconds apart (the buyer reloaded the confirmation page and the tag fired again). GA4’s reports drop a purchase that repeats a transaction_id, but the BigQuery export keeps every event: count orders with COUNT(DISTINCT ecommerce.transaction_id), not COUNT(*), or the revenue by source is inflated. Better still, fire the purchase tag once per order (a flag in the data layer or a server-side check)."
+    },
+    {
+      "q": "JSON: same export. One order reached GA4 without its revenue. Write a jq filter that returns the transaction_id of the purchase events whose ecommerce.purchase_revenue is null.",
+      "type": "json",
+      "code": "jq",
+      "file": "data/ga4-events.json",
+      "answer": ".[] | select(.event_name == \"purchase\") | select(.ecommerce.purchase_revenue == null) | .ecommerce.transaction_id",
+      "hint": "Two select() in a row: first the purchases, then select(.ecommerce.purchase_revenue == null).",
+      "explain": "T-10485: the event has a currency but no value parameter (its event_params hold only currency), so GA4 records the order with no revenue. The data layer push on that confirmation page (here a visitor who came back directly to the cart) misses ecommerce.value. Fix it in the data layer, then check a test order in GTM Preview and DebugView: value, currency and transaction_id together."
+    },
+    {
+      "q": "JSON: same export. Parameters sit in a key / value list (event_params). Write a jq filter that returns the page_location of every page_view event, then look for a problem in the result.",
+      "type": "json",
+      "code": "jq",
+      "file": "data/ga4-events.json",
+      "answer": ".[] | select(.event_name == \"page_view\") | .event_params[] | select(.key == \"page_location\") | .value.string_value",
+      "hint": "After the page_view select, go into .event_params[], keep select(.key == \"page_location\") and read .value.string_value.",
+      "explain": "Five pages, and one carries an e-mail address: /account/welcome?email=lea.martin%40example.com (the newsletter link put it in the URL). Google’s terms forbid sending personal data such as e-mail addresses to Analytics. Remove the parameter from the link, strip it in GTM before the tag sends page_location (a variable that drops the query parameter) and ask the analytics admin to delete the data already collected. In SQL the same unnest pattern reads parameters: (SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'page_location')."
     }
   ],
   "interview": [

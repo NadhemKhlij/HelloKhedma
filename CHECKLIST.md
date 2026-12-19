@@ -1,6 +1,10 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-19, scheduled run), branch `claude/happy-hopper-s66hah`:** ROADMAP Digital Marketing step C
+  finished: a fictional day of a shop's GA4 BigQuery export (content/data/ga4-events.json) and 3 auto-graded jq exercises
+  at the end of the ga4 course, EN + FR (a purchase sent twice, a purchase without revenue, an e-mail address in
+  page_location); ga4 minutes 133 → 163. Content only, nothing to set up; needs the owner's go to merge.
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

@@ -6,7 +6,7 @@
 // - Companies I follow: companies.js (career-page APIs, watchlist in this browser, "New since last visit").
 // - Remote jobs: remote.js (Jobicy, Remotive, Remote OK; titles filtered to the path).
 // Every offer gets its skills, contract / remote tags (from the text), a fit score against the active CV (fit.js: no
-// percentage below 4 skills found, "Not enough information" sorted last; skills named in the job title weigh more) and its salary
+// percentage below 4 skills found, "Not enough information" sorted last; skills named in the job title weigh more, nice-to-have ones half) and its salary
 // (salary.js: provider field or description; the "≥ N k€" filter and the salary sort use the yearly amount, euros only).
 // offerplace.js checks where it really is: the place written in the offer when the source names another city or country
 // ("📍 Place from the offer’s text"), "Location not stated" without any, "Outside the country searched" for another country.
@@ -37,7 +37,7 @@ import { rememberOffers, rememberTracked } from "./offerpick.js";
 import { state, path, fitColor, skillChip } from "./state.js";
 import { searchJobs, boardLinks } from "./jobs.js";
 import { placeOptions, rememberPlace } from "./places.js";
-import { extractSkills, norm } from "./ats.js";
+import { extractSkills, optionalSkills, norm } from "./ats.js";
 import { offerFit, fitRank, MIN_SKILLS_FOR_FIT } from "./fit.js";
 import { offerPlace } from "./offerplace.js";
 import { dedupeJobs, cleanJob } from "./dedupe.js";
@@ -223,7 +223,8 @@ function renderJob({ j, skills, fit, tags, key, salary, days, level, flags, wher
     ? h("span", { class: "chip text-xs font-bold shrink-0 ml-auto whitespace-nowrap", style: `border-color:${fitColor(fit.score)};color:${fitColor(fit.score)}`,
         "data-fit": "scored",
         title: [t("{matched} of {total} skills from this offer are in your CV", { matched: fit.matched.length, total: fit.total }),
-          fit.missingCore.length ? t("Core skills of the job title missing from your CV: {skills}", { skills: fit.missingCore.map(skillLabel).join(", ") }) : ""].filter(Boolean).join(". ") },
+          fit.missingCore.length ? t("Core skills of the job title missing from your CV: {skills}", { skills: fit.missingCore.map(skillLabel).join(", ") }) : "",
+          fit.nice.length ? t("Only nice to have in the offer (count half): {skills}", { skills: fit.nice.map(skillLabel).join(", ") }) : ""].filter(Boolean).join(". ") },
         t("{score}% fit · {matched}/{total}", { score: fit.score, matched: fit.matched.length, total: fit.total }))
     : fit ? h("span", { class: "mute text-xs shrink-0 ml-auto whitespace-nowrap", "data-fit": "few",
         title: t("The offer names fewer than {n} skills: too little to score it.", { n: MIN_SKILLS_FOR_FIT }) }, t("Not enough information"))
@@ -279,7 +280,7 @@ export function renderOffers() {
   // The same offer from two sources or under a job board's name appears once (dedupe.js).
   let list = dedupeJobs(state.jobs.map(cleanJob)).map((j) => {
     const skills = extractSkills(jobText(j)).map((s) => s.name);
-    const fit = hasCv ? offerFit({ title: j.title, skills, cvNames: state.cv.names }) : null;
+    const fit = hasCv ? offerFit({ title: j.title, skills, cvNames: state.cv.names, optional: optionalSkills(j.text || j.snippet || "") }) : null;
     const salary = offerSalary(j);
     j.salaryInfo = salary; // kept for Track, which copies it into the application
     const days = offerAge(j);

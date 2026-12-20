@@ -5,6 +5,7 @@
 // database are added at runtime (addKeywords), so every path keyword is detectable too.
 // Course index entries (content/courses/index.json) must use these canonical names so missing skills link to a course.
 // The French labels of js/fr/skills.js (what a French page shows, i18n.js skillLabel) are matched as aliases too.
+// optionalSkills() tells the skills an offer only calls nice to have; matchSkills() weighs them half (ROADMAP 5.4).
 //
 // CV files: readCvFile() reads PDF (pdf.js 4.4.168 from cdnjs, loaded only when needed; pdfLayout() puts columns in
 // reading order, rejoins words split at line ends and wrapped lines, and finds bullets drawn as shapes) or plain text.
@@ -304,12 +305,60 @@ export function extractSkills(text) {
     .map(({ name, cat, count }) => ({ name, cat, count }));
 }
 
+// Must-have vs nice-to-have (ROADMAP 5.4, 2026-12-20). An offer often lists skills it only would like ("Kafka is a plus",
+// "Nice to have:", "Idéalement", "serait un atout"). optionalSkills(text) returns the Set of skills the offer names ONLY
+// in such parts; a skill also named anywhere else stays required. Two ways a part is optional:
+// - a heading line ("Nice to have:", "Bonus", "Les plus :", "Atouts") opens a section that ends at the next heading
+//   ending with ":" or a known section name (requirements, profile, missions, benefits…);
+// - a sentence (or bullet) with a nice-to-have phrase, unless it also says required / must / indispensable.
+// Conservative on purpose: a wrong "optional" would hide a real gap. Plain text only, no DOM (tested in the smoke tests).
+export const NICE_WEIGHT = 0.5;
+const NICE_RE = new RegExp([
+  "nice[ -]to[ -]haves?", "\\bbonus\\b", "\\bpluses\\b", "\\bpreferred\\b", "\\bpreferably\\b", "\\bdesirable\\b",
+  "\\bideally\\b", "\\bidealement\\b", "\\boptional\\b", "\\boptionnel(?:le)?s?\\b", "\\bsouhaitables?\\b",
+  "\\bappreci(?:e|ee|es|ees|ated)\\b", "\\batouts?\\b", "\\ble petit plus\\b", "\\bles plus\\s*:", "^\\s*(?:les |le )?\\+\\s*:",
+  "\\b(?:a|an|un|une) (?:(?:real|big|strong|great|definite|nice|vrai|gros|reel|veritable|serieux) )?(?:plus|advantage|avantage)\\b(?! de| d'| que)",
+].join("|"));
+const MUST_RE = /\b(?:required|requirements?|must|mandatory|essential|obligatoires?|indispensables?|exiges?|requis(?:es)?|imperati(?:f|fs|ve|ves))\b/;
+const HEAD_RE = /^(?:requirements?|required|must[ -]haves?|qualifications?|(?:your |le |votre )?profil(?:e)?|competences?|skills|responsibilities|missions?|your role|votre role|le poste|description|who you are|about|a propos|what (?:we|you)|nous offrons|benefits|avantages|experience|tech stack|stack|environnement technique|vos missions|ce que)/;
+const BULLET_RE = /^\s*(?:[-*•·▪◦–—]|\d+[.)])\s*/;
+
+export function optionalSkills(text) {
+  const lines = norm(text).split(/\r?\n/);
+  let inNice = false;
+  const nice = [], other = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    const bullet = BULLET_RE.test(line), body = line.replace(BULLET_RE, "");
+    const short = !bullet && body.length <= 60 && body.split(/\s+/).length <= 6 && !/[.!?]$/.test(body);
+    const heading = short && (body.endsWith(":") || HEAD_RE.test(body) || NICE_RE.test(body));
+    if (heading && NICE_RE.test(body) && !MUST_RE.test(body)) {
+      inNice = true;
+      // "Bonus: Kafka, Flink" on one line: what follows the colon is nice to have too.
+      nice.push(body.slice(body.indexOf(":") + 1));
+      continue;
+    }
+    if (heading && (body.endsWith(":") || HEAD_RE.test(body))) inNice = false;
+    if (inNice) { nice.push(body); continue; }
+    // Sentences: split at . ; ! ? and at inline bullets, keep "node.js" and "3.5" whole.
+    for (const s of body.split(/(?<=[;!?]|\.(?![a-z0-9]))\s+|\s[•·|]\s/)) (NICE_RE.test(s) && !MUST_RE.test(s) ? nice : other).push(s);
+  }
+  const req = new Set(extractSkills(other.join("\n")).map((s) => s.name));
+  return new Set(extractSkills(nice.join("\n")).map((s) => s.name).filter((n) => !req.has(n)));
+}
+
 // How well a CV covers the skills an offer asks for.
 // required: skill names from the offer. cvNames: Set of skill names found in the CV.
-export function matchSkills(required, cvNames) {
+// optional (Set, from optionalSkills): nice-to-have skills weigh NICE_WEIGHT in the score; missingMust / missingNice
+// split the missing ones. Without it the score is the plain share of skills found, as before.
+export function matchSkills(required, cvNames, optional = null) {
   const matched = required.filter((n) => cvNames.has(n));
   const missing = required.filter((n) => !cvNames.has(n));
-  return { matched, missing, total: required.length, score: required.length ? Math.round((matched.length / required.length) * 100) : null };
+  const isNice = (n) => !!optional?.has(n);
+  const sum = (list) => list.reduce((a, n) => a + (isNice(n) ? NICE_WEIGHT : 1), 0);
+  return { matched, missing, total: required.length, score: required.length ? Math.round((sum(matched) / sum(required)) * 100) : null,
+    nice: required.filter(isNice), missingMust: missing.filter((n) => !isNice(n)), missingNice: missing.filter(isNice) };
 }
 
 // Text extraction from an uploaded CV (PDF or plain text). pdf.js is loaded only when needed.

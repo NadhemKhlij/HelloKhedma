@@ -1,6 +1,10 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-20, scheduled run), branch `claude/happy-hopper-61d893`:** ROADMAP 5.4, must-have vs
+  nice-to-have skills. Skills an offer only calls a plus ("Nice to have:", "Kafka is a plus", "serait un atout") count
+  half in the fit score (Offers) and the match % (CV page), and are listed apart under "Only nice to have" on the CV
+  page. Nothing to set up; needs the owner's go to merge.
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

@@ -13,13 +13,15 @@
 // The active version (state.cv) also scores offers (offers.js), feeds the study plan (training.js) and is recorded
 // as "CV sent" on new applications (cvUsed). A version linked to a path becomes active when that path is selected.
 // After a match with a pasted offer, "✍ Tailor my CV for this offer" opens tailor.js and "✉ Cover letter" letters.js.
+// The missing skills are split into required and "only nice to have" (ats.js optionalSkills: "Kafka is a plus",
+// "Nice to have:"), which count half in the match percentage (ROADMAP 5.4).
 // Under the missing skills, "Close the gaps" (gaps.js) lists the HelloKhedma courses, roadmap steps and projects for them.
 // The offer's own ATS report is under "Full ATS report for this offer". Two tabs: this CV check
 // (#/cv) and the CV maker (#/cv/maker, cvmaker.js), whose "Use as a CV version" refreshes this page.
 import { $, h, ls, toast, safeUrl } from "./lib.js";
 import { t, tn, skillLabel } from "./i18n.js";
 import { state, path, pathName, byKind, fitColor, skillChip } from "./state.js";
-import { extractSkills, matchSkills, readCvFile } from "./ats.js";
+import { extractSkills, matchSkills, optionalSkills, readCvFile } from "./ats.js";
 import { loadCvs, activeCv, setActiveCv, addCv, copyName, updateCv, removeCv, linkCvToPath, cvForPath } from "./cvs.js";
 import { renderOffers } from "./offers.js";
 import { renderStudyPlan } from "./training.js";
@@ -241,7 +243,8 @@ function onAts({ quiet = false } = {}) {
   }
   if (!state.cv.text.trim()) { out.replaceChildren(h("p", { class: "text-sm", style: "color:var(--warn)" }, t("Add your CV first (upload or paste it above)."))); return; }
   const required = extractSkills(jd).map((s) => s.name);
-  const r = matchSkills(required, state.cv.names);
+  const optional = optionalSkills(jd);
+  const r = matchSkills(required, state.cv.names, optional);
   // Job titles to look for: the path titles named in the offer, else its first short line (usually the title).
   const titles = path()?.job_titles || [], first = jd.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
   const shortFirst = first.split(/\s+/).length <= 8 ? first : "";
@@ -260,7 +263,7 @@ function onAts({ quiet = false } = {}) {
   const chips = (list, inCv) => list.map((n) => skillChip(n, inCv));
   // Same comparison for every CV version, best first; clicking one makes it the active version.
   const versions = loadCvs().filter((c) => c.text.trim())
-    .map((c) => ({ c, score: matchSkills(required, new Set(extractSkills(c.text).map((s) => s.name))).score }))
+    .map((c) => ({ c, score: matchSkills(required, new Set(extractSkills(c.text).map((s) => s.name)), optional).score }))
     .sort((a, b) => b.score - a.score);
   out.replaceChildren(...[
     h("div", { class: "flex flex-wrap items-baseline gap-x-3 gap-y-1" },
@@ -278,8 +281,11 @@ function onAts({ quiet = false } = {}) {
     h("p", { class: "mute text-sm mt-4 mb-1" }, t("In your CV")),
     h("div", { class: "flex flex-wrap gap-2" }, r.matched.length ? chips(r.matched, true) : h("span", { class: "mute text-sm" }, t("None yet."))),
     h("p", { class: "mute text-sm mt-3 mb-1" }, t("Missing: add the ones you genuinely have · 📘 = open the HelloKhedma course")),
-    h("div", { class: "flex flex-wrap gap-2" }, r.missing.length ? chips(r.missing, false) : h("span", { class: "mute text-sm" }, t("Nothing missing."))),
-    gapTrainings(r.missing),
+    h("div", { class: "flex flex-wrap gap-2", "data-missing": "must" }, r.missingMust.length ? chips(r.missingMust, false)
+      : h("span", { class: "mute text-sm" }, r.missingNice.length ? t("Nothing required is missing.") : t("Nothing missing."))),
+    r.missingNice.length ? h("p", { class: "mute text-sm mt-3 mb-1" }, t("Only nice to have (the offer calls them a plus; they count half in the match)")) : null,
+    r.missingNice.length ? h("div", { class: "flex flex-wrap gap-2", "data-missing": "nice" }, chips(r.missingNice, false)) : null,
+    gapTrainings([...r.missingMust, ...r.missingNice]),
     fullReport,
     insightsAsk(),
   ].filter(Boolean));

@@ -2255,6 +2255,58 @@ test("fit score: minimum of skills, job-title skills weigh more, unscored offers
   await expect(cards.nth(1).locator('[data-fit="few"]')).toHaveText("Not enough information");
 });
 
+test("nice-to-have skills: found in the offer, half weight, listed apart on the CV page", async ({ page }) => {
+  await open(page, "#/cv");
+  const r = await page.evaluate(async () => {
+    const { optionalSkills, matchSkills, extractSkills } = await import("/js/ats.js");
+    const { offerFit } = await import("/js/fit.js");
+    const list = (txt) => [...optionalSkills(txt)].sort();
+    const names = (txt) => new Set(extractSkills(txt).map((s) => s.name));
+    const sections = "Requirements:\n- Python\n- SQL\n- Airflow\nNice to have:\n- Kafka\n- Spark\nWhat we offer:\n- Docker training";
+    const cv = names("Python SQL Airflow Docker");
+    return {
+      sections: list(sections),
+      inline: list("We need SQL and Python. Experience with Kafka or Spark is a plus. Docker is required."),
+      fr: list("Profil recherché :\nMaîtrise de SQL et Python.\nUne expérience sur Kafka serait un atout.\nIdéalement, vous connaissez Spark."),
+      must: list("Must have: SQL, Python. Kafka preferred but required for seniors."),
+      both: list("Kafka is a plus. You will build Kafka pipelines in Python and SQL."),
+      frPlus: list("Il a plus de 5 ans de SQL et Python."),
+      plain: matchSkills(["SQL", "Kafka"], names("SQL")).score,
+      weighted: matchSkills(["SQL", "Kafka"], names("SQL"), new Set(["Kafka"])),
+      fit: offerFit({ title: "Data Engineer", text: sections, cvNames: cv }),
+      titled: offerFit({ title: "Kafka Engineer", text: sections, cvNames: cv }),
+    };
+  });
+  expect(r.sections).toEqual(["Kafka", "Spark"]); // Docker under "What we offer" is not optional
+  expect(r.inline).toEqual(["Kafka", "Spark"]);
+  expect(r.fr).toEqual(["Kafka", "Spark"]);
+  expect(r.must).toEqual([]); // "required" in the same sentence wins
+  expect(r.both).toEqual([]); // named elsewhere as a real task: required
+  expect(r.frPlus).toEqual([]); // "a plus de" is French "has more than"
+  expect(r.plain).toBe(50);
+  expect(r.weighted.score).toBe(67);
+  expect(r.weighted.missingNice).toEqual(["Kafka"]);
+  expect(r.weighted.missingMust).toEqual([]);
+  expect(r.fit.missingNice.sort()).toEqual(["Kafka", "Spark"]);
+  expect(r.fit.score).toBe(Math.round((100 * 4) / 5)); // 4 required found, 2 nice missing at 0.5
+  expect(r.titled.nice).not.toContain("Kafka"); // a skill in the title is never optional
+
+  // On the CV page: the missing nice-to-have skills have their own row.
+  await page.evaluate(async () => {
+    const { state } = await import("/js/state.js");
+    const { extractSkills } = await import("/js/ats.js");
+    const text = "Data engineer. Python SQL Airflow Docker";
+    state.cv = { ...state.cv, text, skills: extractSkills(text), names: new Set(extractSkills(text).map((s) => s.name)) };
+  });
+  await page.evaluate(() => {
+    document.querySelector("#jd").value = "Data Engineer\nRequirements:\n- Python\n- SQL\n- dbt\nNice to have:\n- Kafka";
+    document.querySelector("#atsBtn").click();
+  });
+  await expect(page.locator('#atsOut [data-missing="nice"]')).toContainText("Kafka");
+  await expect(page.locator('#atsOut [data-missing="must"]')).toContainText("dbt");
+  await expect(page.locator('#atsOut [data-missing="must"]')).not.toContainText("Kafka");
+});
+
 // Where an offer really is (js/offerplace.js, audit 2026-11-23 section 2): the two offers of the audit, a business trip
 // that is not the workplace, and the card that shows the offer's place with the source's in a note.
 test("offer place: the place written in the offer wins over a wrong source, trips are ignored", async ({ page }) => {

@@ -197,6 +197,12 @@ fill-in / scenario exercises.
 | 5.3 | Mock interview chat for a given offer | Practice anytime | M |
 | 5.4 | Smarter skill extraction (synonyms, seniority, must-have vs nice-to-have) | Better fit scores | M |
 | 5.5 | Professional summary: prompt turning your CV + path into a 3–4 line summary (CV top or LinkedIn "About") | A strong first impression in seconds | S |
+Built (2026-12-20, scheduled run, branch claude/happy-hopper-61d893): 5.4 must-have vs nice-to-have. js/ats.js
+optionalSkills() finds the skills an offer names only as a plus ("Nice to have:" / "Bonus" / "Atouts" sections, sentences
+with "is a plus", "preferred", "idéalement", "serait un atout"…; a sentence that also says required / must stays required;
+a skill also named elsewhere, or in the job title, stays required). They weigh half in the Offers fit score and the CV
+page's match %, and the CV page lists them apart ("Only nice to have"). No AI, nothing sent. Still to do in 5.4: synonyms
+and seniority.
 Note: these have a cost per use; add per-user limits (like the search rate limit) before launching them.
 Done (2026-10-30): 5.1 letters pack, first stage (js/letters.js): "✉ Cover letter" on offers and the CV match (prompt
 to copy with honesty rules, letter language EN/FR, default = offer language); "✉ Email" on applied / interview cards

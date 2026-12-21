@@ -377,8 +377,9 @@ speaking loop with the same voice (Kokoro in the browser, kokoro-js, a ~90-325 M
   the Edge Functions.
 - Done (2026-10-29): js/app.js split into one module per page (state, router, home, offers, training, cvpage,
   applications, account); app.js keeps start-up, path selection and sign-in (~200 lines).
-- Sync the data that is still local-only to the account: followed companies, saved searches, hidden/seen offers,
-  lesson progress, interview ratings and STAR stories, weekly goal (needs a migration with RLS per table). CV versions stay local by design.
+- Done (2026-12-21, branch claude/happy-hopper-hd48a7): followed companies, saved searches and hidden / seen offers synced
+  to the account through learning_sync (learnsync.js, no new migration), like lesson progress, interview ratings, STAR
+  stories and goals before them; "last checked" per company stays per device. CV versions stay local by design.
 - Done (2026-11-06): fonts and supabase-js self-hosted (no Google Fonts, no esm.sh); a page load reaches only Supabase.
 - Database backups (Supabase Pro) once real users rely on it.
 - Watch API quotas (JSearch free plan, Adzuna) and the rate limits in the Supabase dashboard.

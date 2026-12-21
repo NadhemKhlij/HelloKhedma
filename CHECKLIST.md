@@ -121,6 +121,7 @@ Update this file whenever an item changes. Last update: 2026-10-29.
 
 | Date | What |
 |---|---|
+| 2026-12-21 | Branch claude/happy-hopper-hd48a7 (waiting for review, nothing to run): followed companies, saved searches and hidden / seen offers now follow a signed-in user to other devices (learnsync.js keys, existing learning_sync table); privacy policy FR + EN updated. Test: sign in on two browsers, follow a company on one, reload the other |
 | 2026-12-13 | Deployed by Claude with the owner's go: job-search (Tunisian searches: Jooble searches "Tunisie" and keeps only offers placed in Tunisia; Careerjet paused when it refuses the server's IP), explain-mistake (prep plan AI brief and requirements) and follow-up-reminders ("still to prepare" under each interview); site published with the extended prep plan (O78, O80) |
 | 2026-12-09 | explain-mistake deployed from main by Claude with the owner's go: interview prep "prep" mode, refused-key logging, and the earlier waiting changes (O70 Nadhem's name, O72 Anna in the report, O76 prompt caching) |
 | 2026-12-07 | Anthropic API key renewed by the owner: the first one (created 2026-11-06) expired on 2026-12-06, so every Claude feature answered "not set up yet" (mock interview report, CV rewrite, explanations, coach). New key in Supabase secret ANTHROPIC_API_KEY. To confirm: one AI report goes through (no AI call logged yet on 2026-12-09) |

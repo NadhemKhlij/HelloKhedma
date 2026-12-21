@@ -2,7 +2,9 @@
 // The applicant-tracking systems below publish public, key-less, CORS-enabled job APIs, so the browser calls them
 // directly (no Edge Function, no quota). Jobs are normalised to the same shape as job-search results:
 //   { id, title, company, location, url, posted, snippet, text, source }
-// The watchlist is stored in this browser ("hk.watchlist").
+// The watchlist is stored in this browser ("hk.watchlist") and, for signed-in users, synced to the account by
+// learnsync.js (2026-12-21; the most recent follow / unfollow wins). When each company was last checked ("New since last
+// visit") is per device, in "hk.watchlist.checked" { entryKey: ISO date }, so loading jobs never rewrites the synced list.
 // An entry may carry a country ("tn", 2026-12-03): only that country's jobs are kept (SmartRecruiters filters them in its
 // API, which lists 100 jobs at most; the other providers by the job's location). SUGGESTED_BY_COUNTRY: companies hiring
 // there whose career pages have a public API, checked from GitHub's servers (Tunisia: Devoteam 59 jobs, Yassir 4, on
@@ -18,6 +20,19 @@ const KEY = "hk.watchlist";
 export const loadWatchlist = () => { try { return JSON.parse(ls.get(KEY) || "[]"); } catch { return []; } };
 export const saveWatchlist = (list) => ls.set(KEY, JSON.stringify(list));
 export const entryKey = (e) => `${e.provider}:${e.slug}${e.country ? `:${e.country}` : ""}`;
+const CHECKED_KEY = "hk.watchlist.checked";
+// When each followed company was last checked on this device (older lists kept it in the entry: lastChecked).
+export function lastChecked(list) {
+  let checked = {}; try { checked = JSON.parse(ls.get(CHECKED_KEY) || "{}") || {}; } catch { /* ignore */ }
+  return Object.fromEntries(list.map((e) => [entryKey(e), checked[entryKey(e)] || e.lastChecked || null]));
+}
+export function markChecked(keys, when = new Date().toISOString()) {
+  let checked = {}; try { checked = JSON.parse(ls.get(CHECKED_KEY) || "{}") || {}; } catch { /* ignore */ }
+  const known = new Set(loadWatchlist().map(entryKey)); // companies no longer followed are forgotten
+  const next = Object.fromEntries(Object.entries(checked).filter(([k]) => known.has(k)));
+  for (const k of keys) next[k] = when;
+  ls.set(CHECKED_KEY, JSON.stringify(next));
+}
 
 export const PROVIDER_NAMES = {
   greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workable: "Workable", smartrecruiters: "SmartRecruiters",

@@ -22,8 +22,10 @@
 // Saved searches can get an e-mail alert (🔔, alerts.js: signed-in users, saved to the account, search-alerts function).
 // Location box: a suggestion list under it (initPlaceSuggest) with the places already searched in the country and its
 // main cities (places.js, built in: nothing is sent while typing). Job board links follow the country (boards.js).
-// Kept in this browser: hidden and seen offers, saved searches, last location ("hk.location"), last tab ("hk.offerMode"),
-// when each search was last run ("hk.searchRuns", newest 30): offers posted since then get the "New" badge.
+// Kept in this browser: hidden and seen offers, saved searches, followed companies, last location ("hk.location"), last tab
+// ("hk.offerMode"), when each search was last run ("hk.searchRuns", newest 30): offers posted since then get the "New" badge.
+// Hidden and seen offers, saved searches and followed companies are also synced to a signed-in user's account
+// (learnsync.js, 2026-12-21); "hk:learning-synced" redraws them here.
 // "More offers" asks every source for the next page and adds the offers not shown yet (job search tab only).
 // A source that fails shows visitors only its name ("Adzuna is unavailable right now", sourceNote); the technical
 // message goes to the browser console (and to the job-search function's logs).
@@ -44,7 +46,7 @@ import { dedupeJobs, cleanJob } from "./dedupe.js";
 import { offerSalary, formatSalary } from "./salary.js";
 import { searchRemote } from "./remote.js";
 import {
-  loadWatchlist, saveWatchlist, entryKey, PROVIDER_NAMES, SUGGESTED, SUGGESTED_BY_COUNTRY, titleMatcher, findCompany, fetchCompanyJobs, clearCompanyCache,
+  loadWatchlist, saveWatchlist, entryKey, lastChecked, markChecked, PROVIDER_NAMES, SUGGESTED, SUGGESTED_BY_COUNTRY, titleMatcher, findCompany, fetchCompanyJobs, clearCompanyCache,
 } from "./companies.js";
 import { cvSwitcher, cvUsed } from "./cvpage.js";
 import { openTailor } from "./tailor.js";
@@ -593,7 +595,7 @@ export async function loadCompanyJobs({ force = false } = {}) {
   const run = (state.companyRun = (state.companyRun || 0) + 1); // only the latest load may update the screen
   if (force) clearCompanyCache();
   state.companyLoaded = true;
-  state.prevChecked ??= Object.fromEntries(list.map((e) => [entryKey(e), e.lastChecked]));
+  state.prevChecked ??= lastChecked(list);
   const pathOnly = $("#companyPathOnly").checked, p = path();
   const show = (m) => { state.companyMsg = m; if (state.offerMode === "companies") { state.jobs = state.companyJobs; $("#searchMsg").textContent = m; renderOffers(); } };
   if (!list.length) { state.companyJobs = []; show(""); return; }
@@ -607,9 +609,7 @@ export async function loadCompanyJobs({ force = false } = {}) {
       jobs.push(...r.value.map((j) => ({ ...j, isNew: Boolean(prev && j.posted && new Date(j.posted) > new Date(prev)) })));
     } else errors.push(r.reason?.message || list[i].name);
   });
-  // Re-read the watchlist: companies may have been followed / unfollowed while this load was running.
-  const checked = new Set(list.filter((_, i) => results[i].status === "fulfilled").map(entryKey)), now = new Date().toISOString();
-  saveWatchlist(loadWatchlist().map((e) => (checked.has(entryKey(e)) ? { ...e, lastChecked: now } : e)));
+  markChecked(list.filter((_, i) => results[i].status === "fulfilled").map(entryKey)); // this device only (companies.js)
   if (run !== state.companyRun) return;
   state.companyJobs = jobs.sort((a, b) => new Date(b.posted || 0) - new Date(a.posted || 0));
   const fresh = jobs.filter((j) => j.isNew).length, where = tn(list.length, "at {n} company", "at {n} companies");
@@ -663,4 +663,13 @@ export function initOffers() {
   $("#companyRefresh").addEventListener("click", () => loadCompanyJobs({ force: true }));
   renderWatchlist();
   setOfferMode(ls.get(MODE_KEY));
+  // Hidden / seen offers, saved searches or followed companies merged from another device (learnsync.js).
+  let followed = loadWatchlist().map(entryKey).join();
+  window.addEventListener("hk:learning-synced", () => {
+    state.hidden = new Set(loadList(HIDDEN_KEY));
+    state.seen = new Set(loadList(SEEN_KEY));
+    renderSavedSearches(); renderWatchlist(); renderOffers();
+    const now = loadWatchlist().map(entryKey).join();
+    if (now !== followed) { followed = now; if (state.companyLoaded) loadCompanyJobs(); }
+  });
 }

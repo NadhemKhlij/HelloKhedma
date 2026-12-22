@@ -1,0 +1,56 @@
+# Sets up the daily e-mails in Supabase, once: Actions → "Set up daily e-mails" → Run workflow. It
+#   1. runs supabase/migrations/20261222000100_daily_emails_cron.sql (pg_cron + pg_net: reminders and offer alerts called
+#      by Supabase every morning, on time; GitHub's own schedule starts hours late);
+#   2. saves the address, the anon key and REMINDERS_CRON_SECRET in Supabase's Vault, where the jobs read them.
+# Sends no e-mail by itself. Safe to run again: do so after changing REMINDERS_CRON_SECRET / CRON_SECRET.
+# Then set the GitHub variable DAILY_EMAILS_IN_SUPABASE to true (Settings → Secrets and variables → Actions → Variables):
+# the scheduled run of reminders.yml stops, otherwise its late calls go on next to Supabase's.
+# Uses SUPABASE_ACCESS_TOKEN and SUPABASE_URL like run-sql.yml.
+name: Set up daily e-mails
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: run-sql
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Schedule the calls and save their keys in the Vault
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          CRON_SECRET: ${{ secrets.REMINDERS_CRON_SECRET }}
+        run: |
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_URL SUPABASE_ANON_KEY CRON_SECRET; do
+            [ -n "${!name}" ] || { echo "::error::$name is missing (CRON_SECRET is the GitHub secret REMINDERS_CRON_SECRET)."; exit 1; }
+          done
+          ref=$(echo "$SUPABASE_URL" | sed -nE 's#^https://([a-z0-9]+)\.supabase\.co/?$#\1#p')
+          [ -n "$ref" ] || { echo "::error::The SUPABASE_URL variable is not a supabase.co address."; exit 1; }
+          run() { # body.json → out.json
+            code=$(curl -sS -o out.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$ref/database/query" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @body.json)
+            rm -f body.json
+            if [ "$code" -ge 300 ]; then echo "::error::Supabase answered $code: $(head -c 2000 out.json)"; exit 1; fi
+          }
+          jq -n --rawfile query supabase/migrations/20261222000100_daily_emails_cron.sql '{query: $query}' > body.json
+          run
+          jq -r '.[] | "\(.jobname): \(.schedule) (active: \(.active))"' out.json
+          # Creates or updates each Vault entry (values read from the environment, never printed).
+          jq -n 'def q: "\u0027" + gsub("\u0027"; "\u0027\u0027") + "\u0027";
+            {query: ("with v(name, value) as (values (\u0027daily_emails_url\u0027, " + (env.SUPABASE_URL | q)
+              + "), (\u0027daily_emails_anon_key\u0027, " + (env.SUPABASE_ANON_KEY | q)
+              + "), (\u0027daily_emails_cron_secret\u0027, " + (env.CRON_SECRET | q)
+              + ")) select v.name, case when s.id is null then vault.create_secret(v.value, v.name)::text"
+              + " else vault.update_secret(s.id, v.value)::text end as done from v left join vault.secrets s on s.name = v.name;")}' > body.json
+          run
+          echo "Vault: $(jq -r 'map(.name) | join(", ")' out.json) saved."
+          echo "::notice::Done. Now set the GitHub variable DAILY_EMAILS_IN_SUPABASE to true, so the late GitHub schedule stops."

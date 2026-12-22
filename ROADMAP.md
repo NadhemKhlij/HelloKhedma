@@ -46,7 +46,8 @@ Done (2026-10-29): 2.7 CV version sent per application (recorded on Track / Add,
 response rate per CV, CSV column; signed-in sync needs migration O13). Still to do: cover letter per application (2.7b).
 Done (2026-11-08): 2.2 e-mail reminders, opt-in on the Account page (signed in): one e-mail on the days a follow-up is
 due or an interview is within 36 h, in the interface language (follow-up-reminders function, Resend, scheduled daily by
-.github/workflows/reminders.yml; "Send me a test e-mail now"). Needs CHECKLIST O33 + O34. 2.8 offer coach
+.github/workflows/reminders.yml; "Send me a test e-mail now"). Needs CHECKLIST O33 + O34. Since 2026-12-22 (CHECKLIST
+O82) Supabase's scheduler can send them on time: GitHub's started 5 to 20 hours late. 2.8 offer coach
 (js/offercoach.js): offer-stage cards ("💼 Negotiate", details dialog, Home's Next actions for 14 days) compare the
 offered salary with the path's market (Adzuna advertised salaries, else the offers seen here): range bar, verdict,
 negotiation tips and a prompt to copy.

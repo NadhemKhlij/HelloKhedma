@@ -1,8 +1,10 @@
 # Daily e-mail reminders (ROADMAP 2.2): calls the follow-up-reminders Edge Function, which e-mails each user who turned
 # reminders on (Account page) their follow-ups due and interviews coming up. Then the offer alerts (ROADMAP 3.2): calls
 # search-alerts (deployed + migration 20261109000500) until it answers remaining 0 (at most 8 calls), so each user who
-# turned 🔔 on for a saved search gets the new offers. Runs every morning at 06:17 UTC
-# (07:17 Paris in winter, 08:17 in summer); "Run workflow" runs it now (each user still gets one e-mail a day at most).
+# turned 🔔 on for a saved search gets the new offers. "Run workflow" runs it now (each user still gets one e-mail a day
+# at most). Its schedule asks for 06:17 UTC, but GitHub starts it 5 to 20 hours late most days: since 2026-12-22 Supabase
+# can make the calls itself, on time (setup-daily-emails.yml). Once that is set up, the GitHub variable
+# DAILY_EMAILS_IN_SUPABASE = true turns the schedule below off; "Run workflow" keeps working.
 # Needs, once:
 #   - GitHub secret REMINDERS_CRON_SECRET (any long random text) and the same value as Supabase secret CRON_SECRET;
 #   - Supabase secret RESEND_API_KEY; the function deployed (Actions → "Deploy Supabase function" → follow-up-reminders);
@@ -21,6 +23,7 @@ permissions:
 
 jobs:
   send:
+    if: github.event_name != 'schedule' || vars.DAILY_EMAILS_IN_SUPABASE != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Call follow-up-reminders

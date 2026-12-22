@@ -120,7 +120,8 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
 | SIMLI_API_KEY, GEMINI_API_KEY; SIMLI_FACE_ID, LIVE_MODEL, LIVE_VOICE, LIVE_VOICE_AMAL, LIVE_DAILY_LIMIT, LIVE_COACH_DAILY_LIMIT, LIVE_SILENCE_MS (optional) | Supabase → Edge Functions → Secrets (live-interview) |
 | RESEND_API_KEY, CRON_SECRET; REMINDERS_FROM, SITE_URL (optional) | Supabase → Edge Functions → Secrets (follow-up-reminders, search-alerts; CRON_SECRET also lets search-alerts call job-search) |
 | ALERTS_DAILY_MAX (optional, default 120 alert searches a day) | Supabase → Edge Functions → Secrets (search-alerts) |
-| REMINDERS_CRON_SECRET (same value as CRON_SECRET) | GitHub → Actions → Secrets (reminders.yml only) |
+| REMINDERS_CRON_SECRET (same value as CRON_SECRET) | GitHub → Actions → Secrets (reminders.yml, setup-daily-emails.yml) |
+| DAILY_EMAILS_IN_SUPABASE (true once setup-daily-emails.yml has run) | GitHub → Actions → Variables (reminders.yml) |
 | SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (functions) | Provided automatically by Supabase; never in frontend |
 
 ## Rules for Claude Code
@@ -480,7 +481,9 @@ Read the header comment of any file before modifying it; update the header if be
   gen-practice-2e.mjs (rebuilds the dwh / payments datasets and the payments log, fixed seed)
 - .github/workflows/deploy.yml — build, smoke tests, publish to GitHub Pages (main only)
 - .github/workflows/deploy-functions.yml — deploy one Edge Function on demand (Run workflow)
-- .github/workflows/reminders.yml — every morning, calls follow-up-reminders then search-alerts (needs REMINDERS_CRON_SECRET)
+- .github/workflows/reminders.yml — calls follow-up-reminders then search-alerts (needs REMINDERS_CRON_SECRET); its schedule
+  starts hours late, so Supabase makes the calls once .github/workflows/setup-daily-emails.yml has been run (pg_cron,
+  migration 20261222000100, keys in the Vault) and the variable DAILY_EMAILS_IN_SUPABASE is true
 - tests/smoke.spec.mjs, playwright.config.mjs — smoke tests (guest flows; no sign-in, no job search)
 - CHECKLIST.md — next-session note, owner tasks, done log; ROADMAP.md — roadmap + decisions log; README.md, GO-LIVE.md — setup guides
 

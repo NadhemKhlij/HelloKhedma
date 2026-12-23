@@ -2255,6 +2255,44 @@ test("fit score: minimum of skills, job-title skills weigh more, unscored offers
   await expect(cards.nth(1).locator('[data-fit="few"]')).toHaveText("Not enough information");
 });
 
+// Skill dictionary, batch A of the 2026-11-30 course review: tools and certifications are not read as a different one, and
+// the terms Sales, GRC, Product Owner and Project Manager offers ask for are known (they were "Not enough information").
+test("skills: no certification or tool read as another one, Sales / GRC / PO / PM terms known", async ({ page }) => {
+  await open(page, "#/offers");
+  const r = await page.evaluate(async () => {
+    const { extractSkills, SKILLS } = await import("/js/ats.js");
+    const { offerFit } = await import("/js/fit.js");
+    const names = (txt) => extractSkills(txt).map((s) => s.name);
+    return {
+      duplicates: SKILLS.map(([n]) => n).filter((n, i, all) => all.indexOf(n) !== i),
+      cism: names("Certification CISM appréciée"), cissp: names("CISSP"),
+      hubspot: names("Maîtrise de HubSpot"), pipedrive: names("Pipedrive"),
+      finance: names("Cost of equity with the CAPM and the WACC"), capm: names("CAPM certification"),
+      sales: names("Prospection par appels sortants (Aircall, Lemlist), démonstrations produit, réponse aux appels d’offres, CRM Pipedrive"),
+      grc: names("Analyse de risques EBIOS RM, ISO 27001, ISO 22301, SecNumCloud, HDS, revue des habilitations, AI Act"),
+      po: names("Critères d’acceptation en Gherkin, wireframes, PI planning"),
+      pm: names("Animation des COPIL, plan de charge, suivi budgétaire, pilotage des prestataires, RACI, PowerPoint"),
+      traps: names("Une bonne notion de BDD, un ERP (enterprise resource planning) et le capacity planning des serveurs. I am motivated."),
+      fit: offerFit({ title: "Business Developer", text: "Appels sortants, appels d’offres, HubSpot, démonstrations produit.",
+        cvNames: new Set(names("Business developer: cold calling, tenders, HubSpot, product demos")) }).score,
+    };
+  });
+  expect(r.duplicates).toEqual([]);
+  expect(r.cism).toEqual(["CISM"]);
+  expect(r.cissp).toEqual(["CISSP"]);
+  expect([...r.hubspot].sort()).toEqual(["CRM", "HubSpot"]); // no "Marketing automation" asked of a sales CV
+  expect([...r.pipedrive].sort()).toEqual(["CRM", "Pipedrive"]);
+  expect(r.finance).toEqual(["Corporate finance"]); // the asset pricing model, not a project management certification
+  expect(r.capm).toEqual(["CAPM (PMI)"]);
+  expect(r.sales).toEqual(expect.arrayContaining(["Sales prospecting", "Sales engagement tools", "Sales demos", "Tender management", "Pipedrive", "CRM"]));
+  expect(r.grc).toEqual(expect.arrayContaining(["IT risk management", "EBIOS RM", "ISO 27001", "Business continuity", "SecNumCloud", "HDS",
+    "Identity and access management", "AI governance"]));
+  expect([...r.po].sort()).toEqual(["Acceptance criteria", "Gherkin", "SAFe", "Wireframing"]);
+  expect([...r.pm].sort()).toEqual(["Budgeting", "PowerPoint", "RACI", "Steering committees", "Vendor management", "Workload planning"]);
+  expect(r.traps).toEqual([]);
+  expect(r.fit).toBe(100); // the same skills in French and in English
+});
+
 // Where an offer really is (js/offerplace.js, audit 2026-11-23 section 2): the two offers of the audit, a business trip
 // that is not the workplace, and the card that shows the offer's place with the source's in a note.
 test("offer place: the place written in the offer wins over a wrong source, trips are ignored", async ({ page }) => {

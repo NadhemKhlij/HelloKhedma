@@ -1,6 +1,13 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-24, scheduled run), branch `claude/happy-hopper-n3t5g7`:** outdated facts corrected in the GRC,
+  Project Manager and Product Owner courses, EN + FR (ROADMAP, second course review, batch A, course texts): the French
+  NIS2 law adopted by Parliament on 2026-12-15 (promulgation and decrees to follow), DORA report deadlines and fifth
+  pillar (voluntary information sharing), PMP exam weights since 2026-07-09, PRINCE2 7 "people", the ROM range as a rule
+  of thumb, SAFe epic → feature → story, POPM. One new exercise (DORA deadlines). Nothing to set up; needs the owner's
+  go to merge. Sources: law firm and press articles for NIS2, training sites and search excerpts of pmi.org for the PMP
+  (pmi.org and EUR-Lex could not be opened from this environment).
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

@@ -1,6 +1,19 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-25, scheduled run), branch `claude/happy-hopper-y4f9mj`: batch A complete** (ROADMAP, second
+  course review). It contains the two branches below (w3rhq4, n3t5g7): merge this one instead of them. New here, the seed:
+  French sales titles Account Executive, Chargé d’Affaires and Technico-Commercial (8 sales titles instead of 5), 11 CV
+  keywords (Sales, GRC, Product Owner, Project Manager), 5 roadmap steps (PMI-ACP, PM², ISO 27001 Lead Auditor, ISO 27005
+  Risk Manager, CISM), a PRINCE2 7 link to the exam page. CV scores move a little on these four paths (more keywords).
+  After the merge: O83.
+- **Ready for review (2026-12-24, scheduled run), branch `claude/happy-hopper-n3t5g7`:** outdated facts corrected in the GRC,
+  Project Manager and Product Owner courses, EN + FR (ROADMAP, second course review, batch A, course texts): the French
+  NIS2 law adopted by Parliament on 2026-12-15 (promulgation and decrees to follow), DORA report deadlines and fifth
+  pillar (voluntary information sharing), PMP exam weights since 2026-07-09, PRINCE2 7 "people", the ROM range as a rule
+  of thumb, SAFe epic → feature → story, POPM. One new exercise (DORA deadlines). Nothing to set up; needs the owner's
+  go to merge. Sources: law firm and press articles for NIS2, training sites and search excerpts of pmi.org for the PMP
+  (pmi.org and EUR-Lex could not be opened from this environment).
 - **Ready for review (2026-12-23, scheduled run), branch `claude/happy-hopper-w3rhq4`:** skill detection for the Sales, GRC,
   Product Owner and Project Manager paths (ROADMAP, second course review, batch A, the js/ats.js part only). Wrong readings
   fixed: CISM counted as CISSP, HubSpot as marketing automation, the finance CAPM as PMP. 22 new skills (HubSpot, Pipedrive,
@@ -106,6 +119,7 @@ Update this file whenever an item changes. Last update: 2026-10-29.
 
 | # | Where | Task | Why it matters | Links / details |
 |---|---|---|---|---|
+| O83 | GitHub → Actions → "Run SQL on Supabase" → file `supabase/seed.sql` (after the branch claude/happy-hopper-y4f9mj is merged; or Claude with the owner's go) | Puts the new sales titles, CV keywords and 5 certification / method steps in the live database (EN + FR). Safe to re-run, learners' progress is kept | Until then the live site keeps the old titles, keywords and roadmap steps; nothing breaks | — |
 | O79 | careerjet.com → your publisher account (or its contact form) | Careerjet refuses HelloKhedma's searches: "Unauthorized access from IP …". Adding one IP cannot work: Supabase runs the job search from many changing addresses (13.38.52.72, 34.239.226.209, 3.134.106.97… in two days). Ask Careerjet to accept calls for the key hellokhedma.io from any IP (it already checks the key and the site), or whether they have another way for servers without a fixed address | Careerjet is the main source for Tunisia (optioncarriere.tn); until then Tunisian searches rely on JSearch and Jooble. The job search now pauses Careerjet for an hour after such a refusal, so searches stay quick | Logs: Supabase → Edge Functions → job-search → Logs, "source failed: Careerjet returned 403" |
 | O81 | GitHub → Actions → "Deploy Supabase function" → explain-mistake (or Claude with the owner's go) | The interview briefing (#/briefing/<card>) asks explain-mistake to write its script (mode "briefing"). Optional secret BRIEFING_DAILY_LIMIT (default 5 a day) | Until then the briefing plays with the path's questions and model answers; "Write my briefing with the AI" shows an error | Admin page: "Interview briefings written by the AI" |
 | O71 | simli.com, ai.google.dev terms, aistudio.google.com, index.html (#/privacy) | Anna is live (set-up done 2026-12-04, see Done). Before opening her to everyone: **1.** check Simli's and Google's terms (the Gemini free tier may not be allowed for users in the EU, and may let Google use the calls) and add both to the processor DPAs (O21); **2.** switch GEMINI_API_KEY in Supabase → Edge Functions → Secrets to a paid (billing-enabled) Gemini key; **3.** confirm Simli's legal entity and name it in the privacy policy (FR + EN) | Free-tier terms and the missing legal entity block a public launch; Simli bills each minute of video; optional secret LIVE_DAILY_LIMIT (default 2) | Function: supabase/functions/live-interview/index.ts; privacy policy updated 2026-12-04 (FR + EN) |

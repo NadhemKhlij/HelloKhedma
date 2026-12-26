@@ -1,6 +1,6 @@
 {
  "why": "Product Owners are asked to prove that what the team ships changes something for users and for the business. Hiring managers want people who pick the right metric, set honest OKRs, run clean experiments and can say “it worked” or “it did not” with numbers they trust.",
- "outcome": "separate outputs from outcomes, build a North Star metric with its input metrics, read funnels, activation and retention cohorts, write and score OKRs, plan an A/B test and a staged rollout behind a feature flag, and spot the classic traps in product numbers.",
+ "outcome": "separate outputs from outcomes, build a North Star metric with its input metrics, read funnels, activation and retention cohorts, write and score OKRs, plan an A/B test and a staged rollout behind a feature flag, spot the classic traps in product numbers, and write a tracking plan and compute these numbers from raw events in SQL.",
  "lessons": [
   {
    "title": "Why measure: outputs, outcomes and vanity metrics",
@@ -176,6 +176,28 @@
     "code": "Old vs new onboarding: activation by device\n              Old onboarding            New onboarding\nDesktop       400 / 1,000 = 40%         90 / 200   = 45%\nMobile         20 / 200   = 10%        120 / 1,000 = 12%\nTotal         420 / 1,200 = 35%        210 / 1,200 = 17.5%\nNew is better on desktop AND on mobile, yet worse in total:\nit was shown mostly to mobile users, who activate less (Simpson's paradox).",
     "note": "New onboarding wins in every segment and loses in the total. The mix of devices, not the onboarding, explains the total."
    }
+  },
+  {
+   "title": "Product analytics in practice: events, tracking plan and SQL",
+   "text": [
+    "Tools such as Amplitude, Mixpanel, PostHog, Piano Analytics or Matomo all start from the same raw material: events. An event is one thing a user did, with a name (invoice_sent), a time, a user id and a few properties (amount, currency, device). Funnels, retention curves and activation rates are only different ways of counting these rows. If you understand the table, you can check what the tool shows instead of trusting it.",
+    "The tracking plan is the document that says which events exist. For each one: the name, exactly when it fires, its properties, the question it answers and who owns it. Start from the questions, not from the screens: tracking every click gives thousands of events nobody reads. Choose one naming rule (object + past-tense verb: client_added, invoice_sent) and put changing details in properties, never in the name: invoice_sent with device = android, not android_invoice_sent.",
+    "Tracking is part of the story, not a task for later. Add it to the acceptance criteria (“when the invoice e-mail is accepted, invoice_sent is recorded once, with amount and currency”) and test it before release like the rest. Record the events that matter for money and activation on the server when you can: ad blockers and lost connections make events from the browser incomplete.",
+    "Before any analysis, clean three things. Leave out the team’s own test accounts, which use the product far more than real users. Look for events recorded twice after a release, and count distinct users rather than rows. Check that every user in a period has had time to do what you measure: someone who signed up yesterday cannot have come back after 30 days, so the newest cohort always looks worse than it is.",
+    "Personal data rules apply: a user id is personal data under the GDPR even without a name. Keep names, e-mails and free text out of properties, set a retention period, and check with your DPO whether consent is needed. In France, audience measurement can be exempt from consent only under the strict conditions published by the CNIL; following each user in detail, or reusing the data for other purposes, usually needs consent. Users who refuse are missing from the tool, so its totals will be lower than those of your database."
+   ],
+   "points": [
+    "An event = name + time + user id + properties; every product chart counts these rows.",
+    "Tracking plan: start from the questions; object + past-tense verb; details go in properties.",
+    "Tracking belongs in the acceptance criteria and is tested before release.",
+    "Before analysing: remove test accounts, count distinct users, leave out cohorts that are too young.",
+    "A user id is personal data: no names or e-mails in properties, consent checked with the DPO."
+   ],
+   "example": {
+    "lang": "sql",
+    "code": "-- Tracking plan (one line per event)\n-- event            when it fires                      properties             question it answers\n-- signed_up        account created (server)           device, country        where do users come from?\n-- client_added     first or next client saved         source: manual / csv   does the import help?\n-- invoice_sent     e-mail accepted (server)           amount, currency       are users activated?\n\n-- Activation: a first invoice within 7 days of sign-up, test accounts left out\nSELECT COUNT(DISTINCT u.user_id) AS sign_ups,\n       COUNT(DISTINCT e.user_id) AS activated\nFROM users u\nLEFT JOIN events e\n       ON e.user_id = u.user_id\n      AND e.event_name = 'invoice_sent'\n      AND julianday(e.occurred_at) - julianday(u.signed_up_at) <= 7\nWHERE u.is_test = 0;",
+    "note": "The conditions on the event are in the ON clause, not in WHERE: users who never sent an invoice stay in the count of sign-ups. On the practice database product, this gives 292 sign-ups and 124 activated users: 42.5 %."
+   }
   }
  ],
  "cheatsheet": [
@@ -348,6 +370,31 @@
      "A measure that becomes a target gets gamed"
     ]
    ]
+  },
+  {
+   "group": "Events and tracking",
+   "items": [
+    [
+     "Event",
+     "One user action: name, time, user id, properties"
+    ],
+    [
+     "Tracking plan",
+     "The list of events: when each fires, its properties, its question, its owner"
+    ],
+    [
+     "Event property",
+     "A detail of the event (device, amount), kept out of its name"
+    ],
+    [
+     "COUNT(DISTINCT user_id)",
+     "Counts people, not rows: safe when an event is recorded twice"
+    ],
+    [
+     "Mature cohort",
+     "Every user has had the full window to do what you measure"
+    ]
+   ]
   }
  ],
  "pitfalls": [
@@ -357,7 +404,8 @@
   "Stopping an A/B test the day it first looks significant, or ignoring a sample ratio mismatch.",
   "Shipping a “winner” whose guardrail metrics got worse.",
   "Celebrating a launch from the first week’s numbers, before the novelty effect fades.",
-  "Leaving old feature flags in the code with no owner or end date."
+  "Leaving old feature flags in the code with no owner or end date.",
+  "Reading the newest cohort’s retention before its users have had the full window: it always looks like a fall."
  ],
  "exercises": [
   {
@@ -744,6 +792,96 @@
   {
    "q": "Objective: “Small businesses get paid faster with our app.” Write three key results for this quarter, and say why each one is a good key result.",
    "answer": "KR1: median days from invoice sent to paid from 21 to 14 (the outcome itself, with a baseline and a target). KR2: share of invoices paid online through the payment link from 25 % to 40 % (an input that drives faster payment). KR3: payment disputes stay below 2 per 1,000 invoices (a counter-metric, so speed is not bought with angry customers). Not key results: “launch automatic reminders” or “add bank transfer links”, which are initiatives. Each key result is measurable today, owned by the team and scored (actual − start) ÷ (target − start) at the end of the quarter."
+  },
+  {
+   "q": "Product events (practice database product) 1/5. The users, tracked events and one A/B test of a fictional invoicing app. Start by checking the data: some events were recorded twice (same user, same event, same time). Return the device, the event name and the number of extra rows.",
+   "hint": "GROUP BY user_id, event_name, occurred_at with HAVING COUNT(*) > 1 gives the copies; then join users for the device. Two copies = one extra row.",
+   "code": "sql",
+   "answer": "WITH copies AS (\n  SELECT user_id, event_name, occurred_at, COUNT(*) AS n\n  FROM events\n  GROUP BY user_id, event_name, occurred_at\n  HAVING COUNT(*) > 1\n)\nSELECT u.device, c.event_name, SUM(c.n - 1) AS extra_rows\nFROM copies c\nJOIN users u ON u.user_id = c.user_id\nGROUP BY u.device, c.event_name;",
+   "run": {
+    "db": "product"
+   },
+   "explain": "10 extra rows, all invoice_sent on Android. Looking at their dates, they fall between 8 and 18 October: a version of the app sent the event twice. Report it to the developers, and until then count distinct users, never rows."
+  },
+  {
+   "q": "Product events 2/5. Build the activation funnel: for each event, the number of distinct users who did it, test accounts left out (is_test = 0), largest number first.",
+   "hint": "COUNT(DISTINCT user_id) per event_name, after a join with users to filter is_test.",
+   "code": "sql",
+   "answer": "SELECT e.event_name, COUNT(DISTINCT e.user_id) AS users\nFROM events e\nJOIN users u ON u.user_id = e.user_id\nWHERE u.is_test = 0\nGROUP BY e.event_name\nORDER BY users DESC;",
+   "run": {
+    "db": "product",
+    "ordered": true
+   },
+   "explain": "signed_up 292 → client_added 212 (73 %) → invoice_created 178 (84 %) → invoice_sent 137 (77 %) → invoice_paid 92 (67 %). The lowest rate is the last step, but it depends on the users’ own clients. The first step loses the most people (80) and is in the team’s hands: adding a first client is where to look first."
+  },
+  {
+   "q": "Product events 3/5. Activation = a first invoice sent within 7 days of sign-up. Per sign-up month (YYYY-MM), return the month, the sign-ups, the activated users and the activation rate in % (1 decimal), oldest month first. Leave out test accounts.",
+   "hint": "Dates in SQLite: julianday(occurred_at) - julianday(signed_up_at) <= 7. List the activated users once each in a CTE, then LEFT JOIN it from users so that the others still count.",
+   "code": "sql",
+   "answer": "WITH activated AS (\n  SELECT DISTINCT u.user_id\n  FROM users u\n  JOIN events e ON e.user_id = u.user_id\n  WHERE e.event_name = 'invoice_sent'\n    AND julianday(e.occurred_at) - julianday(u.signed_up_at) <= 7\n)\nSELECT strftime('%Y-%m', u.signed_up_at) AS month,\n       COUNT(*) AS sign_ups,\n       COUNT(a.user_id) AS activated,\n       ROUND(100.0 * COUNT(a.user_id) / COUNT(*), 1) AS activation_pct\nFROM users u\nLEFT JOIN activated a ON a.user_id = u.user_id\nWHERE u.is_test = 0\nGROUP BY month\nORDER BY month;",
+   "run": {
+    "db": "product",
+    "ordered": true
+   },
+   "explain": "2026-07: 39.3 %, 2026-08: 41.1 %, 2026-09: 41.2 %, 2026-10: 45.5 %. The direction is good, but the months are small (56 to 112 sign-ups): one more activated user moves July by almost 2 points. Say “rising slowly”, not “up 16 %”."
+  },
+  {
+   "q": "Product events 4/5. Retention: the share of sign-ups who sent an invoice between day 30 (included) and day 60 (excluded) after signing up. Return the cohort (YYYY-MM), the sign-ups, the retained users and the rate in % (1 decimal), oldest first, without test accounts. The events stop on 30 November 2026: keep only the cohorts whose users have all had their 60 days.",
+   "hint": "Someone who signed up on 31 October reaches day 60 on 30 December: that cohort is too young. Then the same pattern as for activation, with >= 30 and < 60.",
+   "code": "sql",
+   "answer": "WITH retained AS (\n  SELECT DISTINCT u.user_id\n  FROM users u\n  JOIN events e ON e.user_id = u.user_id\n  WHERE e.event_name = 'invoice_sent'\n    AND julianday(e.occurred_at) - julianday(u.signed_up_at) >= 30\n    AND julianday(e.occurred_at) - julianday(u.signed_up_at) < 60\n)\nSELECT strftime('%Y-%m', u.signed_up_at) AS cohort,\n       COUNT(*) AS sign_ups,\n       COUNT(r.user_id) AS retained,\n       ROUND(100.0 * COUNT(r.user_id) / COUNT(*), 1) AS retention_pct\nFROM users u\nLEFT JOIN retained r ON r.user_id = u.user_id\nWHERE u.is_test = 0\n  AND u.signed_up_at < '2026-10-01'\nGROUP BY cohort\nORDER BY cohort;",
+   "run": {
+    "db": "product",
+    "ordered": true
+   },
+   "explain": "19.6 %, 21.4 %, 26.5 % for July, August and September. With October left in, you would show 19.6 % and announce a fall that does not exist: most of its users have not had their 60 days yet."
+  },
+  {
+   "q": "Product events 5/5. In October, half of the new users saw the old onboarding (variant A) and half the new one (B), table ab_test. Return, per variant, the users, the activated users (first invoice within 7 days) and the activation rate in % (1 decimal), A first.",
+   "hint": "Start from ab_test and LEFT JOIN the activated users of exercise 3.",
+   "code": "sql",
+   "answer": "WITH activated AS (\n  SELECT DISTINCT u.user_id\n  FROM users u\n  JOIN events e ON e.user_id = u.user_id\n  WHERE e.event_name = 'invoice_sent'\n    AND julianday(e.occurred_at) - julianday(u.signed_up_at) <= 7\n)\nSELECT t.variant,\n       COUNT(*) AS users,\n       COUNT(a.user_id) AS activated,\n       ROUND(100.0 * COUNT(a.user_id) / COUNT(*), 1) AS activation_pct\nFROM ab_test t\nLEFT JOIN activated a ON a.user_id = t.user_id\nGROUP BY t.variant\nORDER BY t.variant;",
+   "run": {
+    "db": "product",
+    "ordered": true
+   },
+   "explain": "A: 23 of 56 (41.1 %), B: 28 of 56 (50.0 %). Nearly 9 points more, but only 5 people. The 95 % confidence interval of the difference goes from about −9 to +27 points: it contains zero, so this test does not prove that B is better."
+  },
+  {
+   "q": "Tracking plan: sort each proposal.",
+   "type": "groups",
+   "groups": [
+    {
+     "name": "Good event",
+     "items": [
+      "invoice_sent",
+      "client_added",
+      "subscription_cancelled"
+     ]
+    },
+    {
+     "name": "Property of an event",
+     "items": [
+      "device = android",
+      "currency = EUR",
+      "source = csv_import"
+     ]
+    },
+    {
+     "name": "Keep out of the tool",
+     "items": [
+      "The client’s e-mail address",
+      "The text of the invoice",
+      "The user’s full name"
+     ]
+    }
+   ],
+   "answer": "An event is an action, named with an object and a past-tense verb. What varies from one time to the next (device, currency, source) is a property, so one event answers several questions. Names, e-mail addresses and free text are personal data the analysis does not need."
+  },
+  {
+   "q": "The CEO reads the result of exercise 5 (A 41.1 %, B 50.0 %, 56 users each) and writes: “+9 points, great! Roll it out to everyone today and put it in the board report.” Write your answer in 5 to 6 lines.",
+   "hint": "What the test shows, what it does not show, how many users would be needed, and a decision the CEO can take now.",
+   "answer": "“The first signal is encouraging: 28 users of 56 activated with the new onboarding, against 23 of 56 with the old one. That is a difference of 5 people, and with groups this small chance alone could explain it: the real effect could be anywhere from about −9 to +27 points. To confirm a gain of 9 points we need about 500 users per version, which is around nine months at October’s pace. Two options: roll it out now because it is cheap and easy to undo, while watching activation, errors and support tickets; or test a bolder change, whose effect would show with fewer users. I recommend the first. For the board: “new onboarding launched, early results encouraging, not yet proven”.”\n\nA good answer gives the numbers in people, separates “not proven” from “does not work”, and ends with a decision. Rolling out without proof can be reasonable; presenting it as proven is not."
   }
  ],
  "interview": [
@@ -778,6 +916,10 @@
   {
    "q": "What would you put on the product team’s dashboard?",
    "a": "The North Star and its input metrics at the top, each with a target, a comparison period and an owner; the main funnel and retention cohorts below; guardrails such as errors and support tickets; annotations for releases and incidents. Few charts, each with a written definition, so the team can see in a minute whether we are on track and where to look."
+  },
+  {
+   "q": "The activation rate dropped by a third overnight. What do you do?",
+   "a": "I check the measurement before the product. Did a release change or remove an event, is one device or browser affected, did a consent banner or a bot filter change, do the numbers in the production database show the same drop? If the drop is real, I segment it by device, country, channel and app version to find where it comes from, then look at what changed that day. I tell the team early what we know and what we are still checking, rather than an explanation I cannot prove."
   }
  ]
 }

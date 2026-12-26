@@ -1,6 +1,6 @@
 {
  "why": "On demande au Product Owner de prouver que ce que livre l’équipe change quelque chose pour les utilisateurs et pour l’entreprise. Les recruteurs cherchent des profils qui choisissent le bon indicateur, fixent des OKR honnêtes, mènent des expérimentations propres et savent dire « ça a marché » ou « ça n’a pas marché » avec des chiffres fiables.",
- "outcome": "distinguer outputs et outcomes, construire une North Star metric et ses indicateurs d’entrée, lire funnels, activation et cohortes de rétention, rédiger et noter des OKR, préparer un test A/B et un déploiement progressif derrière un feature flag, et repérer les pièges classiques des chiffres produit.",
+ "outcome": "distinguer outputs et outcomes, construire une North Star metric et ses indicateurs d’entrée, lire funnels, activation et cohortes de rétention, rédiger et noter des OKR, préparer un test A/B et un déploiement progressif derrière un feature flag, repérer les pièges classiques des chiffres produit, écrire un plan de marquage et calculer ces chiffres en SQL à partir des événements bruts.",
  "lessons": [
   {
    "title": "Pourquoi mesurer : outputs, outcomes et indicateurs de vanité",
@@ -176,6 +176,28 @@
     "code": "Old vs new onboarding: activation by device\n              Old onboarding            New onboarding\nDesktop       400 / 1,000 = 40%         90 / 200   = 45%\nMobile         20 / 200   = 10%        120 / 1,000 = 12%\nTotal         420 / 1,200 = 35%        210 / 1,200 = 17.5%\nNew is better on desktop AND on mobile, yet worse in total:\nit was shown mostly to mobile users, who activate less (Simpson's paradox).",
     "note": "Le nouvel onboarding gagne dans chaque segment et perd au total. C’est la répartition des appareils, pas l’onboarding, qui explique le total."
    }
+  },
+  {
+   "title": "L’analyse produit en pratique : événements, plan de marquage et SQL",
+   "text": [
+    "Des outils comme Amplitude, Mixpanel, PostHog, Piano Analytics ou Matomo partent tous de la même matière première : les événements. Un événement est une action d’un utilisateur, avec un nom (invoice_sent), une heure, un identifiant d’utilisateur et quelques propriétés (montant, devise, appareil). Funnels, courbes de rétention et taux d’activation ne sont que des façons différentes de compter ces lignes. Si vous comprenez la table, vous pouvez vérifier ce que montre l’outil au lieu de le croire sur parole.",
+    "Le plan de marquage (tracking plan) est le document qui dit quels événements existent. Pour chacun : le nom, le moment exact où il se déclenche, ses propriétés, la question à laquelle il répond et son responsable. Partez des questions, pas des écrans : suivre chaque clic produit des milliers d’événements que personne ne lit. Choisissez une seule règle de nommage (objet + verbe au passé : client_added, invoice_sent) et mettez les détails variables dans les propriétés, jamais dans le nom : invoice_sent avec device = android, et non android_invoice_sent.",
+    "Le tracking fait partie de la story, ce n’est pas une tâche pour plus tard. Ajoutez-le aux critères d’acceptation (« quand l’e-mail de la facture est accepté, invoice_sent est enregistré une seule fois, avec le montant et la devise ») et testez-le avant la mise en production comme le reste. Enregistrez côté serveur, quand c’est possible, les événements importants pour le chiffre d’affaires et l’activation : bloqueurs de publicité et coupures de connexion rendent incomplets les événements envoyés par le navigateur.",
+    "Avant toute analyse, nettoyez trois choses. Écartez les comptes de test de l’équipe, qui utilisent le produit bien plus que les vrais utilisateurs. Cherchez les événements enregistrés deux fois après une mise en production, et comptez des utilisateurs distincts plutôt que des lignes. Vérifiez que chaque utilisateur de la période a eu le temps de faire ce que vous mesurez : une personne inscrite hier ne peut pas être revenue après 30 jours, donc la cohorte la plus récente paraît toujours moins bonne qu’elle ne l’est.",
+    "Les règles sur les données personnelles s’appliquent : un identifiant d’utilisateur est une donnée personnelle au sens du RGPD, même sans nom. Ne mettez ni noms, ni e-mails, ni texte libre dans les propriétés, fixez une durée de conservation et vérifiez avec votre DPO si un consentement est nécessaire. En France, la mesure d’audience peut être exemptée de consentement, mais seulement aux conditions strictes publiées par la CNIL ; suivre chaque utilisateur en détail, ou réutiliser les données à d’autres fins, demande en général un consentement. Les utilisateurs qui refusent sont absents de l’outil : ses totaux seront donc plus bas que ceux de votre base de données."
+   ],
+   "points": [
+    "Un événement = nom + heure + identifiant d’utilisateur + propriétés ; tout graphique produit compte ces lignes.",
+    "Plan de marquage : partir des questions ; objet + verbe au passé ; les détails vont dans les propriétés.",
+    "Le tracking figure dans les critères d’acceptation et se teste avant la mise en production.",
+    "Avant d’analyser : retirer les comptes de test, compter des utilisateurs distincts, écarter les cohortes trop jeunes.",
+    "Un identifiant d’utilisateur est une donnée personnelle : ni noms ni e-mails dans les propriétés, consentement vérifié avec le DPO."
+   ],
+   "example": {
+    "lang": "sql",
+    "code": "-- Tracking plan (one line per event)\n-- event            when it fires                      properties             question it answers\n-- signed_up        account created (server)           device, country        where do users come from?\n-- client_added     first or next client saved         source: manual / csv   does the import help?\n-- invoice_sent     e-mail accepted (server)           amount, currency       are users activated?\n\n-- Activation: a first invoice within 7 days of sign-up, test accounts left out\nSELECT COUNT(DISTINCT u.user_id) AS sign_ups,\n       COUNT(DISTINCT e.user_id) AS activated\nFROM users u\nLEFT JOIN events e\n       ON e.user_id = u.user_id\n      AND e.event_name = 'invoice_sent'\n      AND julianday(e.occurred_at) - julianday(u.signed_up_at) <= 7\nWHERE u.is_test = 0;",
+    "note": "Les conditions sur l’événement sont dans la clause ON, pas dans WHERE : les utilisateurs qui n’ont jamais envoyé de facture restent dans le nombre d’inscrits. Sur la base d’entraînement product, on obtient 292 inscrits et 124 utilisateurs activés : 42,5 %."
+   }
   }
  ],
  "cheatsheet": [
@@ -348,6 +370,31 @@
      "Une mesure devenue cible est manipulée"
     ]
    ]
+  },
+  {
+   "group": "Événements et tracking",
+   "items": [
+    [
+     "Événement",
+     "Une action d’un utilisateur : nom, heure, identifiant, propriétés"
+    ],
+    [
+     "Plan de marquage",
+     "La liste des événements : déclenchement, propriétés, question, responsable"
+    ],
+    [
+     "Propriété d’événement",
+     "Un détail de l’événement (appareil, montant), gardé hors de son nom"
+    ],
+    [
+     "COUNT(DISTINCT user_id)",
+     "Compte des personnes, pas des lignes : sûr quand un événement est enregistré deux fois"
+    ],
+    [
+     "Cohorte mature",
+     "Chaque utilisateur a eu toute la fenêtre de temps pour faire ce que vous mesurez"
+    ]
+   ]
   }
  ],
  "pitfalls": [
@@ -357,7 +404,8 @@
   "Arrêter un test A/B le premier jour où il semble significatif, ou ignorer un sample ratio mismatch.",
   "Livrer un « gagnant » dont les garde-fous se sont dégradés.",
   "Fêter un lancement sur les chiffres de la première semaine, avant que l’effet de nouveauté ne s’efface.",
-  "Laisser de vieux feature flags dans le code sans responsable ni date de fin."
+  "Laisser de vieux feature flags dans le code sans responsable ni date de fin.",
+  "Lire la rétention de la cohorte la plus récente avant que ses utilisateurs aient eu toute la fenêtre de temps : elle ressemble toujours à une baisse."
  ],
  "exercises": [
   {
@@ -744,6 +792,96 @@
   {
    "q": "Objectif : « Les petites entreprises sont payées plus vite grâce à notre application. » Rédigez trois résultats clés pour ce trimestre et dites pourquoi chacun est un bon résultat clé.",
    "answer": "RC1 : délai médian entre l’envoi et le paiement d’une facture de 21 à 14 jours (l’outcome lui-même, avec un départ et une cible). RC2 : part des factures payées en ligne via le lien de paiement de 25 % à 40 % (une entrée qui accélère le paiement). RC3 : litiges de paiement maintenus sous 2 pour 1 000 factures (un contre-indicateur, pour que la vitesse ne se paie pas en clients mécontents). Ne sont pas des résultats clés : « lancer les relances automatiques » ou « ajouter des liens de virement », qui sont des initiatives. Chaque résultat clé est mesurable dès aujourd’hui, porté par l’équipe et noté (réel − départ) ÷ (cible − départ) en fin de trimestre."
+  },
+  {
+   "q": "Événements produit (base d’entraînement product) 1/5. Les utilisateurs, les événements suivis et un test A/B d’une application de facturation fictive. Commencez par vérifier les données : certains événements ont été enregistrés deux fois (même utilisateur, même événement, même heure). Renvoyez l’appareil, le nom de l’événement et le nombre de lignes en trop.",
+   "hint": "GROUP BY user_id, event_name, occurred_at avec HAVING COUNT(*) > 1 donne les copies ; joignez ensuite users pour l’appareil. Deux copies = une ligne en trop.",
+   "code": "sql",
+   "answer": "WITH copies AS (\n  SELECT user_id, event_name, occurred_at, COUNT(*) AS n\n  FROM events\n  GROUP BY user_id, event_name, occurred_at\n  HAVING COUNT(*) > 1\n)\nSELECT u.device, c.event_name, SUM(c.n - 1) AS extra_rows\nFROM copies c\nJOIN users u ON u.user_id = c.user_id\nGROUP BY u.device, c.event_name;",
+   "run": {
+    "db": "product"
+   },
+   "explain": "10 lignes en trop, toutes des invoice_sent sur Android. Leurs dates vont du 8 au 18 octobre : une version de l’application envoyait l’événement deux fois. Signalez-le aux développeurs et, en attendant, comptez des utilisateurs distincts, jamais des lignes."
+  },
+  {
+   "q": "Événements produit 2/5. Construisez le funnel d’activation : pour chaque événement, le nombre d’utilisateurs distincts qui l’ont fait, sans les comptes de test (is_test = 0), le plus grand nombre en premier.",
+   "hint": "COUNT(DISTINCT user_id) par event_name, après une jointure avec users pour filtrer is_test.",
+   "code": "sql",
+   "answer": "SELECT e.event_name, COUNT(DISTINCT e.user_id) AS users\nFROM events e\nJOIN users u ON u.user_id = e.user_id\nWHERE u.is_test = 0\nGROUP BY e.event_name\nORDER BY users DESC;",
+   "run": {
+    "db": "product",
+    "ordered": true
+   },
+   "explain": "signed_up 292 → client_added 212 (73 %) → invoice_created 178 (84 %) → invoice_sent 137 (77 %) → invoice_paid 92 (67 %). Le taux le plus bas est celui de la dernière étape, mais il dépend des clients des utilisateurs. La première étape perd le plus de monde (80) et l’équipe peut agir dessus : l’ajout d’un premier client est l’endroit où regarder d’abord."
+  },
+  {
+   "q": "Événements produit 3/5. Activation = une première facture envoyée dans les 7 jours après l’inscription. Par mois d’inscription (AAAA-MM), renvoyez le mois, les inscrits, les utilisateurs activés et le taux d’activation en % (1 décimale), le mois le plus ancien en premier. Écartez les comptes de test.",
+   "hint": "Dates dans SQLite : julianday(occurred_at) - julianday(signed_up_at) <= 7. Listez une seule fois chaque utilisateur activé dans une CTE, puis faites un LEFT JOIN depuis users pour que les autres comptent aussi.",
+   "code": "sql",
+   "answer": "WITH activated AS (\n  SELECT DISTINCT u.user_id\n  FROM users u\n  JOIN events e ON e.user_id = u.user_id\n  WHERE e.event_name = 'invoice_sent'\n    AND julianday(e.occurred_at) - julianday(u.signed_up_at) <= 7\n)\nSELECT strftime('%Y-%m', u.signed_up_at) AS month,\n       COUNT(*) AS sign_ups,\n       COUNT(a.user_id) AS activated,\n       ROUND(100.0 * COUNT(a.user_id) / COUNT(*), 1) AS activation_pct\nFROM users u\nLEFT JOIN activated a ON a.user_id = u.user_id\nWHERE u.is_test = 0\nGROUP BY month\nORDER BY month;",
+   "run": {
+    "db": "product",
+    "ordered": true
+   },
+   "explain": "2026-07 : 39,3 %, 2026-08 : 41,1 %, 2026-09 : 41,2 %, 2026-10 : 45,5 %. La direction est bonne, mais les mois sont petits (56 à 112 inscrits) : un seul utilisateur activé de plus fait bouger juillet de presque 2 points. Dites « en légère hausse », pas « +16 % »."
+  },
+  {
+   "q": "Événements produit 4/5. Rétention : la part des inscrits qui ont envoyé une facture entre le jour 30 (inclus) et le jour 60 (exclu) après l’inscription. Renvoyez la cohorte (AAAA-MM), les inscrits, les utilisateurs retenus et le taux en % (1 décimale), la plus ancienne en premier, sans les comptes de test. Les événements s’arrêtent le 30 novembre 2026 : ne gardez que les cohortes dont tous les utilisateurs ont eu leurs 60 jours.",
+   "hint": "Une personne inscrite le 31 octobre atteint le jour 60 le 30 décembre : cette cohorte est trop jeune. Ensuite, même schéma que pour l’activation, avec >= 30 et < 60.",
+   "code": "sql",
+   "answer": "WITH retained AS (\n  SELECT DISTINCT u.user_id\n  FROM users u\n  JOIN events e ON e.user_id = u.user_id\n  WHERE e.event_name = 'invoice_sent'\n    AND julianday(e.occurred_at) - julianday(u.signed_up_at) >= 30\n    AND julianday(e.occurred_at) - julianday(u.signed_up_at) < 60\n)\nSELECT strftime('%Y-%m', u.signed_up_at) AS cohort,\n       COUNT(*) AS sign_ups,\n       COUNT(r.user_id) AS retained,\n       ROUND(100.0 * COUNT(r.user_id) / COUNT(*), 1) AS retention_pct\nFROM users u\nLEFT JOIN retained r ON r.user_id = u.user_id\nWHERE u.is_test = 0\n  AND u.signed_up_at < '2026-10-01'\nGROUP BY cohort\nORDER BY cohort;",
+   "run": {
+    "db": "product",
+    "ordered": true
+   },
+   "explain": "19,6 %, 21,4 %, 26,5 % pour juillet, août et septembre. En laissant octobre, vous afficheriez 19,6 % et annonceriez une baisse qui n’existe pas : la plupart de ses utilisateurs n’ont pas encore eu leurs 60 jours."
+  },
+  {
+   "q": "Événements produit 5/5. En octobre, la moitié des nouveaux utilisateurs a vu l’ancien onboarding (variante A) et l’autre moitié le nouveau (B), table ab_test. Renvoyez, par variante, les utilisateurs, les utilisateurs activés (première facture dans les 7 jours) et le taux d’activation en % (1 décimale), A en premier.",
+   "hint": "Partez de ab_test et faites un LEFT JOIN avec les utilisateurs activés de l’exercice 3.",
+   "code": "sql",
+   "answer": "WITH activated AS (\n  SELECT DISTINCT u.user_id\n  FROM users u\n  JOIN events e ON e.user_id = u.user_id\n  WHERE e.event_name = 'invoice_sent'\n    AND julianday(e.occurred_at) - julianday(u.signed_up_at) <= 7\n)\nSELECT t.variant,\n       COUNT(*) AS users,\n       COUNT(a.user_id) AS activated,\n       ROUND(100.0 * COUNT(a.user_id) / COUNT(*), 1) AS activation_pct\nFROM ab_test t\nLEFT JOIN activated a ON a.user_id = t.user_id\nGROUP BY t.variant\nORDER BY t.variant;",
+   "run": {
+    "db": "product",
+    "ordered": true
+   },
+   "explain": "A : 23 sur 56 (41,1 %), B : 28 sur 56 (50,0 %). Presque 9 points de plus, mais seulement 5 personnes. L’intervalle de confiance à 95 % de la différence va d’environ −9 à +27 points : il contient zéro, donc ce test ne prouve pas que B est meilleur."
+  },
+  {
+   "q": "Plan de marquage : classez chaque proposition.",
+   "type": "groups",
+   "groups": [
+    {
+     "name": "Bon événement",
+     "items": [
+      "invoice_sent",
+      "client_added",
+      "subscription_cancelled"
+     ]
+    },
+    {
+     "name": "Propriété d’un événement",
+     "items": [
+      "device = android",
+      "currency = EUR",
+      "source = csv_import"
+     ]
+    },
+    {
+     "name": "À garder hors de l’outil",
+     "items": [
+      "L’adresse e-mail du client",
+      "Le texte de la facture",
+      "Le nom complet de l’utilisateur"
+     ]
+    }
+   ],
+   "answer": "Un événement est une action, nommée avec un objet et un verbe au passé. Ce qui varie d’une fois à l’autre (appareil, devise, source) est une propriété : un même événement répond ainsi à plusieurs questions. Noms, adresses e-mail et texte libre sont des données personnelles dont l’analyse n’a pas besoin."
+  },
+  {
+   "q": "Votre CEO lit le résultat de l’exercice 5 (A 41,1 %, B 50,0 %, 56 utilisateurs chacun) et écrit : « +9 points, génial ! On le déploie à tout le monde aujourd’hui et on le met dans le rapport au conseil d’administration. » Rédigez votre réponse en 5 à 6 lignes.",
+   "hint": "Ce que le test montre, ce qu’il ne montre pas, combien d’utilisateurs il faudrait, et une décision possible dès maintenant.",
+   "answer": "« Le premier signal est encourageant : 28 utilisateurs sur 56 activés avec le nouvel onboarding, contre 23 sur 56 avec l’ancien. L’écart est de 5 personnes et, avec des groupes aussi petits, le hasard seul pourrait l’expliquer : l’effet réel peut se situer entre environ −9 et +27 points. Pour confirmer un gain de 9 points, il faut environ 500 utilisateurs par version, soit à peu près neuf mois au rythme d’octobre. Deux options : le déployer maintenant, car c’est peu coûteux et facile à annuler, en surveillant l’activation, les erreurs et les tickets de support ; ou tester un changement plus fort, dont l’effet se verrait avec moins d’utilisateurs. Je recommande la première. Pour le conseil d’administration : « nouvel onboarding lancé, premiers résultats encourageants, pas encore prouvés ». »\n\nUne bonne réponse donne les chiffres en nombre de personnes, distingue « pas prouvé » de « ne marche pas » et se termine par une décision. Déployer sans preuve peut être raisonnable ; le présenter comme prouvé ne l’est pas."
   }
  ],
  "interview": [
@@ -778,6 +916,10 @@
   {
    "q": "Que mettriez-vous sur le tableau de bord de l’équipe produit ?",
    "a": "La North Star et ses indicateurs d’entrée en haut, chacun avec une cible, une période de comparaison et un responsable ; le funnel principal et les cohortes de rétention en dessous ; des garde-fous comme les erreurs et les tickets de support ; des annotations pour les releases et les incidents. Peu de graphiques, chacun avec une définition écrite, pour que l’équipe voie en une minute si nous sommes sur la trajectoire et où regarder."
+  },
+  {
+   "q": "Le taux d’activation a chuté d’un tiers en une nuit. Que faites-vous ?",
+   "a": "Je vérifie la mesure avant le produit. Une mise en production a-t-elle modifié ou supprimé un événement, un seul appareil ou navigateur est-il touché, un bandeau de consentement ou un filtre anti-robots a-t-il changé, la base de production montre-t-elle la même baisse ? Si la baisse est réelle, je la segmente par appareil, pays, canal et version de l’application pour trouver d’où elle vient, puis je regarde ce qui a changé ce jour-là. Je dis tôt à l’équipe ce que nous savons et ce que nous vérifions encore, plutôt qu’une explication que je ne peux pas prouver."
   }
  ]
 }

@@ -1,0 +1,107 @@
+# Builds the Android app of HelloKhedma: hellokhedma.io full screen in a Trusted Web Activity (Bubblewrap, settings in
+# apps/android/twa-manifest.json). The site itself is not copied into the app: a site deploy reaches it at once, and a
+# new build is only needed when the settings, the icon or Google's target API level change.
+# Result (Actions → this run → Artifacts): the .aab to upload to Google Play, and an .apk to install by hand (also for
+# the Samsung Galaxy Store).
+# - Secrets ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD (scripts/android-key.sh): signed with the upload key,
+#   artifact "hellokhedma-android".
+# - Without them, or on a branch: signed with a throwaway key, artifact "hellokhedma-android-TEST" (never upload it).
+# The app shows the site's address bar until hellokhedma.io/.well-known/assetlinks.json holds the certificate Google
+# Play signs with (repository variable ANDROID_CERT_SHA256, scripts/gen-assetlinks.mjs). Steps for the owner: APPS.md.
+name: Build Android app
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version shown in the store, e.g. 1.0.0"
+        default: "1.0.0"
+  push:
+    paths: ["apps/android/**", ".github/workflows/android.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BUBBLEWRAP: "@bubblewrap/cli@1.28.1"
+      BUILD_TOOLS: "36.1.0" # the version this Bubblewrap calls
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Android tools
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$sdk" --licenses > /dev/null
+          "$sdk" --install "build-tools;$BUILD_TOOLS" "platforms;android-36" > /dev/null
+          # Bubblewrap looks for a "bin" or "tools" folder at the top of the SDK.
+          [ -e "$ANDROID_HOME/bin" ] || ln -s cmdline-tools/latest/bin "$ANDROID_HOME/bin"
+          mkdir -p ~/.bubblewrap
+          jq -n --arg j "$JAVA_HOME" --arg a "$ANDROID_HOME" '{jdkPath: $j, androidSdkPath: $a}' > ~/.bubblewrap/config.json
+
+      # versionCode must grow with each upload: the run number does.
+      - name: Generate the project
+        env:
+          VERSION: ${{ inputs.version || '1.0.0' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/twa" && cd "$RUNNER_TEMP/twa"
+          jq --arg v "$VERSION" --argjson c "$GITHUB_RUN_NUMBER" '.appVersion = $v | .appVersionName = $v | .appVersionCode = $c' \
+            "$GITHUB_WORKSPACE/apps/android/twa-manifest.json" > twa-manifest.json
+          npx --yes "$BUBBLEWRAP" update --skipVersionUpgrade < /dev/null
+
+      - name: Build
+        run: cd "$RUNNER_TEMP/twa" && npx --yes "$BUBBLEWRAP" build --skipSigning --skipPwaValidation < /dev/null
+
+      # Signed here rather than by Bubblewrap: the password stays in the environment, never on a command line.
+      - name: Sign
+        id: sign
+        env:
+          KEY: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          KS_PASS: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+        run: |
+          cd "$RUNNER_TEMP/twa"
+          if [ -n "$KEY" ] && [ -n "$KS_PASS" ]; then
+            name=hellokhedma-android
+            printf %s "$KEY" | base64 -d > upload.p12
+          else
+            name=hellokhedma-android-TEST
+            KS_PASS=$(openssl rand -hex 16)
+            echo "::add-mask::$KS_PASS"
+            export KS_PASS
+            keytool -genkeypair -keystore upload.p12 -storetype PKCS12 -alias upload -keyalg RSA -keysize 2048 -validity 30 \
+              -dname "CN=HelloKhedma test build" -storepass:env KS_PASS
+            echo "::notice title=Test build::Signed with a throwaway key: install it to try the app, do not upload it to a store."
+          fi
+          mkdir out
+          jarsigner -keystore upload.p12 -storepass:env KS_PASS -sigalg SHA256withRSA -digestalg SHA-256 \
+            -signedjar "out/$name.aab" app/build/outputs/bundle/release/app-release.aab upload > /dev/null
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" sign --ks upload.p12 --ks-key-alias upload --ks-pass env:KS_PASS \
+            --out "out/$name.apk" app-release-unsigned-aligned.apk
+          rm -f upload.p12
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Check the result
+        run: |
+          cd "$RUNNER_TEMP/twa/out"
+          bt="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          jarsigner -verify ./*.aab | grep "jar verified"
+          "$bt/apksigner" verify --print-certs ./*.apk | grep "SHA-256" | head -1 | tee -a "$GITHUB_STEP_SUMMARY"
+          "$bt/aapt2" dump badging ./*.apk | grep -E "^(package|targetSdkVersion|minSdkVersion|uses-permission|application-label:)|^(sdkVersion)" | tee -a "$GITHUB_STEP_SUMMARY"
+          "$bt/aapt2" dump badging ./*.apk | grep -q "package: name='io.hellokhedma.app'"
+          ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.sign.outputs.name }}
+          path: ${{ runner.temp }}/twa/out/*
+          if-no-files-found: error

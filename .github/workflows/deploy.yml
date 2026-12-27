@@ -12,7 +12,8 @@
 # One-time setup in the repo:
 #   Settings → Pages → Build and deployment → Source: "GitHub Actions"
 #   Settings → Secrets and variables → Actions → Variables tab:
-#     SUPABASE_URL, SUPABASE_ANON_KEY (public by design), optional DEFAULT_COUNTRY, CONTACT_EMAIL, SENTRY_DSN, CF_ANALYTICS_TOKEN
+#     SUPABASE_URL, SUPABASE_ANON_KEY (public by design), optional DEFAULT_COUNTRY, CONTACT_EMAIL, SENTRY_DSN, CF_ANALYTICS_TOKEN,
+#     ANDROID_CERT_SHA256 (Android app, scripts/gen-assetlinks.mjs)
 name: Deploy to GitHub Pages
 
 on:
@@ -104,6 +105,13 @@ jobs:
       # One static page per course and career path (EN + FR) and the full sitemap, so search engines can index them.
       - name: Static pages for search engines
         run: node scripts/gen-pages.mjs _site
+
+      # Android app: hellokhedma.io/.well-known/assetlinks.json (nothing is written while the variable is not set).
+      # upload-pages-artifact v4 leaves dot folders out: check this file is still published before upgrading it.
+      - name: Android app link
+        env:
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: node scripts/gen-assetlinks.mjs _site
 
       # Outside links of the roadmaps and portfolio projects (scripts/check-links.mjs): a report only, never blocks.
       - name: Check links (report only)

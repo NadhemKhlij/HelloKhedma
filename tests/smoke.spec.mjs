@@ -7,6 +7,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { checkCv, finish, retryPrompt, cvLanguage, presentStart } from "../supabase/functions/cv-tailor/checks.mjs";
+import { assetLinks } from "../scripts/gen-assetlinks.mjs";
 import { prepLeft } from "../supabase/functions/follow-up-reminders/left.mjs";
 
 // Uncaught errors fail the test. Console errors too, except failed network loads (a third-party hiccup is not a bug).
@@ -2989,4 +2990,13 @@ test("interview briefing: narrated scenes, your-turn pause, chapters, end", asyn
       .map((x) => [x.chapter, x.title, !!x.turn]);
   });
   expect(s).toEqual([["role", "Data Engineer", false], ["questions", "Question 1 of 1", true], ["questions", "An example answer", false], ["close", "Before you go", false]]);
+});
+
+// Android app (apps/android/, scripts/gen-assetlinks.mjs): the file that ties the app to hellokhedma.io.
+test("Android app: assetlinks.json from the certificate fingerprints, a malformed one stops the build", () => {
+  const print = Array(32).fill("ab").join(":");
+  expect(assetLinks("")).toBeNull();
+  const [link] = assetLinks(`${print}, ${print.toUpperCase()}`);
+  expect(link.target).toEqual({ namespace: "android_app", package_name: "io.hellokhedma.app", sha256_cert_fingerprints: [print.toUpperCase()] });
+  expect(() => assetLinks("AB:CD")).toThrow(/not a SHA-256/);
 });

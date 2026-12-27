@@ -362,6 +362,8 @@ speaking loop with the same voice (Kokoro in the browser, kokoro-js, a ~90-325 M
 5. later, only if worth it: live lip-sync on a GPU server (paid per hour, even with no visitors).
 
 ## Phase 6: grow
+
+- App stores (owner request 2026-12-27): Google Play and Microsoft Store packages, then an iPhone app. Plan: APPS.md.
 | # | Item | Why | Effort |
 |---|---|---|---|
 | 6.1 | More paths (DevOps, Product Owner, Cybersecurity, QA, Cloud…) | More audience | M each |

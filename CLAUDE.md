@@ -110,6 +110,8 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
 | Name | Where |
 |---|---|
 | SUPABASE_URL, SUPABASE_ANON_KEY | GitHub → Actions → Variables (build writes js/config.js); local js/config.js |
+| ANDROID_CERT_SHA256 (optional) | GitHub → Actions → Variables (deploy.yml, assetlinks.json) |
+| ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD | GitHub → Actions → Secrets (android.yml only) |
 | SUPABASE_ACCESS_TOKEN | GitHub → Actions → Secrets (deploy-functions.yml only); never in code |
 | DEFAULT_COUNTRY, CONTACT_EMAIL, SENTRY_DSN, CF_ANALYTICS_TOKEN (optional) | GitHub → Actions → Variables; local js/config.js |
 | ADZUNA_APP_ID, ADZUNA_APP_KEY, RAPIDAPI_KEY, JOOBLE_API_KEY (+ optional JOOBLE_HOST), FRANCE_TRAVAIL_CLIENT_ID, FRANCE_TRAVAIL_CLIENT_SECRET | Supabase → Edge Functions → Secrets |
@@ -480,6 +482,10 @@ Read the header comment of any file before modifying it; update the header if be
   gen-practice-2e.mjs (rebuilds the dwh / payments datasets and the payments log, fixed seed)
 - .github/workflows/deploy.yml — build, smoke tests, publish to GitHub Pages (main only)
 - .github/workflows/deploy-functions.yml — deploy one Edge Function on demand (Run workflow)
+- APPS.md — the app stores: owner steps for Google Play and Microsoft, the Apple project (plan). apps/android/twa-manifest.json +
+  .github/workflows/android.yml — Android app (Trusted Web Activity, Bubblewrap; package io.hellokhedma.app, never change it;
+  throwaway key on branches); scripts/android-key.sh — upload key into the GitHub secrets (owner, once);
+  scripts/gen-assetlinks.mjs — /.well-known/assetlinks.json at deploy
 - .github/workflows/reminders.yml — every morning, calls follow-up-reminders then search-alerts (needs REMINDERS_CRON_SECRET)
 - tests/smoke.spec.mjs, playwright.config.mjs — smoke tests (guest flows; no sign-in, no job search)
 - CHECKLIST.md — next-session note, owner tasks, done log; ROADMAP.md — roadmap + decisions log; README.md, GO-LIVE.md — setup guides

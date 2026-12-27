@@ -1,6 +1,12 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-26, scheduled run), branch `claude/happy-hopper-5s3oem`:** first lesson of batch B (ROADMAP,
+  second course review): "Product analytics in practice: events, tracking plan and SQL" in the Product metrics course
+  (Product Owner, Data Analyst, Business Analyst), EN + FR. New practice dataset `product` (content/sql/product.sql, a
+  fictional invoicing app), 5 runnable SQL exercises (events recorded twice, funnel, activation, retention, A/B test), one
+  sorting exercise and one written answer to a CEO. Nothing to set up; needs the owner's go to merge. The wording is part
+  of O11 (expert review). Independent of batch A (y4f9mj); both edit ROADMAP, CHECKLIST and index.json.
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

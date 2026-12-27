@@ -1,6 +1,11 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-27, scheduled run), branch `claude/happy-hopper-qqzbte`:** second lesson of batch B (ROADMAP,
+  second course review): "The workload plan: capacity, load and trade-offs" (plan de charge) in the Project planning
+  course (Project Manager), EN + FR, with 3 Excel exercises, a choice, a sorting exercise, a scenario, a note to the
+  steering committee and 2 interview questions. It contains the branch below (5s3oem): merge this one instead of it.
+  Nothing to set up; needs the owner's go to merge. The wording is part of O11 (expert review).
 - **Ready for review (2026-12-26, scheduled run), branch `claude/happy-hopper-5s3oem`:** first lesson of batch B (ROADMAP,
   second course review): "Product analytics in practice: events, tracking plan and SQL" in the Product metrics course
   (Product Owner, Data Analyst, Business Analyst), EN + FR. New practice dataset `product` (content/sql/product.sql, a

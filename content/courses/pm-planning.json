@@ -1,6 +1,6 @@
 {
   "why": "Every project manager, IT project manager and PMO analyst is judged first on the plan: what will be delivered, by when, and what the date depends on. Interviews test it directly (“walk me through how you build a schedule”, “what is the critical path?”), and on the job a weak plan shows up within weeks as missed dates nobody saw coming.",
-  "outcome": "write a project charter, define scope with a WBS, estimate with analogous, parametric and three-point (PERT) methods, link tasks with the four dependency types, find the critical path and float with a forward and backward pass, build a Gantt chart with milestones and levelled resources, and track progress against a baseline.",
+  "outcome": "write a project charter, define scope with a WBS, estimate with analogous, parametric and three-point (PERT) methods, link tasks with the four dependency types, find the critical path and float with a forward and backward pass, build a Gantt chart with milestones and levelled resources, track progress against a baseline, and build a workload plan that shows who is overloaded and what to decide about it.",
   "lessons": [
     {
       "title": "What a project manager does, and which life cycle to use",
@@ -199,6 +199,28 @@
         "code": "TEST-PHASE SCHEDULE (CRM replacement, go-live weekend of week 24)\nPhase              Environment      Owner                        Weeks   Exit criterion\nUnit tests         dev              Developers                   1-14    Coverage agreed, build green\nIntegration tests  test             Supplier / IT team (MOE)     12-16   Interfaces exchange real formats\nSystem tests       test             Test team (MOE)              15-18   No blocking or critical defect open\nPerformance tests  pre-production   Performance specialists      18-19   500 users, response < 2 s\nUAT (recette)      pre-production   Key users (MOA)              19-22   Business sign-off, test cases passed\nNon-regression     pre-production   Test team (automated)        22-23   Same results as before the last fixes\nCutover rehearsal  pre-production   Cutover team                 23      Timings measured, rollback tested\n\nCUTOVER RUNBOOK (extract)\n#   Time (Sat)  Step                                         Owner            Checkpoint\n1   18:00       Go / no-go confirmed, freeze starts           Project manager  Decision logged in the change\n2   18:15       Old CRM set to read-only, final backup        Ops (run)        Backup verified\n3   19:00       Extract, load and reconcile customer data     Data lead        Counts and totals match\n4   22:00       Deploy release 1.0, switch interfaces         Supplier         Deployment log clean\n5   23:00       Smoke tests and business checks               Key users        12/12 checks passed\n6   00:30       Final go: users opened (point of no return)   Project manager  Sponsor informed\n7   00:45       Go-live message sent, hypercare starts        Project manager  Support rota active\nRollback (steps 2-5 only): restore the backup, reopen the old CRM, switch interfaces back: 90 min.",
         "note": "Rehearse the cutover on pre-production: the measured timings decide whether the window and the rollback fit."
       }
+    },
+    {
+      "title": "The workload plan: capacity, load and trade-offs",
+      "text": [
+        "A schedule says when the work should happen. A workload plan (plan de charge in French) says whether the people exist to do it. It is a simple table: one line per person or per role, one column per week or month, and in each cell two numbers, the capacity (days available) and the load (days of work planned). Project managers use it for their team, PMO analysts for a whole portfolio, and in French companies it is a standing item in the steering committee (COPIL). Many job adverts ask for it by name.",
+        "Start with capacity, and be honest. Take the working days of the month, remove public holidays, leave and training, then multiply by the share of time the person really gives to the project. Someone “full time” on a project still has team meetings, support requests and administration, so 80 % is a more realistic starting point than 100 %; use your own past timesheets when you have them. Someone shared between two projects at 50 % each gives less than half to each one, because switching has a cost. Ask the line manager to confirm the shares: a capacity nobody agreed to is a wish.",
+        "Then the load. Use the remaining work of each task, in person-days, spread over the periods where the schedule places it. Do not confuse work and duration: 10 days of work done by someone at 50 % lasts 20 working days. Include what is often forgotten: fixing defects, code reviews, documentation, project management itself, and the support of what is already live. The load rate is load ÷ capacity. Around 80 to 90 % leaves room for surprises; above 100 % the work will not be done on time, whatever the Gantt chart says; far below, someone is waiting for work or the plan is missing tasks. These thresholds are rules of thumb: agree yours with the team.",
+        "Read it by person or by role and by month, never only in total. In the example below the quarter is at 86 % and looks comfortable, yet the back-end developer is at 150 % in February and the tester at 136 % in March. A tester with free days in January does not write the API. The person or skill that is overloaded first is the bottleneck, and it sets the real speed of the project.",
+        "When a cell is red, there are only a few answers: move work earlier or later within its float, give it to someone else who has the skill, reduce the scope, bring in extra capacity (hiring or a contractor, with weeks of delay and time spent on training), or move the date. The first two are usually the project manager’s decision. The others are a trade-off (arbitrage) for the sponsor: bring options with their effect on date, cost and scope, and a recommendation. Overtime is not a plan: it hides the problem for a few weeks and has legal limits. Update the table at least once a month, with the remaining work given by the people who do it."
+      ],
+      "points": [
+        "Capacity = (working days − leave) × share of time really given to the project.",
+        "Load = remaining work in person-days; load rate = load ÷ capacity.",
+        "Read it by person or role and by month: a comfortable total hides the bottleneck.",
+        "Above 100 %: move within float, reassign, cut scope, add capacity or move the date.",
+        "Bring the sponsor options with their effects, not only a red cell."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "WORKLOAD PLAN, customer portal, January to March 2027 (person-days)\nWorking days in France: Jan 20, Feb 20, Mar 22 (1 January and Easter Monday 29 March left out)\n\nCAPACITY = (working days - leave) x share of time on the project\n                        Jan              Feb              Mar              Quarter\nInes   back end  80 %   20 x 0.8 = 16    15 x 0.8 = 12    22 x 0.8 = 17.6  45.6\nKarim  front end 50 %   20 x 0.5 = 10    20 x 0.5 = 10    20 x 0.5 = 10    30\nLea    tests     50 %   20 x 0.5 = 10    20 x 0.5 = 10    22 x 0.5 = 11    31\n\nLOAD (remaining work) and LOAD RATE = load / capacity\nInes   back end         14    88 %       18   150 % !!    10    57 %       42    92 %\nKarim  front end         8    80 %        9    90 %        8    80 %       25    83 %\nLea    tests             2    20 %        8    80 %       15   136 % !!    25    81 %\nTeam                    24    67 %       35   109 %       33    85 %       92    86 %\n\nInes, February: 6 days too many -> 2 done early in January, 4 moved to March (if they have float)\n        after:          16   100 %       12   100 %       14    80 %       42    92 %",
+        "note": "The quarter total (86 %) hides two overloads. Moving 6 of Ines’s days solves February only if those tasks have float; Lea’s March still needs a decision."
+      }
     }
   ],
   "cheatsheet": [
@@ -280,6 +302,17 @@
         ["Point of no return", "Moment after which rollback is no longer realistic"],
         ["Hypercare", "Agreed weeks of extra support after go-live, before handover to run"]
       ]
+    },
+    {
+      "group": "Workload plan",
+      "items": [
+        ["Workload plan (plan de charge)", "Capacity and load per person or role and per period"],
+        ["Capacity", "(Working days − leave) × share of time on the project"],
+        ["Load", "Remaining work planned in the period, in person-days"],
+        ["Load rate", "Load ÷ capacity; above 100 % the plan is not feasible"],
+        ["Bottleneck", "The person or skill overloaded first: it sets the project’s real speed"],
+        ["FTE (ETP in French)", "Full-time equivalent: one person working full time"]
+      ]
     }
   ],
   "pitfalls": [
@@ -290,7 +323,8 @@
     "Trying to speed up the project by shortening non-critical tasks, which changes nothing to the end date.",
     "Believing “90 % complete” for weeks instead of asking for the remaining duration.",
     "Updating the baseline every week, which makes every project look on time and hides the real variance.",
-    "Going live without a rehearsed cutover and a tested rollback plan: nobody knows how long the steps take or where the point of no return is."
+    "Going live without a rehearsed cutover and a tested rollback plan: nobody knows how long the steps take or where the point of no return is.",
+    "Checking the workload only as a team total: 86 % on the quarter can hide one person at 150 % in the month that matters."
   ],
   "exercises": [
     {
@@ -537,6 +571,151 @@
       "answer": "=B8-SUM(B2:B7)/60",
       "hint": "Add up the minutes, convert them to hours, and subtract them from the window.",
       "explain": "45 + 60 + 180 + 60 + 90 + 15 = 450 minutes = 7.5 hours; 10 − 7.5 = 2.5 hours of margin. Check that the margin is enough to run the rollback if a step fails before the point of no return."
+    },
+    {
+      "q": "Workload plan 1/3, Excel: in F2, compute Ines’s capacity on the project in February, in days.",
+      "type": "sheet",
+      "code": "excel",
+      "rows": [
+        ["Person", "Role", "Working days", "Leave", "Share on project", "Capacity"],
+        ["Ines", "Back end", 20, 5, 0.8, ""],
+        ["Karim", "Front end", 20, 0, 0.5, 10],
+        ["Lea", "Tests", 20, 0, 0.5, 10]
+      ],
+      "cell": "F2",
+      "answer": "=(C2-D2)*E2",
+      "hint": "Remove the leave first, then apply the share of time given to the project.",
+      "explain": "(20 − 5) × 0.8 = 12 days. Without the brackets, C2-D2*E2 gives 16: it applies the 80 % to the leave only. Counting her at 20 days would hide 8 days of missing capacity."
+    },
+    {
+      "q": "Workload plan 2/3, Excel: the list gives the work planned in February, one line per task. In G2, compute the load rate of the person typed in E2 (as a decimal, e.g. 0.9).",
+      "type": "sheet",
+      "code": "excel",
+      "rows": [
+        ["Person", "Task", "Days", "", "Person", "Capacity", "Load rate"],
+        ["Ines", "Customer API", 8, "", "Ines", 12, ""],
+        ["Karim", "Account screens", 6, "", "", "", ""],
+        ["Ines", "Payment service", 6, "", "", "", ""],
+        ["Lea", "Test cases", 8, "", "", "", ""],
+        ["Karim", "Dashboard", 3, "", "", "", ""],
+        ["Ines", "Data migration", 4, "", "", "", ""]
+      ],
+      "cell": "G2",
+      "answer": "=SUMIFS(C2:C7,A2:A7,E2)/F2",
+      "hint": "Add the days of that person with SUMIFS (or SUMIF), then divide by the capacity.",
+      "explain": "8 + 6 + 4 = 18 days of work for 12 days of capacity: 18 / 12 = 1.5, so 150 %. Because the formula points at E2, typing another name (with that person’s capacity in F2) gives their rate. No single task looks frightening; the sum does."
+    },
+    {
+      "q": "Workload plan 3/3, Excel: in D2, compute the days to find for January: the load above the capacity, and 0 when the load fits. The formula must also work when copied down.",
+      "type": "sheet",
+      "code": "excel",
+      "rows": [
+        ["Month", "Capacity", "Load", "Days to find"],
+        ["January", 16, 14, ""],
+        ["February", 12, 18, 6],
+        ["March", 17.6, 10, 0]
+      ],
+      "cell": "D2",
+      "answer": "=MAX(0,C2-B2)",
+      "hint": "C2-B2 is negative when there is spare time. MAX with 0 keeps only the real overloads.",
+      "explain": "14 − 16 = −2, so MAX(0, −2) = 0: nothing to find in January. Copied down, it gives 6 for February and 0 for March. Without MAX, the spare days of March would cancel the overload of February in the total, which is exactly the mistake to avoid."
+    },
+    {
+      "q": "The team’s load rate for the quarter is 86 %. The back-end developer is at 150 % in February, and her tasks are on the critical path. What do you tell the sponsor?",
+      "type": "choice",
+      "options": [
+        "All good: 86 % is below 100 %, there is even some margin",
+        "The February back-end work does not fit: without a decision, the end date moves",
+        "The tester has free days in January, so the tester can help with the back end",
+        "She will catch up in March, when her load is only 57 %"
+      ],
+      "correct": 1,
+      "answer": "Critical-path work has no float: what is not done in February pushes the end date. The total mixes skills that cannot replace each other. March does have room, but moving critical tasks there means accepting a later date, and that is the sponsor’s decision."
+    },
+    {
+      "q": "Sort these items of a workload plan.",
+      "type": "groups",
+      "groups": [
+        {
+          "name": "Reduces capacity",
+          "items": ["Two weeks of leave", "A public holiday", "20 % of the time on another project"]
+        },
+        {
+          "name": "Adds load",
+          "items": ["Fixing defects found in UAT", "A change request accepted by the sponsor", "Writing the user guide"]
+        },
+        {
+          "name": "Answers an overload",
+          "items": ["Moving a task within its float", "Dropping a feature from the first release", "Bringing in a contractor"]
+        }
+      ],
+      "answer": "Capacity is the time people have for the project; load is the work the project asks for. An overload is solved by changing one or the other, or the date. Forgotten load (defects, documentation) and optimistic capacity (no leave) are the two usual reasons why a workload plan is wrong."
+    },
+    {
+      "q": "It is mid-January. Your workload plan shows Ines, the only back-end developer, at 18 days of work for 12 days of capacity in February.",
+      "type": "scenario",
+      "steps": [
+        {
+          "text": "What do you do first?",
+          "choices": [
+            {
+              "label": "Check the figures with Ines: remaining work, leave, time spent on other work",
+              "best": true,
+              "feedback": "Right. She confirms the 18 days and the leave. She also tells you that 2 days of the payment service can start now, because she has 2 free days in January."
+            },
+            {
+              "label": "Ask her to work evenings in February",
+              "feedback": "It hides the problem, tires the person the project depends on, and has legal limits. Check the figures and the options first."
+            },
+            {
+              "label": "Wait for February: estimates are often too high",
+              "feedback": "Estimates are more often too low, and each week of waiting removes an option: the free days in January will be gone."
+            }
+          ]
+        },
+        {
+          "text": "After moving 2 days to January, 4 days are still too many. The data migration (4 days) has three weeks of float; the customer API is on the critical path.",
+          "choices": [
+            {
+              "label": "Move the data migration to March, inside its float",
+              "best": true,
+              "feedback": "Yes. February goes down to 12 days for 12, March goes up to 14 for 17.6, and the end date does not move. February has no margin left, so follow it every week."
+            },
+            {
+              "label": "Move the customer API to March",
+              "feedback": "It is on the critical path: moving it moves the end date, while another task has float."
+            },
+            {
+              "label": "Give the data migration to Lea, who has free days",
+              "feedback": "Lea is a tester. Free days are only useful with the right skill, and she will need time to learn while Ines explains."
+            }
+          ]
+        },
+        {
+          "text": "A week later, the sales director asks for a new export, 5 days of back-end work, “for the end of February”.",
+          "choices": [
+            {
+              "label": "Show the workload plan: 5 more days do not fit; propose March, or the export instead of another feature, and let the sponsor decide",
+              "best": true,
+              "feedback": "Exactly. The table turns “the project manager says no” into a choice with visible consequences, made by the person who can make it."
+            },
+            {
+              "label": "Accept: it is only 5 days",
+              "feedback": "February goes to 17 days for 12, about 140 %. You have just recreated the problem you solved last week."
+            },
+            {
+              "label": "Refuse: the scope is closed",
+              "feedback": "A flat refusal hides the reason and the options. The request may be worth more than something already planned."
+            }
+          ]
+        }
+      ],
+      "answer": "Confirm the figures with the person, use free days and float first, then take the real trade-offs to the sponsor with options. A workload plan is mostly a tool to decide early, while there are still several options."
+    },
+    {
+      "q": "March: Lea, the tester, has 15 days of work for 11 days of capacity, and UAT must end on 31 March for a go-live in April. Write the note for the steering committee (6 to 8 lines): the problem in figures, three options with their effect on date, cost and scope, and your recommendation.",
+      "hint": "Look at what can start earlier (Lea has free days in January and February), who else can test, and what could be left out of the first release.",
+      "answer": "“In March we need 15 days of testing and have 11: 4 days are missing, 136 % of capacity. Without a decision, UAT would end about a week and a half late, because Lea works half time on the project, and the April go-live would be at risk.\nOption A: prepare earlier. Lea has 8 free days in January and 2 in February: she writes the test cases and the test data then, which takes about 4 days out of March. No cost, no change of date; the specifications must be stable by the end of January.\nOption B: a contract tester for 5 days in March, 4 days of testing plus 1 to get started: about €2,000 at an assumed €400 a day. Date and scope kept.\nOption C: leave the reporting module (4 days of testing) out of the first release. No cost, but the finance team gets it a month later.\nRecommendation: A now, with a check on 26 February; if fewer than 4 days have been saved, we start B. Decision expected today: Lea’s time in January and stable specifications by 29 January.”\n\nA good note gives the gap in days, options that really close it, and a date to check. Compare yours: are the effects on date, cost and scope visible for each option?"
     }
   ],
   "interview": [
@@ -579,6 +758,14 @@
     {
       "q": "At the go / no-go meeting, a business director wants to go live despite an open critical defect. What do you do?",
       "a": "I bring the decision back to the criteria we agreed in advance and make the risk concrete: what the defect does to customers or to the data, whether there is a workaround that the business can actually run, and what a postponement costs. If there is no acceptable workaround, I recommend no-go and a new window. If the sponsor still decides to go, the decision and the accepted risk are recorded in the change, with the workaround, the fix date and extra hypercare on that point."
+    },
+    {
+      "q": "How do you build a workload plan, and what do you do with it?",
+      "a": "I list the people or roles, compute their real capacity per month (working days minus leave, times the share agreed with their manager), then spread the remaining work of the schedule over the same months. I look at the load rate per person, not only the total, because the first overloaded skill sets the pace. For each overload I try the free solutions first, moving tasks within their float or reassigning, and I take the rest to the sponsor with options on scope, cost and date. I update it every month with the remaining work given by the team."
+    },
+    {
+      "q": "A key person on your project is needed on another project at the same time. How do you handle it?",
+      "a": "I put figures on it: how many days each project needs from that person, when, and what each project loses if it waits. I agree with the other project manager what we can solve ourselves, for example by staggering the tasks that have float. If the conflict stays, we take it together to the person who can decide between the two projects, with one shared table and a recommendation, rather than each of us putting pressure on the person. I also reduce the dependency for later, with a second person trained on the key tasks."
     }
   ]
 }

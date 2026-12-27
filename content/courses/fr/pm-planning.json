@@ -1,6 +1,6 @@
 {
   "why": "Chaque chef de projet, chef de projet IT ou analyste PMO est d’abord jugé sur son planning : ce qui sera livré, pour quand, et de quoi dépend la date. Les entretiens le testent directement (« expliquez-moi comment vous construisez un planning », « qu’est-ce que le chemin critique ? »), et sur le terrain un planning fragile se voit en quelques semaines, par des retards que personne n’avait anticipés.",
-  "outcome": "rédiger une note de cadrage, définir le périmètre avec un WBS, estimer par analogie, de façon paramétrique et à trois points (PERT), relier les tâches avec les quatre types de dépendances, trouver le chemin critique et les marges par la passe avant et la passe arrière, construire un Gantt avec jalons et ressources lissées, et suivre l’avancement par rapport à une baseline.",
+  "outcome": "rédiger une note de cadrage, définir le périmètre avec un WBS, estimer par analogie, de façon paramétrique et à trois points (PERT), relier les tâches avec les quatre types de dépendances, trouver le chemin critique et les marges par la passe avant et la passe arrière, construire un Gantt avec jalons et ressources lissées, suivre l’avancement par rapport à une baseline, et construire un plan de charge qui montre qui est surchargé et ce qu’il faut décider.",
   "lessons": [
     {
       "title": "Le rôle du chef de projet et le choix du cycle de vie",
@@ -199,6 +199,28 @@
         "code": "TEST-PHASE SCHEDULE (CRM replacement, go-live weekend of week 24)\nPhase              Environment      Owner                        Weeks   Exit criterion\nUnit tests         dev              Developers                   1-14    Coverage agreed, build green\nIntegration tests  test             Supplier / IT team (MOE)     12-16   Interfaces exchange real formats\nSystem tests       test             Test team (MOE)              15-18   No blocking or critical defect open\nPerformance tests  pre-production   Performance specialists      18-19   500 users, response < 2 s\nUAT (recette)      pre-production   Key users (MOA)              19-22   Business sign-off, test cases passed\nNon-regression     pre-production   Test team (automated)        22-23   Same results as before the last fixes\nCutover rehearsal  pre-production   Cutover team                 23      Timings measured, rollback tested\n\nCUTOVER RUNBOOK (extract)\n#   Time (Sat)  Step                                         Owner            Checkpoint\n1   18:00       Go / no-go confirmed, freeze starts           Project manager  Decision logged in the change\n2   18:15       Old CRM set to read-only, final backup        Ops (run)        Backup verified\n3   19:00       Extract, load and reconcile customer data     Data lead        Counts and totals match\n4   22:00       Deploy release 1.0, switch interfaces         Supplier         Deployment log clean\n5   23:00       Smoke tests and business checks               Key users        12/12 checks passed\n6   00:30       Final go: users opened (point of no return)   Project manager  Sponsor informed\n7   00:45       Go-live message sent, hypercare starts        Project manager  Support rota active\nRollback (steps 2-5 only): restore the backup, reopen the old CRM, switch interfaces back: 90 min.",
         "note": "Répétez la bascule en préproduction : les durées mesurées disent si la fenêtre et le retour arrière tiennent."
       }
+    },
+    {
+      "title": "Le plan de charge : capacité, charge et arbitrages",
+      "text": [
+        "Un planning dit quand le travail doit se faire. Un plan de charge (workload plan) dit si les personnes pour le faire existent. C’est un tableau simple : une ligne par personne ou par rôle, une colonne par semaine ou par mois, et dans chaque case deux nombres, la capacité (jours disponibles) et la charge (jours de travail prévus). Le chef de projet s’en sert pour son équipe, l’analyste PMO pour tout un portefeuille, et dans les entreprises françaises c’est un point habituel du comité de pilotage (COPIL). Beaucoup d’offres d’emploi le demandent explicitement.",
+        "Commencez par la capacité, et soyez honnête. Prenez les jours ouvrés du mois, retirez les jours fériés, les congés et les formations, puis multipliez par la part de temps que la personne consacre vraiment au projet. Quelqu’un « à temps plein » sur un projet a quand même des réunions d’équipe, des demandes de support et de l’administratif : 80 % est un point de départ plus réaliste que 100 % ; utilisez vos propres relevés de temps passés si vous en avez. Une personne partagée entre deux projets à 50 % donne moins de la moitié de son temps à chacun, car passer de l’un à l’autre a un coût. Faites confirmer ces parts par le responsable hiérarchique : une capacité que personne n’a validée est un vœu.",
+        "Ensuite, la charge. Prenez le reste à faire de chaque tâche, en jours-homme, réparti sur les périodes où le planning la place. Ne confondez pas charge et durée : 10 jours de travail faits par quelqu’un à 50 % durent 20 jours ouvrés. Comptez ce qu’on oublie souvent : la correction des défauts, les revues de code, la documentation, la gestion de projet elle-même et le support de ce qui est déjà en production. Le taux de charge est charge ÷ capacité. Autour de 80 à 90 %, il reste de la place pour les imprévus ; au-dessus de 100 %, le travail ne sera pas fini à temps, quoi que dise le Gantt ; très en dessous, quelqu’un attend du travail ou il manque des tâches dans le plan. Ces seuils sont des règles empiriques : fixez les vôtres avec l’équipe.",
+        "Lisez-le par personne ou par rôle et par mois, jamais seulement au total. Dans l’exemple ci-dessous, le trimestre est à 86 % et paraît confortable ; pourtant la développeuse back-end est à 150 % en février et la testeuse à 136 % en mars. Une testeuse qui a des jours libres en janvier n’écrit pas l’API. La personne ou la compétence surchargée en premier est le goulot d’étranglement, et c’est elle qui fixe la vraie vitesse du projet.",
+        "Quand une case est rouge, il n’y a que quelques réponses : avancer ou reculer du travail dans sa marge, le confier à quelqu’un d’autre qui a la compétence, réduire le périmètre, ajouter de la capacité (recrutement ou prestataire, avec des semaines de délai et du temps de formation), ou déplacer la date. Les deux premières relèvent en général du chef de projet. Les autres sont un arbitrage du sponsor : apportez des options avec leur effet sur la date, le coût et le périmètre, et une recommandation. Les heures supplémentaires ne sont pas un plan : elles cachent le problème quelques semaines et ont des limites légales. Mettez le tableau à jour au moins une fois par mois, avec le reste à faire donné par ceux qui font le travail."
+      ],
+      "points": [
+        "Capacité = (jours ouvrés − congés) × part de temps vraiment consacrée au projet.",
+        "Charge = reste à faire en jours-homme ; taux de charge = charge ÷ capacité.",
+        "Lisez-le par personne ou par rôle et par mois : un total confortable cache le goulot d’étranglement.",
+        "Au-dessus de 100 % : déplacer dans la marge, réaffecter, réduire le périmètre, ajouter de la capacité ou déplacer la date.",
+        "Apportez au sponsor des options avec leurs effets, pas seulement une case rouge."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "WORKLOAD PLAN, customer portal, January to March 2027 (person-days)\nWorking days in France: Jan 20, Feb 20, Mar 22 (1 January and Easter Monday 29 March left out)\n\nCAPACITY = (working days - leave) x share of time on the project\n                        Jan              Feb              Mar              Quarter\nInes   back end  80 %   20 x 0.8 = 16    15 x 0.8 = 12    22 x 0.8 = 17.6  45.6\nKarim  front end 50 %   20 x 0.5 = 10    20 x 0.5 = 10    20 x 0.5 = 10    30\nLea    tests     50 %   20 x 0.5 = 10    20 x 0.5 = 10    22 x 0.5 = 11    31\n\nLOAD (remaining work) and LOAD RATE = load / capacity\nInes   back end         14    88 %       18   150 % !!    10    57 %       42    92 %\nKarim  front end         8    80 %        9    90 %        8    80 %       25    83 %\nLea    tests             2    20 %        8    80 %       15   136 % !!    25    81 %\nTeam                    24    67 %       35   109 %       33    85 %       92    86 %\n\nInes, February: 6 days too many -> 2 done early in January, 4 moved to March (if they have float)\n        after:          16   100 %       12   100 %       14    80 %       42    92 %",
+        "note": "Le total du trimestre (86 %) cache deux surcharges. Déplacer 6 jours d’Ines ne règle février que si ces tâches ont de la marge ; le mois de mars de Lea demande encore une décision."
+      }
     }
   ],
   "cheatsheet": [
@@ -280,6 +302,20 @@
         ["Point de non-retour", "Moment après lequel le retour arrière n’est plus réaliste"],
         ["Hypercare", "Semaines de support renforcé convenues après la mise en production, avant le transfert au run"]
       ]
+    },
+    {
+      "group": "Plan de charge",
+      "items": [
+        ["Plan de charge", "Capacité et charge par personne ou par rôle et par période"],
+        ["Capacité", "(Jours ouvrés − congés) × part de temps sur le projet"],
+        ["Charge", "Reste à faire prévu sur la période, en jours-homme"],
+        ["Taux de charge", "Charge ÷ capacité ; au-dessus de 100 %, le plan n’est pas faisable"],
+        [
+          "Goulot d’étranglement",
+          "La personne ou la compétence surchargée en premier : elle fixe la vraie vitesse du projet"
+        ],
+        ["ETP (FTE en anglais)", "Équivalent temps plein : une personne qui travaille à temps plein"]
+      ]
     }
   ],
   "pitfalls": [
@@ -290,7 +326,8 @@
     "Vouloir accélérer le projet en raccourcissant des tâches non critiques, ce qui ne change rien à la date de fin.",
     "Croire au « fini à 90 % » pendant des semaines au lieu de demander le reste à faire.",
     "Mettre à jour la baseline chaque semaine : tous les projets paraissent à l’heure et l’écart réel disparaît.",
-    "Basculer sans répétition de la bascule ni plan de retour arrière testé : personne ne sait combien de temps prennent les étapes ni où se trouve le point de non-retour."
+    "Basculer sans répétition de la bascule ni plan de retour arrière testé : personne ne sait combien de temps prennent les étapes ni où se trouve le point de non-retour.",
+    "Vérifier la charge seulement au total de l’équipe : 86 % sur le trimestre peut cacher une personne à 150 % le mois qui compte."
   ],
   "exercises": [
     {
@@ -537,6 +574,159 @@
       "answer": "=B8-SUM(B2:B7)/60",
       "hint": "Additionnez les minutes, convertissez-les en heures et retirez-les de la fenêtre.",
       "explain": "45 + 60 + 180 + 60 + 90 + 15 = 450 minutes = 7,5 heures ; 10 − 7,5 = 2,5 heures de marge. Vérifiez que la marge suffit pour dérouler le retour arrière si une étape échoue avant le point de non-retour."
+    },
+    {
+      "q": "Plan de charge 1/3, Excel : en F2, calculez la capacité d’Ines sur le projet en février, en jours.",
+      "type": "sheet",
+      "code": "excel",
+      "rows": [
+        ["Person", "Role", "Working days", "Leave", "Share on project", "Capacity"],
+        ["Ines", "Back end", 20, 5, 0.8, ""],
+        ["Karim", "Front end", 20, 0, 0.5, 10],
+        ["Lea", "Tests", 20, 0, 0.5, 10]
+      ],
+      "cell": "F2",
+      "answer": "=(C2-D2)*E2",
+      "hint": "Retirez d’abord les congés, puis appliquez la part de temps consacrée au projet.",
+      "explain": "(20 − 5) × 0,8 = 12 jours. Sans les parenthèses, C2-D2*E2 donne 16 : les 80 % ne s’appliquent qu’aux congés. La compter à 20 jours cacherait 8 jours de capacité manquante."
+    },
+    {
+      "q": "Plan de charge 2/3, Excel : la liste donne le travail prévu en février, une ligne par tâche. En G2, calculez le taux de charge de la personne saisie en E2 (en décimal, par exemple 0,9).",
+      "type": "sheet",
+      "code": "excel",
+      "rows": [
+        ["Person", "Task", "Days", "", "Person", "Capacity", "Load rate"],
+        ["Ines", "Customer API", 8, "", "Ines", 12, ""],
+        ["Karim", "Account screens", 6, "", "", "", ""],
+        ["Ines", "Payment service", 6, "", "", "", ""],
+        ["Lea", "Test cases", 8, "", "", "", ""],
+        ["Karim", "Dashboard", 3, "", "", "", ""],
+        ["Ines", "Data migration", 4, "", "", "", ""]
+      ],
+      "cell": "G2",
+      "answer": "=SUMIFS(C2:C7,A2:A7,E2)/F2",
+      "hint": "Additionnez les jours de cette personne avec SUMIFS (SOMME.SI.ENS) ou SUMIF (SOMME.SI), puis divisez par la capacité.",
+      "explain": "8 + 6 + 4 = 18 jours de travail pour 12 jours de capacité : 18 / 12 = 1,5, soit 150 %. Comme la formule pointe vers E2, taper un autre nom (avec la capacité de cette personne en F2) donne son taux. Aucune tâche ne fait peur à elle seule ; la somme, si."
+    },
+    {
+      "q": "Plan de charge 3/3, Excel : en D2, calculez les jours à trouver pour janvier : la charge au-dessus de la capacité, et 0 quand la charge tient. La formule doit aussi marcher recopiée vers le bas.",
+      "type": "sheet",
+      "code": "excel",
+      "rows": [
+        ["Month", "Capacity", "Load", "Days to find"],
+        ["January", 16, 14, ""],
+        ["February", 12, 18, 6],
+        ["March", 17.6, 10, 0]
+      ],
+      "cell": "D2",
+      "answer": "=MAX(0,C2-B2)",
+      "hint": "C2-B2 est négatif quand il reste du temps. MAX avec 0 ne garde que les vraies surcharges.",
+      "explain": "14 − 16 = −2, donc MAX(0, −2) = 0 : rien à trouver en janvier. Recopiée vers le bas, la formule donne 6 pour février et 0 pour mars. Sans MAX, les jours libres de mars annuleraient la surcharge de février dans le total : exactement l’erreur à éviter."
+    },
+    {
+      "q": "Le taux de charge de l’équipe sur le trimestre est de 86 %. La développeuse back-end est à 150 % en février, et ses tâches sont sur le chemin critique. Que dites-vous au sponsor ?",
+      "type": "choice",
+      "options": [
+        "Tout va bien : 86 % est en dessous de 100 %, il y a même un peu de marge",
+        "Le travail back-end de février ne tient pas : sans décision, la date de fin bouge",
+        "La testeuse a des jours libres en janvier, elle peut donc aider sur le back-end",
+        "Elle rattrapera en mars, où sa charge n’est que de 57 %"
+      ],
+      "correct": 1,
+      "answer": "Le travail du chemin critique n’a pas de marge : ce qui n’est pas fait en février repousse la date de fin. Le total mélange des compétences qui ne se remplacent pas. Mars a bien de la place, mais y déplacer des tâches critiques revient à accepter une date plus tardive, et c’est une décision du sponsor."
+    },
+    {
+      "q": "Triez ces éléments d’un plan de charge.",
+      "type": "groups",
+      "groups": [
+        {
+          "name": "Réduit la capacité",
+          "items": ["Deux semaines de congés", "Un jour férié", "20 % du temps sur un autre projet"]
+        },
+        {
+          "name": "Ajoute de la charge",
+          "items": [
+            "Corriger les défauts trouvés en recette",
+            "Une demande de changement acceptée par le sponsor",
+            "Rédiger le guide utilisateur"
+          ]
+        },
+        {
+          "name": "Répond à une surcharge",
+          "items": [
+            "Déplacer une tâche dans sa marge",
+            "Retirer une fonctionnalité de la première version",
+            "Faire venir un prestataire"
+          ]
+        }
+      ],
+      "answer": "La capacité est le temps que les personnes ont pour le projet ; la charge est le travail que le projet demande. On règle une surcharge en changeant l’une ou l’autre, ou la date. La charge oubliée (défauts, documentation) et la capacité optimiste (sans congés) sont les deux raisons habituelles d’un plan de charge faux."
+    },
+    {
+      "q": "Nous sommes mi-janvier. Votre plan de charge montre Ines, la seule développeuse back-end, à 18 jours de travail pour 12 jours de capacité en février.",
+      "type": "scenario",
+      "steps": [
+        {
+          "text": "Que faites-vous en premier ?",
+          "choices": [
+            {
+              "label": "Vérifier les chiffres avec Ines : reste à faire, congés, temps passé sur d’autres sujets",
+              "best": true,
+              "feedback": "Oui. Elle confirme les 18 jours et les congés. Elle vous apprend aussi que 2 jours du service de paiement peuvent commencer maintenant, car elle a 2 jours libres en janvier."
+            },
+            {
+              "label": "Lui demander de travailler le soir en février",
+              "feedback": "Cela cache le problème, fatigue la personne dont dépend le projet, et il y a des limites légales. Vérifiez d’abord les chiffres et les options."
+            },
+            {
+              "label": "Attendre février : les estimations sont souvent trop hautes",
+              "feedback": "Elles sont plus souvent trop basses, et chaque semaine d’attente supprime une option : les jours libres de janvier seront perdus."
+            }
+          ]
+        },
+        {
+          "text": "Une fois 2 jours avancés en janvier, il reste 4 jours de trop. La reprise de données (4 jours) a trois semaines de marge ; l’API client est sur le chemin critique.",
+          "choices": [
+            {
+              "label": "Déplacer la reprise de données en mars, dans sa marge",
+              "best": true,
+              "feedback": "Oui. Février descend à 12 jours pour 12, mars monte à 14 pour 17,6, et la date de fin ne bouge pas. Février n’a plus aucune réserve : suivez-le chaque semaine."
+            },
+            {
+              "label": "Déplacer l’API client en mars",
+              "feedback": "Elle est sur le chemin critique : la déplacer déplace la date de fin, alors qu’une autre tâche a de la marge."
+            },
+            {
+              "label": "Confier la reprise de données à Lea, qui a des jours libres",
+              "feedback": "Lea est testeuse. Des jours libres ne servent qu’avec la bonne compétence, et il lui faudra du temps pour apprendre pendant qu’Ines explique."
+            }
+          ]
+        },
+        {
+          "text": "Une semaine plus tard, la direction commerciale demande un nouvel export, 5 jours de travail back-end, « pour fin février ».",
+          "choices": [
+            {
+              "label": "Montrer le plan de charge : 5 jours de plus ne tiennent pas ; proposer mars, ou l’export à la place d’une autre fonctionnalité, et laisser le sponsor décider",
+              "best": true,
+              "feedback": "Exactement. Le tableau transforme « le chef de projet dit non » en un choix aux conséquences visibles, fait par la personne qui peut le faire."
+            },
+            {
+              "label": "Accepter : ce ne sont que 5 jours",
+              "feedback": "Février passe à 17 jours pour 12, environ 140 %. Vous venez de recréer le problème réglé la semaine dernière."
+            },
+            {
+              "label": "Refuser : le périmètre est fermé",
+              "feedback": "Un refus sec cache la raison et les options. La demande vaut peut-être plus qu’une chose déjà prévue."
+            }
+          ]
+        }
+      ],
+      "answer": "Confirmez les chiffres avec la personne, utilisez d’abord les jours libres et la marge, puis portez les vrais arbitrages au sponsor avec des options. Un plan de charge sert surtout à décider tôt, quand il reste plusieurs options."
+    },
+    {
+      "q": "Mars : Lea, la testeuse, a 15 jours de travail pour 11 jours de capacité, et la recette doit se terminer le 31 mars pour une mise en production en avril. Rédigez la note pour le comité de pilotage (6 à 8 lignes) : le problème en chiffres, trois options avec leur effet sur la date, le coût et le périmètre, et votre recommandation.",
+      "hint": "Regardez ce qui peut commencer plus tôt (Lea a des jours libres en janvier et en février), qui d’autre peut tester, et ce qui pourrait sortir de la première version.",
+      "answer": "« En mars, il faut 15 jours de test et nous en avons 11 : il manque 4 jours, soit 136 % de la capacité. Sans décision, la recette finirait environ une semaine et demie en retard, car Lea est à mi-temps sur le projet, et la mise en production d’avril serait menacée.\nOption A : préparer plus tôt. Lea a 8 jours libres en janvier et 2 en février : elle rédige alors les cas de test et les jeux de données, ce qui retire environ 4 jours de mars. Pas de coût, pas de changement de date ; les spécifications doivent être stables fin janvier.\nOption B : un testeur prestataire 5 jours en mars, 4 jours de test et 1 de prise en main : environ 2 000 € avec une hypothèse de 400 € par jour. Date et périmètre tenus.\nOption C : sortir le module de reporting (4 jours de test) de la première version. Pas de coût, mais la finance le reçoit un mois plus tard.\nRecommandation : A dès maintenant, avec un point le 26 février ; si moins de 4 jours ont été gagnés, nous lançons B. Décision attendue aujourd’hui : le temps de Lea en janvier et des spécifications stables au 29 janvier. »\n\nUne bonne note donne l’écart en jours, des options qui le comblent vraiment et une date de vérification. Comparez avec la vôtre : les effets sur la date, le coût et le périmètre sont-ils visibles pour chaque option ?"
     }
   ],
   "interview": [
@@ -579,6 +769,14 @@
     {
       "q": "Au comité go / no-go, un directeur métier veut basculer malgré un défaut critique ouvert. Que faites-vous ?",
       "a": "Je ramène la décision aux critères convenus à l’avance et je rends le risque concret : ce que le défaut fait aux clients ou aux données, s’il existe un contournement que le métier peut vraiment appliquer, et ce que coûte un report. S’il n’y a pas de contournement acceptable, je recommande le no-go et une nouvelle fenêtre. Si le sponsor décide quand même de basculer, la décision et le risque accepté sont tracés dans le changement, avec le contournement, la date de correction et une hypercare renforcée sur ce point."
+    },
+    {
+      "q": "Comment construisez-vous un plan de charge, et qu’en faites-vous ?",
+      "a": "Je liste les personnes ou les rôles, je calcule leur capacité réelle par mois (jours ouvrés moins congés, multipliés par la part convenue avec leur responsable), puis je répartis le reste à faire du planning sur les mêmes mois. Je regarde le taux de charge par personne, pas seulement le total, car la première compétence surchargée fixe le rythme. Pour chaque surcharge, j’essaie d’abord les solutions gratuites, déplacer des tâches dans leur marge ou réaffecter, et je porte le reste au sponsor avec des options sur le périmètre, le coût et la date. Je le mets à jour chaque mois avec le reste à faire donné par l’équipe."
+    },
+    {
+      "q": "Une personne clé de votre projet est demandée au même moment sur un autre projet. Comment gérez-vous ?",
+      "a": "Je mets des chiffres dessus : combien de jours chaque projet attend de cette personne, quand, et ce que perd chaque projet s’il attend. Je règle avec l’autre chef de projet ce que nous pouvons régler nous-mêmes, par exemple en décalant les tâches qui ont de la marge. Si le conflit reste, nous le portons ensemble à la personne qui peut trancher entre les deux projets, avec un seul tableau et une recommandation, plutôt que de faire pression chacun de notre côté. Je réduis aussi la dépendance pour la suite, en formant une deuxième personne aux tâches clés."
     }
   ]
 }

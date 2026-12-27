@@ -483,3 +483,5 @@ speaking loop with the same voice (Kokoro in the browser, kokoro-js, a ~90-325 M
   check before opening it to everyone (CHECKLIST O71). Option B stays on the roadmap.
 - 2026-12-03: Mock interview body language and replay stay on the device: the face tracker (MediaPipe, ~19 MB) is served
   by HelloKhedma and only percentages are kept; the recording (opt-in) is kept in IndexedDB, never uploaded.
+- 2026-12-27: Design: the owner looked at a Mediterranean restyle (sea blue, yellow, arched doors) and refused it: the
+  current colour palette stays. The apps for the stores use it as it is.

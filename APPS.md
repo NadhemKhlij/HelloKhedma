@@ -3,8 +3,8 @@
 Started 2026-12-27 (owner's go for Google Play and the Microsoft Store; the Apple part below is a plan, not started).
 One rule for every store: hellokhedma.io stays the only code base.
 
-**Before any store page: choose the design.** Four directions are waiting for the owner's choice. Icons, screenshots and
-the Apple app's screens all depend on it; doing them twice costs more than waiting for it.
+**Design (owner, 2026-12-27):** the current colour palette stays, so the icons, store screenshots and the iPhone app use
+the site as it looks today.
 
 | Store | How | Cost | State |
 |---|---|---|---|
@@ -97,10 +97,9 @@ change reaches iPhones with the next app version, not at once. Accounts, offers 
 account, because an iPhone only installs signed apps.
 
 ### Owner decisions and steps
-1. The design direction.
-2. Apple Developer Program (developer.apple.com/programs): as a person, the store is expected to show your legal name as
+1. Apple Developer Program (developer.apple.com/programs): as a person, the store is expected to show your legal name as
    the seller; as a company, the company's name, with a D-U-N-S number. Moving later is possible but slow.
-3. After enrolling: an App Store Connect API key, put directly in GitHub's secrets (steps given then).
+2. After enrolling: an App Store Connect API key, put directly in GitHub's secrets (steps given then).
 
 ### Risks, in order
 1. Refusal under 4.2: answered by stage C; do not submit before it.

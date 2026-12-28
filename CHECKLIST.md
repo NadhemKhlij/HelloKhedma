@@ -1,6 +1,14 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-28, scheduled run), branch `claude/happy-hopper-5hh803`:** third lesson of batch B (ROADMAP,
+  second course review): "Suppliers and contracts: from the call for bids to the last invoice" in the Project budget course
+  (Project Manager), EN + FR, with 3 Excel exercises (accrual, weighted score, capped penalty), a sorting exercise, a
+  choice, a late-supplier scenario, a recommendation between two bids and 2 interview questions. It contains the two
+  branches below (qqzbte, 5s3oem): merge this one instead of them. Nothing to set up; needs the owner's go to merge. The
+  wording is part of O11 (expert review), above all the French rules (régie,
+  attestation de vigilance, payment terms); law 2026-534 of 25 June 2026 is reported to extend the vigilance duty to the whole
+  subcontracting chain from late December 2026: not in the lesson, to check on Légifrance.
 - **Ready for review (2026-12-27, scheduled run), branch `claude/happy-hopper-qqzbte`:** second lesson of batch B (ROADMAP,
   second course review): "The workload plan: capacity, load and trade-offs" (plan de charge) in the Project planning
   course (Project Manager), EN + FR, with 3 Excel exercises, a choice, a sorting exercise, a scenario, a note to the

@@ -328,6 +328,33 @@
     {
       "q": "Écrivez un court plan de marquage pour un site de formation dont l’objectif est les inscriptions payantes : trois événements clés, deux micro-événements et les paramètres nécessaires.",
       "answer": "Événements clés : purchase (inscription payante : transaction_id, value, currency, course_id), generate_lead (demande de brochure : form_name, course_id), sign_up (compte gratuit : method). Micro-événements : view_item sur une page de formation (course_id, course_name, price) et begin_checkout. Paramètres déclarés en dimensions personnalisées : course_id, form_name. Chaque lien de campagne porte des UTM ; responsable : l’analyste marketing ; contrôle mensuel face au système de paiement."
+    },
+    {
+      "q": "JSON : voici une journée de l’export GA4 d’une boutique dans BigQuery (une ligne par événement, comme l’affiche bq query --format=prettyjson). Écrivez un filtre jq qui renvoie le transaction_id de chaque événement purchase.",
+      "type": "json",
+      "code": "jq",
+      "file": "data/ga4-events.json",
+      "answer": ".[] | select(.event_name == \"purchase\") | .ecommerce.transaction_id",
+      "hint": ".[] parcourt les événements ; select(.event_name == \"purchase\") garde les achats ; .ecommerce.transaction_id donne le numéro de commande.",
+      "explain": "Quatre événements purchase mais trois commandes : T-10482 apparaît deux fois, à 22 secondes d’écart (l’acheteur a rechargé la page de confirmation et la balise s’est redéclenchée). Les rapports GA4 écartent un achat qui répète un transaction_id, mais l’export BigQuery garde chaque événement : comptez les commandes avec COUNT(DISTINCT ecommerce.transaction_id), pas COUNT(*), sinon le chiffre d’affaires par source est gonflé. Mieux encore, déclenchez la balise purchase une seule fois par commande (un indicateur dans le data layer ou un contrôle côté serveur)."
+    },
+    {
+      "q": "JSON : même export. Une commande est arrivée dans GA4 sans son chiffre d’affaires. Écrivez un filtre jq qui renvoie le transaction_id des événements purchase dont ecommerce.purchase_revenue vaut null.",
+      "type": "json",
+      "code": "jq",
+      "file": "data/ga4-events.json",
+      "answer": ".[] | select(.event_name == \"purchase\") | select(.ecommerce.purchase_revenue == null) | .ecommerce.transaction_id",
+      "hint": "Deux select() à la suite : d’abord les achats, puis select(.ecommerce.purchase_revenue == null).",
+      "explain": "T-10485 : l’événement a une devise mais pas de paramètre value (ses event_params ne contiennent que currency), donc GA4 enregistre la commande sans chiffre d’affaires. Le push du data layer sur cette page de confirmation (ici un visiteur revenu directement au panier) oublie ecommerce.value. Corrigez le data layer, puis vérifiez une commande de test dans l’aperçu GTM et DebugView : value, currency et transaction_id ensemble."
+    },
+    {
+      "q": "JSON : même export. Les paramètres sont dans une liste clé / valeur (event_params). Écrivez un filtre jq qui renvoie la page_location de chaque événement page_view, puis cherchez un problème dans le résultat.",
+      "type": "json",
+      "code": "jq",
+      "file": "data/ga4-events.json",
+      "answer": ".[] | select(.event_name == \"page_view\") | .event_params[] | select(.key == \"page_location\") | .value.string_value",
+      "hint": "Après le select des page_view, entrez dans .event_params[], gardez select(.key == \"page_location\") et lisez .value.string_value.",
+      "explain": "Cinq pages, dont une contient une adresse e-mail : /account/welcome?email=lea.martin%40example.com (le lien de la newsletter l’a mise dans l’URL). Les conditions de Google interdisent d’envoyer des données personnelles comme des adresses e-mail à Analytics. Retirez le paramètre du lien, supprimez-le dans GTM avant que la balise envoie page_location (une variable qui enlève le paramètre de requête) et demandez à l’administrateur Analytics d’effacer les données déjà collectées. En SQL, le même principe lit les paramètres : (SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'page_location')."
     }
   ],
   "interview": [

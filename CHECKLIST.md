@@ -1,72 +1,12 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
-- **Ready for review (2026-12-25, scheduled run), branch `claude/happy-hopper-y4f9mj`: batch A complete** (ROADMAP, second
-  course review). It contains the two branches below (w3rhq4, n3t5g7): merge this one instead of them. New here, the seed:
-  French sales titles Account Executive, Chargé d’Affaires and Technico-Commercial (8 sales titles instead of 5), 11 CV
-  keywords (Sales, GRC, Product Owner, Project Manager), 5 roadmap steps (PMI-ACP, PM², ISO 27001 Lead Auditor, ISO 27005
-  Risk Manager, CISM), a PRINCE2 7 link to the exam page. CV scores move a little on these four paths (more keywords).
-  After the merge: O83.
-- **Ready for review (2026-12-24, scheduled run), branch `claude/happy-hopper-n3t5g7`:** outdated facts corrected in the GRC,
-  Project Manager and Product Owner courses, EN + FR (ROADMAP, second course review, batch A, course texts): the French
-  NIS2 law adopted by Parliament on 2026-12-15 (promulgation and decrees to follow), DORA report deadlines and fifth
-  pillar (voluntary information sharing), PMP exam weights since 2026-07-09, PRINCE2 7 "people", the ROM range as a rule
-  of thumb, SAFe epic → feature → story, POPM. One new exercise (DORA deadlines). Nothing to set up; needs the owner's
-  go to merge. Sources: law firm and press articles for NIS2, training sites and search excerpts of pmi.org for the PMP
-  (pmi.org and EUR-Lex could not be opened from this environment).
-- **Ready for review (2026-12-23, scheduled run), branch `claude/happy-hopper-w3rhq4`:** skill detection for the Sales, GRC,
-  Product Owner and Project Manager paths (ROADMAP, second course review, batch A, the js/ats.js part only). Wrong readings
-  fixed: CISM counted as CISSP, HubSpot as marketing automation, the finance CAPM as PMP. 22 new skills (HubSpot, Pipedrive,
-  CISM, EBIOS RM, SecNumCloud, HDS, tenders, COPIL, workload plan, vendor management, Gherkin, PowerPoint…) and more
-  aliases, 9 courses linked to them. Effects to expect: fit scores and match % move on these offers, a CV that only says
-  "HubSpot" no longer covers "Marketing automation", and a bare "CAPM" on a CV is no longer read as a certification
-  ("CAPM certification" is). Nothing to set up; needs the owner's go to merge. Not done: the course texts and the seed.
-- **Ready for review (2026-12-29, scheduled run), branch `claude/happy-hopper-ed5il4`:** fourth lesson of batch B (ROADMAP,
-  second course review): "EBIOS RM in practice: the five workshops on one case" in the IT risk management course (GRC
-  Analyst), EN + FR: a fictional clinic's appointment portal from scope to residual risk, 8 exercises (stakeholder threat
-  level and zone in Excel, workshop outputs, vocabulary, attack steps, residual risk, leading the workshops, a full
-  ransomware scenario to write) and 2 interview questions. Checked against the EBIOS RM guide v1.5 (copy on club-ebios.org;
-  ANSSI's own site refuses scripts); the threat-level formula comes from secondary sources, the guide only names its four
-  criteria. It contains the three branches below (5hh803, qqzbte, 5s3oem): merge this one instead of them. Nothing to set
-  up; needs the owner's go to merge. The wording is part of O11 (expert review).
-- **Ready for review (2026-12-28, scheduled run), branch `claude/happy-hopper-5hh803`:** third lesson of batch B (ROADMAP,
-  second course review): "Suppliers and contracts: from the call for bids to the last invoice" in the Project budget course
-  (Project Manager), EN + FR, with 3 Excel exercises (accrual, weighted score, capped penalty), a sorting exercise, a
-  choice, a late-supplier scenario, a recommendation between two bids and 2 interview questions. It contains the two
-  branches below (qqzbte, 5s3oem): merge this one instead of them. Nothing to set up; needs the owner's go to merge. The
-  wording is part of O11 (expert review), above all the French rules (régie,
-  attestation de vigilance, payment terms); law 2026-534 of 25 June 2026 is reported to extend the vigilance duty to the whole
-  subcontracting chain from late December 2026: not in the lesson, to check on Légifrance.
-- **Ready for review (2026-12-27, scheduled run), branch `claude/happy-hopper-qqzbte`:** second lesson of batch B (ROADMAP,
-  second course review): "The workload plan: capacity, load and trade-offs" (plan de charge) in the Project planning
-  course (Project Manager), EN + FR, with 3 Excel exercises, a choice, a sorting exercise, a scenario, a note to the
-  steering committee and 2 interview questions. It contains the branch below (5s3oem): merge this one instead of it.
-  Nothing to set up; needs the owner's go to merge. The wording is part of O11 (expert review).
-- **Ready for review (2026-12-26, scheduled run), branch `claude/happy-hopper-5s3oem`:** first lesson of batch B (ROADMAP,
-  second course review): "Product analytics in practice: events, tracking plan and SQL" in the Product metrics course
-  (Product Owner, Data Analyst, Business Analyst), EN + FR. New practice dataset `product` (content/sql/product.sql, a
-  fictional invoicing app), 5 runnable SQL exercises (events recorded twice, funnel, activation, retention, A/B test), one
-  sorting exercise and one written answer to a CEO. Nothing to set up; needs the owner's go to merge. The wording is part
-  of O11 (expert review). Independent of batch A (y4f9mj); both edit ROADMAP, CHECKLIST and index.json.
-- **Ready for review (2026-12-17, scheduled run), branch `claude/happy-hopper-xbslis`:** Financial Analyst step C
-  (ROADMAP): the finance path's first runnable SQL practice. New dataset content/sql/finance.sql (Verdal SAS, a fictional
-  B2B software company: Q1 2026 general ledger in debit / credit lines + monthly budget, written by
-  scripts/gen-finance-sql.mjs) and 6 exercises "SQL on the ledger" appended to the FP&A course (EN + FR): find the
-  unbalanced journal, the invoice posted twice, monthly P&L, budget vs actual per account, March cost centres
-  Favourable / Unfavourable, YTD with window functions. Nothing to set up; needs the owner's go to merge. Part of O11
-  (unreviewed content).
-- **Ready for review (2026-12-19, scheduled run), branch `claude/happy-hopper-s66hah`:** ROADMAP Digital Marketing step C
-  finished: a fictional day of a shop's GA4 BigQuery export (content/data/ga4-events.json) and 3 auto-graded jq exercises
-  at the end of the ga4 course, EN + FR (a purchase sent twice, a purchase without revenue, an e-mail address in
-  page_location); ga4 minutes 133 → 163. Content only, nothing to set up; needs the owner's go to merge.
-- **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
-  logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
-  start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares
-  one request per title and country and does not retry a failure for 10 minutes. Nothing to set up (no function deploy);
-  needs the owner's go to merge.
-- **Ready for review (2026-12-07, scheduled run), branch `claude/happy-hopper-ji85t7`:** mock interview roadmap #19,
-  prompt caching on the AI turns (explain-mistake "turn", "qa", "retry": the stable prefix is cached for 5 minutes) and
-  the admin page's Sonnet 5.5 cache-read price ($0.10, was $0.20). Needs the owner's go to merge, then O76 (deploy).
+- **Training work of the daily robot, combined (2026-12-29, owner: "yes go"), branch `claude/awesome-cannon-17lkgm`:** nine
+  branches in one (y4f9mj, n3t5g7, w3rhq4, ed5il4, 5hh803, qqzbte, 5s3oem, xbslis, s66hah). Course review 2 batch A (outdated
+  GRC / PM / PO facts, 22 skills, the seed) and four lessons of batch B (product analytics, workload plan, suppliers and
+  contracts, EBIOS RM), SQL on a general ledger (fpa), GA4 export exercises (ga4). Needs the owner's go to publish, then O83.
+  Part of O11 (expert review), above all the French contract rules (law 2026-534 to check on Légifrance) and NIS2 again
+  once its decrees are out.
 - **Ready for review (2026-12-06, scheduled run), branch `claude/happy-hopper-p83236`:** mock interview roadmap #15, weak
   answers (AI score 3/5 or below) come back in "Review today" with the feedback and the stronger answer (#/review/mock,
   this browser only). Nothing to set up; needs the owner's go to merge. Earlier scheduled branches also wait for a go:
@@ -157,7 +97,7 @@ Update this file whenever an item changes. Last update: 2026-10-29.
 
 | # | Where | Task | Why it matters | Links / details |
 |---|---|---|---|---|
-| O83 | GitHub → Actions → "Run SQL on Supabase" → file `supabase/seed.sql` (after the branch claude/happy-hopper-y4f9mj is merged; or Claude with the owner's go) | Puts the new sales titles, CV keywords and 5 certification / method steps in the live database (EN + FR). Safe to re-run, learners' progress is kept | Until then the live site keeps the old titles, keywords and roadmap steps; nothing breaks | — |
+| O83 | GitHub → Actions → "Run SQL on Supabase" → file `supabase/seed.sql` (once the combined training branch is on main; or Claude with the owner's go) | Puts the new sales titles, CV keywords and 5 certification / method steps in the live database (EN + FR). Safe to re-run, learners' progress is kept | Until then the live site keeps the old titles, keywords and roadmap steps; nothing breaks | — |
 | O79 | careerjet.com → your publisher account (or its contact form) | Careerjet refuses HelloKhedma's searches: "Unauthorized access from IP …". Adding one IP cannot work: Supabase runs the job search from many changing addresses (13.38.52.72, 34.239.226.209, 3.134.106.97… in two days). Ask Careerjet to accept calls for the key hellokhedma.io from any IP (it already checks the key and the site), or whether they have another way for servers without a fixed address | Careerjet is the main source for Tunisia (optioncarriere.tn); until then Tunisian searches rely on JSearch and Jooble. The job search now pauses Careerjet for an hour after such a refusal, so searches stay quick | Logs: Supabase → Edge Functions → job-search → Logs, "source failed: Careerjet returned 403" |
 | O84 | play.google.com/console, then APPS.md part 1 | Open the developer account, list about 15 people with an Android phone for the closed test, run scripts/android-key.sh once in Google Cloud Shell, then "Build Android app" on main | HelloKhedma on Google Play | The app opens without an address bar once `ANDROID_CERT_SHA256` is set and the site re-deployed |
 | O85 | Microsoft Partner Center, then APPS.md part 2 | Open the account, reserve the name, package with pwabuilder.com | HelloKhedma on the Microsoft Store | Store page |

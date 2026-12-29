@@ -146,12 +146,9 @@ The selected path adapts the job search, trainings, tools, tips and ATS keywords
   `"code": "sql"` (same in the French copy); the answer must run on content/sql/<db>.sql in SQLite (CI checks it).
   Datasets are fictional, small, and designed so each answer has one unambiguous result (no ties at a LIMIT):
   shop (SQL basics), dwh (star schema + SCD2 customers + staging orders with planted quality problems), payments
-<<<<<<< HEAD
-  (incident case, consistent with content/logs/payments-api.log)), marketing (campaign costs, new customers and orders by channel, Sept-Oct 2026: the Digital Marketing take-home case, CAC / ROAS without fan-out joins), product (users, tracked events and an A/B test of an invoicing app, po-metrics; written by scripts/gen-product-events.mjs). "Fix this query": `"start"` = the broken query the
-=======
-  (incident case, consistent with content/logs/payments-api.log)), marketing (campaign costs, new customers and orders by channel, Sept-Oct 2026: the Digital Marketing take-home case, CAC / ROAS without fan-out joins), finance (Verdal SAS general ledger + budget, Q1 2026, debit / credit lines, a planted unbalanced journal
+  (incident case, consistent with content/logs/payments-api.log)), marketing (campaign costs, new customers and orders by channel, Sept-Oct 2026: the Digital Marketing take-home case, CAC / ROAS without fan-out joins), product (users, tracked events and an A/B test of an invoicing app, po-metrics; written by scripts/gen-product-events.mjs),
+  finance (Verdal SAS general ledger + budget, Q1 2026, debit / credit lines, a planted unbalanced journal
   and a duplicate invoice: the FP&A course's "SQL on the ledger" exercises; written by scripts/gen-finance-sql.mjs). "Fix this query": `"start"` = the broken query the
->>>>>>> origin/claude/happy-hopper-xbslis
   editor opens on (identical in French; CI checks it is not accepted). Query plans: `"run": { "db", "plan": "<index>" }`
   passes when EXPLAIN QUERY PLAN uses that index and scans no table. Take-home cases are consecutive exercises
   "Take-home case, <path> (n/N)" (French "Cas pratique, …") ending with a written answer (plain exercise, model answer):

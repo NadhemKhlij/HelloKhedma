@@ -1,6 +1,6 @@
 {
   "why": "Every security budget, audit plan and supplier contract starts from one question: which risks matter most, and what do we do about them? GRC analysts run the risk assessments, keep the risk register alive and turn technical findings into decisions that managers can sign. It is the core skill behind ISO/IEC 27001, NIS2 and DORA work, and interviews test it with real cases.",
-  "outcome": "describe a risk with the right vocabulary, choose and explain a method (ISO/IEC 27005, EBIOS Risk Manager, NIST SP 800-30, FAIR), score and map risks without false precision, keep a useful risk register, propose treatments and compute residual risk, report against the risk appetite, assess suppliers, and run a business impact analysis with RTO and RPO.",
+  "outcome": "describe a risk with the right vocabulary, choose and explain a method (ISO/IEC 27005, EBIOS Risk Manager, NIST SP 800-30, FAIR), score and map risks without false precision, keep a useful risk register, propose treatments and compute residual risk, report against the risk appetite, assess suppliers, run a business impact analysis with RTO and RPO, and run the five EBIOS RM workshops on a case.",
   "lessons": [
     {
       "title": "Risk vocabulary: asset, threat, vulnerability, impact",
@@ -175,6 +175,30 @@
         "lang": "text",
         "code": "Process         MTPD     RTO      RPO      Depends on\nCard payments   4 h      2 h      0        payment gateway, order DB, network\nPayroll         3 days   1 day    24 h     payroll SaaS, HR file share\nIntranet        1 week   3 days   24 h     web server, CMS database\n\nChecks: RTO < MTPD for every process\n        backup or replication frequency meets the RPO\n        recovery time measured in the last test <= RTO",
         "note": "Card payments need replication (RPO 0) and a standby gateway (RTO 2 h); payroll can rebuild from a daily backup within a day."
+      }
+    },
+    {
+      "title": "EBIOS RM in practice: the five workshops on one case",
+      "text": [
+        "Lesson 2 named the five workshops of EBIOS Risk Manager. Here you run them on one small case: the online appointment portal of a fictional clinic. The method comes from ANSSI and Club EBIOS (guide version 1.5, 2024). Workshops 1, 2, 3 and 5 look at the whole picture with the business; workshop 4 goes into the technical detail. The analyst prepares, leads the discussion and writes; the participants decide.",
+        "Workshop 1, scope and security baseline (management, business, CISO, CIO). List the missions, the business values (the information and processes that matter, such as patient data) and the supporting assets that carry them (server, account, supplier's service). For each business value, write the feared events and rate their gravity, for example from G1 minor to G4 critical. Then compare the scope with the rules that apply to it (ANSSI hygiene guide, ISO 27001, sector rules) and record the gaps. The baseline deals with common attacks, so the scenarios can focus on targeted ones.",
+        "Workshop 2, risk origins (management, business, CISO). Write pairs: a risk origin and its target objective, such as “cybercriminal group / resell patient data”. Rate how relevant each pair is from its motivation, resources and activity, then keep a few contrasting pairs. Workshop 3, strategic scenarios (business, functional architects, CISO). Map the stakeholders of the ecosystem and rate the threat each one brings: exposure (dependence × penetration) divided by cyber reliability (maturity × trust). The highest ones are the critical stakeholders. Then draw how a risk origin reaches its objective, directly or through one of them. The scenario takes the gravity of its feared event.",
+        "Workshop 4, operational scenarios (CISO, CIO, a cybersecurity specialist if needed). For each strategic scenario, describe the technical steps in four phases: know the target, enter, find, exploit. Then rate the likelihood, for example V1 unlikely, V2 likely, V3 very likely, V4 nearly certain. Look at the path that costs the attacker the least effort, and at the gaps found in workshop 1: one missing MFA often explains the whole scenario.",
+        "Workshop 5, risk treatment (same people as workshop 1). Place each scenario on a gravity × likelihood grid and give it an acceptance class: acceptable as is, tolerable under control, or unacceptable. Decide the measures and put them in the continuous improvement plan (PACS in French), each with an owner, a cost, a deadline and the scenario it reduces. Rate the residual risk, have management accept it, and set up the follow-up indicators.",
+        "A study is kept alive in two cycles: the strategic cycle reviews the whole study, the operational cycle reviews the operational scenarios after incidents and new vulnerabilities. For a security accreditation (homologation), the guide gives three years and one year as usual values. You do not always need all five workshops: a quick study for a small project may stop at the baseline and a few strategic scenarios. Say what you left out."
+      ],
+      "points": [
+        "Workshop 1: business values, supporting assets, feared events (gravity) and gaps in the baseline.",
+        "Workshop 2: pairs of risk origin / target objective, only the most relevant kept.",
+        "Workshop 3: threat level = (dependence × penetration) / (maturity × trust); critical stakeholders; strategic scenarios.",
+        "Workshop 4: know, enter, find, exploit; this is where likelihood is rated.",
+        "Workshop 5: acceptance classes, improvement plan (PACS), residual risk accepted by management.",
+        "Gravity comes from workshop 1, likelihood from workshop 4: never invent both in workshop 5."
+      ],
+      "example": {
+        "lang": "text",
+        "code": "EBIOS RM STUDY   Online appointment portal, Clinique des Tilleuls (fictional)\nW1  Business value     Appointment booking; patient data\n    Supporting assets  Web portal, patient database, admin accounts\n    Feared event       Patient data disclosed                      G4\n    Security baseline  Hygiene guide: no MFA on remote maintenance (gap)\nW2  Pair kept          Cybercriminal group / resell or ransom patient data\nW3  Stakeholder        Dep  Pen  Mat  Trust   Level\n    IT contractor       3    4    2    2      3.00   critical\n    Lab software        3    3    2    3      1.50\n    Hosting provider    4    3    3    3      1.33\n    SMS provider        2    1    2    3      0.33\n    Strategic scenario Group -> IT contractor -> patient database  G4\nW4  Know    Find the contractor's staff on social networks\n    Enter   Phish a technician, reuse the password on the VPN (no MFA)\n    Find    Reach the database server with the maintenance account\n    Exploit Copy the patient database out                          V3\nW5  Risk R1            G4 x V3 = high, not acceptable\n    Measures           MFA and named accounts, access opened on request,\n                       export alert, security clause in the contract\n    Residual risk      G4 x V1 = medium, accepted by management, reviewed",
+        "note": "One line of reasoning runs through the study: the missing MFA found in workshop 1 opens the path of workshop 4 and becomes the first measure of workshop 5. The scales and thresholds belong to this study: each organisation sets its own."
       }
     }
   ],
@@ -384,6 +408,51 @@
           "Team walks through a scenario around a table"
         ]
       ]
+    },
+    {
+      "group": "EBIOS RM",
+      "items": [
+        [
+          "Business value",
+          "Information or process that matters to the mission"
+        ],
+        [
+          "Supporting asset",
+          "System, account, site or person that carries a business value"
+        ],
+        [
+          "Feared event",
+          "Harm to a business value; carries the gravity (G)"
+        ],
+        [
+          "Security baseline",
+          "Rules that apply, how far they are met, and the gaps"
+        ],
+        [
+          "Risk origin / target objective",
+          "Who could attack, and what they want"
+        ],
+        [
+          "Critical stakeholder",
+          "Third party that makes a relevant way in"
+        ],
+        [
+          "Threat level of a stakeholder",
+          "(dependence × penetration) / (maturity × trust)"
+        ],
+        [
+          "Strategic scenario",
+          "Path from the risk origin to its objective, through the ecosystem"
+        ],
+        [
+          "Operational scenario",
+          "Technical steps (know, enter, find, exploit); carries the likelihood (V)"
+        ],
+        [
+          "PACS",
+          "Continuous security improvement plan, output of workshop 5"
+        ]
+      ]
     }
   ],
   "pitfalls": [
@@ -393,7 +462,9 @@
     "Making the CISO or the GRC analyst the owner of every risk: the business owner must decide and accept.",
     "Counting a control as effective because it exists, without tests or evidence.",
     "Accepting a high risk by e-mail, without the right authority, conditions or expiry date.",
-    "Trusting a supplier’s ISO 27001 certificate or SOC 2 report without checking its scope, dates and exceptions."
+    "Trusting a supplier’s ISO 27001 certificate or SOC 2 report without checking its scope, dates and exceptions.",
+    "In EBIOS RM, jumping to technical scenarios before the business has named its feared events: nobody can then say how serious they are.",
+    "Copying another study's stakeholder thresholds or gravity scale without having them approved for this scope."
   ],
   "exercises": [
     {
@@ -1305,6 +1376,240 @@
       "q": "Take-home case, GRC (7/7). Write the finding and the action plan for the managing director (8 to 10 lines): the main finding, its risk in business terms, and dated actions with owners.",
       "hint": "Condition (what you found, with numbers), criterion (what is expected), risk, recommendation; then actions with an owner and a date, the urgent ones first.",
       "answer": "Finding: access to Microsoft 365 and Shopora is not controlled well enough. 6 enabled accounts have no MFA, among them the IT provider’s global admin account and a shared finance mailbox; 3 people who have left can still sign in, one of them 3 days ago; Shopora is run with one shared admin account. Expected: MFA for every account, accounts disabled on the leaving day, one named account per person. Risk: two risks are above the appetite of 12, mailbox takeover by phishing (16) and a customer data leak through Shopora (15); an incident would mean a GDPR breach notification within 72 hours, lost sales during the peak and the cost of the response. Actions: this week, disable the 3 leavers’ accounts and check t.lambert’s sign-in (IT provider); within 2 weeks, MFA for every account through Conditional Access and named Shopora admin accounts (IT provider, e-commerce manager); within 1 month, a leaver checklist sent by HR to IT on the leaving day (HR manager) and the supplier clauses and weekly export for Shopora (e-commerce manager); every quarter, an access review signed by the managers (managing director). Expected result: both top risks back to 8 or below, tracked in the register at the monthly management meeting."
+    },
+    {
+      "q": "EBIOS RM, workshop 3. In F2, the threat level of the IT contractor: exposure (dependence × penetration) divided by cyber reliability (maturity × trust).",
+      "type": "sheet",
+      "code": "excel",
+      "rows": [
+        [
+          "Stakeholder",
+          "Dependence",
+          "Penetration",
+          "Maturity",
+          "Trust",
+          "Threat level"
+        ],
+        [
+          "IT contractor",
+          3,
+          4,
+          2,
+          2,
+          ""
+        ],
+        [
+          "Lab software",
+          3,
+          3,
+          2,
+          3,
+          1.5
+        ],
+        [
+          "Hosting provider",
+          4,
+          3,
+          3,
+          3,
+          1.33
+        ],
+        [
+          "SMS provider",
+          2,
+          1,
+          2,
+          3,
+          0.33
+        ]
+      ],
+      "cell": "F2",
+      "answer": "=(B2*C2)/(D2*E2)",
+      "hint": "Put brackets around the bottom part: Excel divides then multiplies from left to right.",
+      "explain": "(3 × 4) / (2 × 2) = 3. Without the second pair of brackets, 3*4/2*2 gives 12: maturity would lower the threat and trust would raise it. The contractor is not the supplier the clinic depends on most, but its wide access and weak security make it the most dangerous one."
+    },
+    {
+      "q": "The clinic set two thresholds for its study: B7 for the danger zone and B8 for the control zone (from the threshold upwards). In C3, write \"Danger\", \"Control\" or \"Watch\" for the lab software, with a formula you could copy down.",
+      "type": "sheet",
+      "code": "excel",
+      "rows": [
+        [
+          "Stakeholder",
+          "Threat level",
+          "Zone"
+        ],
+        [
+          "IT contractor",
+          3,
+          ""
+        ],
+        [
+          "Lab software",
+          1.5,
+          ""
+        ],
+        [
+          "Hosting provider",
+          1.33,
+          ""
+        ],
+        [
+          "SMS provider",
+          0.33,
+          ""
+        ],
+        [
+          "",
+          "",
+          ""
+        ],
+        [
+          "Danger from",
+          2.5,
+          ""
+        ],
+        [
+          "Control from",
+          0.9,
+          ""
+        ]
+      ],
+      "cell": "C3",
+      "answer": "=IF(B3>=$B$7,\"Danger\",IF(B3>=$B$8,\"Control\",\"Watch\"))",
+      "hint": "Two IFs, the highest threshold first. Use $ so the thresholds do not move when you copy.",
+      "explain": "1.5 is below 2.5 but above 0.9: Control. Danger zone: act before going further. Control zone: tolerable with measures and follow-up. Watch zone: no specific action. The thresholds are this study's own and must be agreed with the participants."
+    },
+    {
+      "q": "Match each EBIOS RM workshop with what it produces.",
+      "type": "match",
+      "pairs": [
+        [
+          "Scope and security baseline",
+          "Feared events with their gravity, and the gaps against the rules that apply"
+        ],
+        [
+          "Risk origins",
+          "A short list of pairs: who could attack, to get what"
+        ],
+        [
+          "Strategic scenarios",
+          "The critical stakeholders and the attack paths through the ecosystem"
+        ],
+        [
+          "Operational scenarios",
+          "The technical steps of the attack, with their likelihood"
+        ],
+        [
+          "Risk treatment",
+          "The improvement plan and the residual risks to accept"
+        ]
+      ],
+      "answer": "Each output feeds the next workshop: gravity comes from the first, likelihood from the fourth, and the last one combines them. That is why skipping the first workshop leaves you with risks nobody can rank."
+    },
+    {
+      "q": "Clinic portal, workshop 1. Sort these items.",
+      "type": "groups",
+      "groups": [
+        {
+          "name": "Business value",
+          "items": [
+            "Patient data",
+            "Booking of appointments"
+          ]
+        },
+        {
+          "name": "Supporting asset",
+          "items": [
+            "Database server",
+            "Administrator account of the portal"
+          ]
+        },
+        {
+          "name": "Feared event",
+          "items": [
+            "Medical records published on the internet",
+            "Appointments impossible to book for three days"
+          ]
+        }
+      ],
+      "answer": "A business value is what matters to the mission, whatever the technology. A supporting asset carries it and can be attacked. A feared event is the harm done to the business value, written so that a doctor can rate its gravity. “The server is hacked” is not a feared event: it says nothing about the consequences."
+    },
+    {
+      "q": "Workshop 4: put the steps of this operational scenario in order (know, enter, find, exploit).",
+      "type": "order",
+      "steps": [
+        "Find the contractor's technicians on a professional network",
+        "Send one of them a fake VPN login page",
+        "Log in to the clinic's VPN with the stolen password",
+        "Look for the patient database from the maintenance account",
+        "Copy the database to an outside server"
+      ],
+      "answer": "Know (find the technicians), enter (phishing, then VPN), find (move to the database), exploit (copy it out). Each step suggests a measure: awareness, MFA, access limited to what maintenance needs, alert on a large export. Breaking one step early usually costs less than detecting the last one."
+    },
+    {
+      "q": "The clinic adds MFA on the VPN and opens the contractor's access only on request. For the scenario “patient data disclosed through the contractor” (G4, V3), what do you change in the residual risk?",
+      "type": "choice",
+      "options": [
+        "The likelihood: the path is much harder, but disclosed patient data would be just as serious",
+        "The gravity: the data is now better protected",
+        "Both, by one level each, to stay balanced",
+        "Nothing: a residual risk is only rated after an incident"
+      ],
+      "correct": 0,
+      "answer": "These measures act on the attacker's path, so on likelihood. Gravity describes the consequences if the event happens anyway: it falls only with measures that limit the harm, such as keeping less data or encrypting it so that a copy is unreadable. Lowering both “to be safe” is the shortcut reviewers look for."
+    },
+    {
+      "q": "You lead the EBIOS RM study of the clinic's portal. Some moments do not go as planned.",
+      "type": "scenario",
+      "steps": [
+        {
+          "text": "Workshop 1. The IT manager opens with a list of 40 vulnerabilities from the last scan. The doctors look at their phones.",
+          "choices": [
+            {
+              "label": "Set the list aside for the baseline and workshop 4, and ask the doctors what would hurt their patients most",
+              "best": true,
+              "feedback": "The scan is useful later. Workshop 1 needs the business to name what matters and how serious it would be."
+            },
+            {
+              "label": "Go through the 40 vulnerabilities, since they are concrete",
+              "feedback": "You lose the business in the first hour, and you still do not know which consequences matter."
+            }
+          ]
+        },
+        {
+          "text": "Workshop 2. The group has written 15 pairs of risk origin and target objective and wants to keep them all.",
+          "choices": [
+            {
+              "label": "Rate their relevance (motivation, resources, activity), keep three or four contrasting pairs, and record why the others were left out",
+              "best": true,
+              "feedback": "A few varied pairs give better scenarios than 15 similar ones, and the written reasons answer the auditor's question."
+            },
+            {
+              "label": "Keep the 15 so that nothing is missed",
+              "feedback": "Fifteen pairs, each with several paths: workshops 3 and 4 will never end. Selection is part of the method."
+            }
+          ]
+        },
+        {
+          "text": "Workshop 5. The director wants to sign off a risk still rated unacceptable, because the go-live is on Monday.",
+          "choices": [
+            {
+              "label": "Present the options: a measure possible before Monday (contractor access closed), a go-live without the exposed function, or a later date",
+              "best": true,
+              "feedback": "You give a real choice. Closing the contractor's access can be done today and cuts the main path."
+            },
+            {
+              "label": "Move the likelihood down one level so the risk becomes tolerable",
+              "feedback": "The rating would no longer describe reality, and it carries your name. Change the measures, not the score."
+            }
+          ]
+        }
+      ],
+      "answer": "The business speaks first, the group selects, and the ratings stay honest under pressure. In EBIOS RM the analyst's value lies as much in leading the workshops as in the document."
+    },
+    {
+      "q": "Another feared event for the clinic: “appointments impossible to book for three days” (G3). Pair kept: cybercriminal group / obtain a ransom. Write, in about ten lines: the strategic scenario (through the hosting provider or directly), the operational scenario in four phases with a likelihood and its reason, then three measures with an owner and a deadline, and the residual risk.",
+      "answer": "“Strategic scenario: the group encrypts the portal and its backups to demand a ransom, entering directly by an exposed administration page. Gravity G3 (three days without booking, calls overflowing at reception).\nOperational scenario. Know: scan the clinic's internet addresses. Enter: use a known flaw in the administration page, not patched for two months. Find: get administrator rights, locate the servers and the backups on the same network. Exploit: delete the backups, encrypt, demand a ransom.\nLikelihood V3 (very likely): the page is exposed, the tools are public, and nothing in the baseline stops the path.\nMeasures: 1. administration page closed to the internet, IT manager, this week. 2. one offline backup, with a restore test, IT manager, within a month. 3. critical patches within 7 days, written into the hosting contract, CISO with purchasing, within two months.\nResidual risk: likelihood V2 (measures 1 and 3), gravity G2 because a tested restore brings booking back within a day (measure 2). Tolerable under control: accepted by the director, reviewed after the restore test.”\n\nCompare yours: does each measure break a step you described? Did you give a reason for the likelihood? If you lowered the gravity, which measure limits the harm?"
     }
   ],
   "interview": [
@@ -1339,6 +1644,14 @@
     {
       "q": "What are the limits of a 5×5 heat map?",
       "a": "The scores are ordinal: a 20 is not exactly twice a 10, and 4 × 5 and 5 × 4 give the same score for very different risks. So I never average or add scores, I define every level of the scales in business terms, I record the reasons for each score, and I discuss the borderline cases. For the few decisions that need a money figure, I use ranges in money, for example with FAIR, rather than more precise-looking scores."
+    },
+    {
+      "q": "Describe the five workshops of EBIOS Risk Manager.",
+      "a": "Workshop 1 sets the scope: business values, supporting assets, feared events with their gravity, and the gaps in the security baseline. Workshop 2 picks the most relevant pairs of risk origin and target objective. Workshop 3 rates the stakeholders and draws strategic scenarios, often through a supplier. Workshop 4 turns them into technical steps and rates their likelihood. Workshop 5 combines gravity and likelihood, decides the measures in an improvement plan, and has management accept the residual risks. What I like in it is that business people and technical people each speak where they know best."
+    },
+    {
+      "q": "How do you decide which suppliers are critical in an EBIOS RM study?",
+      "a": "In workshop 3 I rate each stakeholder on four criteria: how much we depend on it, how far it reaches into our systems, its security maturity and how much we trust it. Exposure divided by reliability gives a threat level, which I compare with thresholds agreed with the participants. The number starts the discussion, it does not end it: a small maintenance company with permanent administrator access can be more critical than our largest supplier. For the critical ones I look for attack paths, then for measures: less access, MFA, contract clauses, an audit."
     }
   ]
 }

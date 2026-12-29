@@ -1,6 +1,14 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-29, scheduled run), branch `claude/happy-hopper-ed5il4`:** fourth lesson of batch B (ROADMAP,
+  second course review): "EBIOS RM in practice: the five workshops on one case" in the IT risk management course (GRC
+  Analyst), EN + FR: a fictional clinic's appointment portal from scope to residual risk, 8 exercises (stakeholder threat
+  level and zone in Excel, workshop outputs, vocabulary, attack steps, residual risk, leading the workshops, a full
+  ransomware scenario to write) and 2 interview questions. Checked against the EBIOS RM guide v1.5 (copy on club-ebios.org;
+  ANSSI's own site refuses scripts); the threat-level formula comes from secondary sources, the guide only names its four
+  criteria. It contains the three branches below (5hh803, qqzbte, 5s3oem): merge this one instead of them. Nothing to set
+  up; needs the owner's go to merge. The wording is part of O11 (expert review).
 - **Ready for review (2026-12-28, scheduled run), branch `claude/happy-hopper-5hh803`:** third lesson of batch B (ROADMAP,
   second course review): "Suppliers and contracts: from the call for bids to the last invoice" in the Project budget course
   (Project Manager), EN + FR, with 3 Excel exercises (accrual, weighted score, capped penalty), a sorting exercise, a

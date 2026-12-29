@@ -48,6 +48,13 @@
   fictional invoicing app), 5 runnable SQL exercises (events recorded twice, funnel, activation, retention, A/B test), one
   sorting exercise and one written answer to a CEO. Nothing to set up; needs the owner's go to merge. The wording is part
   of O11 (expert review). Independent of batch A (y4f9mj); both edit ROADMAP, CHECKLIST and index.json.
+- **Ready for review (2026-12-17, scheduled run), branch `claude/happy-hopper-xbslis`:** Financial Analyst step C
+  (ROADMAP): the finance path's first runnable SQL practice. New dataset content/sql/finance.sql (Verdal SAS, a fictional
+  B2B software company: Q1 2026 general ledger in debit / credit lines + monthly budget, written by
+  scripts/gen-finance-sql.mjs) and 6 exercises "SQL on the ledger" appended to the FP&A course (EN + FR): find the
+  unbalanced journal, the invoice posted twice, monthly P&L, budget vs actual per account, March cost centres
+  Favourable / Unfavourable, YTD with window functions. Nothing to set up; needs the owner's go to merge. Part of O11
+  (unreviewed content).
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

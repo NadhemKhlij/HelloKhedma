@@ -57,6 +57,8 @@ export default {
   "Gap analysis": "Analyse d’écarts (gap analysis)",
   "UAT": "Recette (UAT)",
   "Stakeholder management": "Gestion des parties prenantes",
+  "Acceptance criteria": "Critères d’acceptation",
+  "Wireframing": "Maquettage (wireframes)",
   // Product & project
   "Product management": "Gestion de produit",
   "Product roadmap": "Feuille de route produit",
@@ -65,6 +67,10 @@ export default {
   "Product analytics": "Analyse produit",
   "Project management": "Gestion de projet",
   "Project planning": "Planification de projet",
+  "Workload planning": "Plan de charge",
+  "Earned value management": "Valeur acquise (EVM)",
+  "Steering committees": "Comités de pilotage",
+  "Vendor management": "Pilotage des prestataires",
   "Risk management": "Gestion des risques",
   "Change management": "Conduite du changement",
   "Waterfall": "Cycle en V (waterfall)",
@@ -73,6 +79,8 @@ export default {
   // Security & compliance
   "Information security": "Sécurité de l’information",
   "IT risk management": "Gestion des risques informatiques",
+  "AI governance": "Gouvernance de l’IA",
+  "Identity and access management": "Gestion des identités et des accès",
   "Compliance": "Conformité",
   "GDPR": "RGPD",
   "Internal controls": "Contrôle interne",
@@ -116,5 +124,7 @@ export default {
   "Sales methodologies": "Méthodes de vente",
   "Sales engagement tools": "Outils de prospection",
   "Closing": "Conclusion des ventes",
+  "Sales demos": "Démonstrations commerciales",
+  "Tender management": "Appels d’offres",
   "Sales targets": "Objectifs commerciaux",
 };

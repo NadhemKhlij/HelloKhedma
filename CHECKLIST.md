@@ -21,6 +21,33 @@
   aliases, 9 courses linked to them. Effects to expect: fit scores and match % move on these offers, a CV that only says
   "HubSpot" no longer covers "Marketing automation", and a bare "CAPM" on a CV is no longer read as a certification
   ("CAPM certification" is). Nothing to set up; needs the owner's go to merge. Not done: the course texts and the seed.
+- **Ready for review (2026-12-29, scheduled run), branch `claude/happy-hopper-ed5il4`:** fourth lesson of batch B (ROADMAP,
+  second course review): "EBIOS RM in practice: the five workshops on one case" in the IT risk management course (GRC
+  Analyst), EN + FR: a fictional clinic's appointment portal from scope to residual risk, 8 exercises (stakeholder threat
+  level and zone in Excel, workshop outputs, vocabulary, attack steps, residual risk, leading the workshops, a full
+  ransomware scenario to write) and 2 interview questions. Checked against the EBIOS RM guide v1.5 (copy on club-ebios.org;
+  ANSSI's own site refuses scripts); the threat-level formula comes from secondary sources, the guide only names its four
+  criteria. It contains the three branches below (5hh803, qqzbte, 5s3oem): merge this one instead of them. Nothing to set
+  up; needs the owner's go to merge. The wording is part of O11 (expert review).
+- **Ready for review (2026-12-28, scheduled run), branch `claude/happy-hopper-5hh803`:** third lesson of batch B (ROADMAP,
+  second course review): "Suppliers and contracts: from the call for bids to the last invoice" in the Project budget course
+  (Project Manager), EN + FR, with 3 Excel exercises (accrual, weighted score, capped penalty), a sorting exercise, a
+  choice, a late-supplier scenario, a recommendation between two bids and 2 interview questions. It contains the two
+  branches below (qqzbte, 5s3oem): merge this one instead of them. Nothing to set up; needs the owner's go to merge. The
+  wording is part of O11 (expert review), above all the French rules (régie,
+  attestation de vigilance, payment terms); law 2026-534 of 25 June 2026 is reported to extend the vigilance duty to the whole
+  subcontracting chain from late December 2026: not in the lesson, to check on Légifrance.
+- **Ready for review (2026-12-27, scheduled run), branch `claude/happy-hopper-qqzbte`:** second lesson of batch B (ROADMAP,
+  second course review): "The workload plan: capacity, load and trade-offs" (plan de charge) in the Project planning
+  course (Project Manager), EN + FR, with 3 Excel exercises, a choice, a sorting exercise, a scenario, a note to the
+  steering committee and 2 interview questions. It contains the branch below (5s3oem): merge this one instead of it.
+  Nothing to set up; needs the owner's go to merge. The wording is part of O11 (expert review).
+- **Ready for review (2026-12-26, scheduled run), branch `claude/happy-hopper-5s3oem`:** first lesson of batch B (ROADMAP,
+  second course review): "Product analytics in practice: events, tracking plan and SQL" in the Product metrics course
+  (Product Owner, Data Analyst, Business Analyst), EN + FR. New practice dataset `product` (content/sql/product.sql, a
+  fictional invoicing app), 5 runnable SQL exercises (events recorded twice, funnel, activation, retention, A/B test), one
+  sorting exercise and one written answer to a CEO. Nothing to set up; needs the owner's go to merge. The wording is part
+  of O11 (expert review). Independent of batch A (y4f9mj); both edit ROADMAP, CHECKLIST and index.json.
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

@@ -1,6 +1,14 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2026-12-30, scheduled run), branch `claude/happy-hopper-ioog4k`:** the sign-up fix of 2026-12-11
+  (`claude/happy-hopper-mqhzql`, replaced by this branch), brought up to date with main and its failing test repaired. Found in the
+  Supabase auth logs: on 2026-12-10 a visitor creating an account got "Anonymous sign-ins are disabled" five times (empty
+  fields sent), then a raw English password error, then a rate limit from a second click. js/auth.js now checks the
+  e-mail and password before sending, shows the password rules, sends one request at a time and shows Supabase's errors
+  in FR / EN. New on 2026-12-30: only the symbols Supabase counts are accepted (a space or an "é" is not one), and the
+  sign-up message no longer tells whether an address already has an account. Nothing to set up; needs the owner's go to
+  merge. If the password rules in Supabase → Auth change, update passwordProblems() in js/auth.js.
 - **Training work of the daily robot: live since 2026-12-29** (main acd9af3, seed run on the live database, O83 done). Left:
   O11 (expert review), above all the French contract rules (law 2026-534 to check on Légifrance), NIS2 again once its
   decrees are out, and 4 lessons of batch B (ROADMAP). The robot's other branches (15) are sorted in ROADMAP, decisions log.

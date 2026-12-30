@@ -490,3 +490,6 @@ speaking loop with the same voice (Kokoro in the browser, kokoro-js, a ~90-325 M
   import), yrb60x (certifications). Fix first: mqhzql (sign-up errors, a test fails). Later, together (same files):
   4n5ygz, dgskdn, dh63cg, aat4od (mock interview). Not now: zfygb5 (voice tone), q78sq9 (cover letters). Drop: we10r0
   (its Careerjet pause is on main) and ji85t7 (an old note).
+- 2026-12-30: Second scheduled task, "HelloKhedma weekly training review" (owner: "make it another task"; Sundays 11:17,
+  Paris): one career path a week, checked against offers and official sources, one lesson, on the shared branch
+  claude/training-weekly, never main nor the live database. The daily task is unchanged.

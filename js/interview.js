@@ -3,13 +3,17 @@
 // Content: content/interview/common.json (behavioral questions, themes, checklist, questions to ask, salary tips)
 // and content/interview/<path id>.json (role questions, and the path's own behavioral model answers: catalog.js
 // pathBehavioral). Technical questions come from the path's courses.
+// "Rounds & red flags" tab (ROADMAP 4.4b): content/interview/stages.json: the usual rounds (who, how long, what they check, how to
+// prepare; `mock` = the mock interview type opened by "Practise this round"), per path what the technical round looks
+// like and two common take-home tasks (`course` = the HelloKhedma course whose Practice tab holds the path's take-home
+// case), rules for a take-home task, warning signs on the employer's side and what to answer. Loaded when the tab opens.
 // Practice ratings, stories and checklist ticks are kept in this browser ("hk.iv.ratings", "hk.iv.stories",
 // "hk.iv.checklist", "hk.iv.tab"). A new career path (e.g. "do", DevOps) needs content/interview/<path id>.json ({ role: [{ id, q, why, model }] });
 // behavioral questions carry a `theme` from common.json "themes", which links them to STAR stories.
 // French: same files under content/interview/fr/ (keep ids, themes and list lengths: ratings and ticks use them).
 import { $, h, ls, toast } from "./lib.js";
 import { t, LOCALE, fetchContent } from "./i18n.js";
-import { courseInterviewQuestions, pathBehavioral } from "./catalog.js";
+import { courseInterviewQuestions, indexEntry, pathBehavioral } from "./catalog.js";
 import { countFeature } from "./usage.js";
 
 const RATINGS_KEY = "hk.iv.ratings", STORIES_KEY = "hk.iv.stories", CHECK_KEY = "hk.iv.checklist", TAB_KEY = "hk.iv.tab";
@@ -17,7 +21,7 @@ const load = (k, d) => { try { return JSON.parse(ls.get(k) || "null") ?? d; } ca
 const save = (k, v) => ls.set(k, JSON.stringify(v));
 
 const ui = { tab: ls.get(TAB_KEY) || "practice", deck: "all", index: 0, timer: null, editing: null };
-let common = null;
+let common = null, stages = null;
 const roleCache = new Map(), techCache = new Map();
 
 // French copies in content/interview/fr/ (same ids, themes and list lengths), English when missing.
@@ -40,14 +44,17 @@ export async function renderInterview(ctx) {
   let content;
   try { content = await loadContent(ctx.path.id); } catch (e) { root.replaceChildren(h("p", { class: "panel" }, e.message)); return; }
   renderUpcoming(ctx.cards);
-  for (const t of ["practice", "stories", "checklist"]) {
+  for (const t of ["practice", "stories", "stages", "checklist"]) {
     const b = $(`#ivTab-${t}`);
     b.className = ui.tab === t ? "btn" : "btn-ghost";
     b.setAttribute("aria-selected", String(ui.tab === t));
     b.onclick = () => { ui.tab = t; ls.set(TAB_KEY, t); renderInterview(ctx); };
   }
   if (ui.tab === "stories") renderStories(root, content, ctx);
-  else if (ui.tab === "checklist") renderChecklist(root, content);
+  else if (ui.tab === "stages") {
+    try { stages ??= await getJson("stages.json"); } catch (e) { root.replaceChildren(h("p", { class: "panel" }, e.message)); return; }
+    if (ui.tab === "stages") renderStages(root, stages, ctx.path); // another tab may have been opened meanwhile
+  } else if (ui.tab === "checklist") renderChecklist(root, content);
   else renderPractice(root, content, ctx);
 }
 
@@ -240,6 +247,46 @@ function storyForm(s, themes, onSave, onCancel) {
   });
   setTimeout(() => form.elements.namedItem("title").focus(), 0);
   return form;
+}
+
+/* ---------- rounds of a hiring process, take-home tasks, red flags ---------- */
+// Opens the mock interview set up for this round (its interview type is the "focus" of the saved settings, js/mock.js).
+function practiseRound(focus) {
+  save("hk.mock.prefs", { ...load("hk.mock.prefs", {}), focus });
+  location.hash = "#/mock";
+}
+function renderStages(root, s, path) {
+  const mine = s.paths[path.id];
+  const course = mine?.course ? indexEntry(mine.course) : null;
+  const list = (items) => h("ul", { class: "list-disc pl-5 grid gap-1 text-sm" }, items.map((x) => h("li", {}, x)));
+  root.replaceChildren(h("div", { class: "grid gap-4" },
+    h("div", { class: "panel grid gap-3" },
+      h("h2", { class: "!mb-0" }, t("The usual rounds")),
+      h("p", { class: "mute text-sm" }, t("Most companies use three or four of these, sometimes in another order. Ask the recruiter for theirs.")),
+      h("ol", { class: "grid gap-3", id: "ivRounds" }, s.stages.map((r, i) => h("li", { class: "rounded-lg p-3 grid gap-2 text-sm", style: "background:var(--bg);border:1px solid var(--line)" },
+        h("div", { class: "flex flex-wrap items-center gap-2" },
+          h("h3", { class: "font-bold text-base" }, `${i + 1}. ${r.name}`),
+          h("span", { class: "chip !py-0 text-xs" }, r.time),
+          h("span", { class: "mute text-xs" }, r.who)),
+        h("p", {}, h("b", {}, t("What they check: ")), r.checks),
+        r.id === "technical" && mine ? h("p", {}, h("b", {}, t("For {path}: ", { path: path.name })), mine.technical) : null,
+        list(r.prepare),
+        r.mock ? h("div", {}, h("button", { type: "button", class: "btn-ghost !py-1", "aria-label": t("Practise this round: {name}", { name: r.name }),
+          onClick: () => practiseRound(r.mock) }, t("🎙️ Practise this round"))) : null)))),
+    mine ? h("div", { class: "panel grid gap-3", id: "ivTasks" },
+      h("h2", { class: "!mb-0" }, t("Common take-home tasks: {path}", { path: path.name })),
+      h("div", { class: "grid gap-3 md:grid-cols-2" }, mine.tasks.map((k) => h("div", { class: "rounded-lg p-3 grid gap-2 text-sm content-start", style: "background:var(--bg);border:1px solid var(--line)" },
+        h("div", { class: "flex flex-wrap items-center gap-2" }, h("h3", { class: "font-bold text-base" }, k.title), h("span", { class: "chip !py-0 text-xs" }, k.time)),
+        h("p", {}, k.brief),
+        h("p", { class: "mute" }, h("b", {}, t("What makes the difference: ")), k.look)))),
+      course ? h("p", { class: "text-sm" }, h("a", { href: `#/course/${course.id}`, class: "underline", style: "color:var(--accent-ink)" },
+        `📘 ${t("Try a full take-home case: {name} course, Practice tab", { name: course.name })}`)) : null,
+      h("h3", { class: "font-bold" }, t("Before you accept a take-home task")), list(s.takehome)) : null,
+    h("div", { class: "panel grid gap-3" },
+      h("h2", { class: "!mb-0" }, t("Red flags on the employer's side")),
+      h("p", { class: "mute text-sm" }, t("One sign alone can have a good explanation: ask. Several together are a reason to walk away.")),
+      h("ul", { class: "grid gap-3 md:grid-cols-2 text-sm", id: "ivFlags" }, s.redflags.map((f) => h("li", { class: "grid gap-0.5 content-start" },
+        h("b", {}, `🚩 ${f.sign}`), h("span", { class: "mute" }, f.reply)))))));
 }
 
 /* ---------- checklist, questions to ask, salary ---------- */

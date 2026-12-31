@@ -572,4 +572,18 @@ export default {
   "Answer it aloud first, as in the interview. Then compare.": "Répondez d’abord à voix haute, comme en entretien. Puis comparez.",
   "← Mock interview": "← Entretien blanc",
   "Practise in a mock interview →": "S’entraîner en entretien blanc →",
+  /* ---------- rounds, take-home tasks, red flags (js/interview.js renderStages) ---------- */
+  "Rounds & red flags": "Étapes et signaux d’alerte",
+  "The usual rounds": "Les étapes habituelles",
+  "Most companies use three or four of these, sometimes in another order. Ask the recruiter for theirs.": "La plupart des entreprises en utilisent trois ou quatre, parfois dans un autre ordre. Demandez au recruteur comment cela se passe chez eux.",
+  "What they check: ": "Ce qui est évalué : ",
+  "For {path}: ": "Pour {path} : ",
+  "🎙️ Practise this round": "🎙️ S’entraîner à cette étape",
+  "Practise this round: {name}": "S’entraîner à cette étape : {name}",
+  "Common take-home tasks: {path}": "Tests à la maison fréquents : {path}",
+  "What makes the difference: ": "Ce qui fait la différence : ",
+  "Try a full take-home case: {name} course, Practice tab": "Essayez un cas pratique complet : cours {name}, onglet Pratique",
+  "Before you accept a take-home task": "Avant d’accepter un test à la maison",
+  "Red flags on the employer's side": "Signaux d’alerte côté employeur",
+  "One sign alone can have a good explanation: ask. Several together are a reason to walk away.": "Un signal isolé peut avoir une bonne explication : posez la question. Plusieurs à la fois sont une raison de renoncer.",
 };

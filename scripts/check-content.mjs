@@ -283,6 +283,33 @@ for (const f of readdirSync(C("interview")).filter((f) => f.endsWith(".json"))) 
   }
 }
 
+// Rounds, take-home tasks and red flags (stages.json, #/interview): every career path, the mock interview types, the
+// courses that hold a take-home case, and the same non-empty texts in French.
+{
+  const en = load(C("interview", "stages.json")), fr = load(C("interview", "fr", "stages.json"));
+  const same = (a, b, at) => {
+    if (typeof a === "string") {
+      if (typeof b !== "string" || !a !== !b?.trim()) bad("interview/fr/stages.json", `${at}: text missing`);
+      else if (/\.(id|mock|course)$/.test(at) && a !== b) bad("interview/fr/stages.json", `${at}: "${b}" instead of "${a}"`);
+    } else if (!b || typeof b !== "object" || Object.keys(a).join() !== Object.keys(b).join()) bad("interview/fr/stages.json", `${at}: not the English structure`);
+    else for (const k of Object.keys(a)) same(a[k], b[k], `${at}.${k}`);
+  };
+  if (en && fr) {
+    same(en, fr, "stages");
+    for (const id of PATHS) if (!en.paths[id]) bad("interview/stages.json", `no entry for the path ${id}`);
+    for (const s of en.stages) {
+      for (const k of ["name", "who", "time", "checks"]) if (!str(s[k])) bad("interview/stages.json", `${s.id}: ${k} missing`);
+      if (s.mock && !["behavioral", "mixed", "technical"].includes(s.mock)) bad("interview/stages.json", `${s.id}: unknown mock interview type ${s.mock}`);
+    }
+    for (const [id, p] of Object.entries(en.paths)) {
+      if (!PATHS.has(id)) bad("interview/stages.json", `unknown path ${id}`);
+      if (!str(p.technical) || !arr(p.tasks).length) bad("interview/stages.json", `${id}: technical and tasks needed`);
+      for (const k of arr(p.tasks)) if (![k.title, k.time, k.brief, k.look].every(str)) bad("interview/stages.json", `${id}: a task needs title, time, brief and look`);
+      if (p.course && !(existsSync(C("courses", `${p.course}.json`)) && JSON.stringify(load(C("courses", `${p.course}.json`))).includes("Take-home case"))) bad("interview/stages.json", `${id}: course ${p.course} has no take-home case`);
+    }
+  }
+}
+
 /* ---------- portfolio projects ---------- */
 function checkProject(where, p, prefix) {
   for (const k of ["id", "title", "level", "summary", "why"]) if (!str(p[k])) bad(where, `${p.id || "?"}: missing ${k}`);

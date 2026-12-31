@@ -7,6 +7,10 @@
   contracts, EBIOS RM), SQL on a general ledger (fpa), GA4 export exercises (ga4). Needs the owner's go to publish, then O83.
   Part of O11 (expert review), above all the French contract rules (law 2026-534 to check on Légifrance) and NIS2 again
   once its decrees are out.
+- **Ready for review (2026-12-31, scheduled run), branch `claude/happy-hopper-e41eri`:** ROADMAP 4.4b, a "Rounds & red
+  flags" tab on Interview prep: the usual rounds with "Practise this round" (opens the mock interview on that type), two
+  common take-home tasks per path with the link to our take-home case, and 8 warning signs with what to answer (EN + FR).
+  Nothing to set up; needs the owner's go to merge. Texts written by Claude: part of O11.
 - **Ready for review (2026-12-06, scheduled run), branch `claude/happy-hopper-p83236`:** mock interview roadmap #15, weak
   answers (AI score 3/5 or below) come back in "Review today" with the feedback and the stronger answer (#/review/mock,
   this browser only). Nothing to set up; needs the owner's go to merge. Earlier scheduled branches also wait for a go:

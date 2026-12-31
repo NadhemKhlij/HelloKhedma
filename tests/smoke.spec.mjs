@@ -2362,6 +2362,35 @@ test("session: a guest is told the applications are in the account; sign-in and 
   await expect(page.locator("#signOutDialog")).toBeHidden();
 });
 
+// Interview prep, "Rounds & red flags" (ROADMAP 4.4b): the path's technical round and take-home tasks, the link to a round's
+// mock interview, French, phone width, axe in both themes.
+test("interview prep: rounds, take-home tasks and red flags for the path", async ({ page }) => {
+  const problems = [];
+  const axe = async (where) => {
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    problems.push(...r.violations.filter((x) => ["serious", "critical"].includes(x.impact)).map((v) => `${where} ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`));
+  };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await open(page, "#/interview");
+  await page.locator("#ivTab-stages").click();
+  await expect(page.locator("#ivRounds > li")).toHaveCount(5);
+  await expect(page.locator("#ivTasks h3")).toHaveCount(3); // two tasks + "Before you accept"
+  await expect(page.locator("#ivTasks a")).toHaveAttribute("href", /^#\/course\/[a-z-]+$/); // the path's take-home case
+  await expect(page.locator("#ivFlags > li")).toHaveCount(8);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await axe("light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await axe("dark");
+  expect(problems).toEqual([]);
+  await page.locator("#ivRounds > li").nth(2).getByRole("button").click(); // the technical round
+  await expect(page.locator('input[name="focus"][value="technical"]')).toBeChecked();
+  await page.goto("/index.html?lang=fr#/interview");
+  await ready(page);
+  await expect(page.locator("#ivTab-stages")).toHaveText("Étapes et signaux d’alerte");
+  await expect(page.locator("#ivRounds")).toContainText("Entretien avec le manager"); // the tab is remembered
+});
+
 // No stray "null" or "undefined" printed in a page (audit 2026-11-23, P2: "null" under "Your CVs" on the Account page,
 // from replaceChildren(null)). Checks the visible text nodes of every main page, as a guest.
 test("no page prints null or undefined", async ({ page }) => {

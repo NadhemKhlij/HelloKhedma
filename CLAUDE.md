@@ -457,7 +457,8 @@ Read the header comment of any file before modifying it; update the header if be
 - js/srs.js — spaced-repetition schedule of flashcards ("hk.srs") and skill check results ("hk.placement"), no DOM;
   js/review.js — "Review today" page; js/skillcheck.js — placement test (passed courses leave the study plan and gaps)
 - js/activity.js — XP, study streak, 7-day strip, last course for "Resume" (local only, "hk.activity")
-- js/interview.js — interview prep page
+- js/interview.js — interview prep page; "Rounds & red flags" tab from content/interview/stages.json (every path needs an entry: technical
+  round, two take-home tasks, the course holding its take-home case; checked by check-content)
 - sw.js, manifest.json, icons/ — installable app and offline cache; logo: lowercase h + dot (owner's choice 2026-11-09).
   Every icon (favicon.svg / favicon-32, PWA any + maskable, Apple touch) comes from scripts/gen-icons.mjs (one definition,
   fixed charcoal / ivory / purple); the top bar draws the same mark inline with .logo-* (css/input.css: ink square like

@@ -158,7 +158,7 @@ Done (2026-10-29): 4.3 weekly study plan on the Training page (courses for CV ga
 | 4.2 | Quizzes per course + course progress synced to the account | Check understanding; keep progress across devices | M |
 | 4.3 | Weekly study plan from your hours/week and your missing skills | Turns tracks into a schedule | M |
 | 4.4 | Interview prep per path: question bank, STAR story builder, model answers | Interviews are where offers are won | M |
-| 4.4b | Interview stages and take-home tasks per path (screen → technical → case → final), common take-home exercises, red flags on the employer side (EN + FR content) | Know what each round looks like before it happens | M |
+| 4.4b | Interview stages and take-home tasks per path (screen → technical → case → final), common take-home exercises, red flags on the employer side (EN + FR content) | Know what each round looks like before it happens. **Built 2026-12-31** (branch claude/happy-hopper-e41eri): tab "Rounds & red flags" on #/interview, content/interview/stages.json (12 paths, EN + FR) | M |
 | 4.5 | Portfolio project briefs per path with evaluation checklist | Proof beats certificates | M |
 | 4.6 | Certifications tracker (planned, booked, passed) | Clear goals | S |
 | 4.7 | Skill check per path: a short placement test built from the course quizzes; passed skills count as known and the study plan skips them | Learn only what you are missing | M |

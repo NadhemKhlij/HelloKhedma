@@ -5,6 +5,7 @@
 //    the path, nothing saved); computed as soon as a CV is saved, no offer needed (pathReport, also used by Home): ATS score (atsscore.js) against the path's
 //    keywords and job titles, fixes sorted by the points they add, the change since the last score of this version
 //    for this path ("hk.cvscore", this browser only), "✨ Improve my CV with AI" (tailor.js improveBox, no offer needed),
+//    "✍ Write my summary" (profiletext.js: top of the CV, LinkedIn headline and About),
 //    path keywords found / missing + "Close the gaps", skills found;
 // 3. "Match with a job offer" (optional): the offer compared with every version; runs when an offer is pasted, or
 //    chosen in "Choose an offer" (no pasting): offers seen on the Offers page (best fit first) and tracker cards whose
@@ -29,6 +30,7 @@ import { atsReport, atsView } from "./atsscore.js";
 let makerMod = null;
 const maker = () => (makerMod ||= import("./cvmaker.js").then((m) => { m.initCvMaker({ onSaved: () => refreshCv({ fillEditor: true }) }); return m; }));
 const letters = () => import("./letters.js");
+const profile = () => import("./profiletext.js");
 import { gapTrainings } from "./gaps.js";
 import { logInsight, insightsAsk } from "./insights.js";
 import { recentOffers, trackedOffer, offerAsText, rememberTracked } from "./offerpick.js";
@@ -147,6 +149,9 @@ export function renderCvScore() {
       change > 0 ? t("↑ +{n} points since your last save", { n: change }) : t("↓ {n} points since your last save", { n: change })) : null,
     atsView(r),
     improveBox({ found: m.matched, missing: m.missing }), // "Improve my CV with AI", no offer needed (tailor.js)
+    h("div", { class: "mt-3 flex flex-wrap items-center gap-2 text-sm" },
+      h("button", { type: "button", class: "btn-ghost", onClick: () => profile().then((x) => x.openProfile()) }, t("✍ Write my summary")),
+      h("span", { class: "mute" }, t("The top of your CV, or your LinkedIn headline and About."))),
     m.total ? h("div", { class: "mt-4 grid gap-2" },
       h("p", { class: "font-semibold text-sm" }, t("Keywords of your path: {matched} of {total} in your CV", { matched: m.matched.length, total: m.total })),
       h("div", { class: "flex flex-wrap gap-2" }, m.matched.map((n) => skillChip(n, true)), m.missing.map((n) => skillChip(n, false))),

@@ -197,6 +197,10 @@ fill-in / scenario exercises.
 | 5.3 | Mock interview chat for a given offer | Practice anytime | M |
 | 5.4 | Smarter skill extraction (synonyms, seniority, must-have vs nice-to-have) | Better fit scores | M |
 | 5.5 | Professional summary: prompt turning your CV + path into a 3–4 line summary (CV top or LinkedIn "About") | A strong first impression in seconds | S |
+Done (2027-01-01, branch claude/happy-hopper-awbj1n): 5.5 professional summary (js/profiletext.js): "✍ Write my summary" under
+the CV score and "✍ Help me write it" in the CV maker: a prompt to copy (top of the CV, or LinkedIn headline + About, EN / FR),
+then the answer pasted back is checked on the device (length, skills and numbers that are not in the CV, worn-out phrases,
+[brackets] left) and goes into the CV maker in one click. No AI cost, nothing sent or saved.
 Note: these have a cost per use; add per-user limits (like the search rate limit) before launching them.
 Done (2026-10-30): 5.1 letters pack, first stage (js/letters.js): "✉ Cover letter" on offers and the CV match (prompt
 to copy with honesty rules, letter language EN/FR, default = offer language); "✉ Email" on applied / interview cards

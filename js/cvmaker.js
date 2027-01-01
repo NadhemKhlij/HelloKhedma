@@ -20,6 +20,7 @@
 //   tailor.js, via the cv-tailor function): what was changed and the AI's notes (gaps, [number?] to fill in) are shown
 //   above the form until hidden, and "Use as a CV version" then saves it as a new version named after the offer.
 //   "What was removed" (aiRemoved, CV maker review 2026-12-03): what the AI left out, grouped by job, with "↩ Restore".
+// - "✍ Help me write it" under Summary opens profiletext.js (a prompt to copy, the answer checked); setSummary() receives it.
 import { $, h, ls, toast, download } from "./lib.js";
 import { t, skillLabel } from "./i18n.js";
 import { state, path, byKind } from "./state.js";
@@ -135,6 +136,14 @@ export function loadAiCv(data, forOffer) {
     section: SECTIONS.includes(x?.section) ? x.section : "other", entry: text(x?.entry, 200), text: text(x?.text, 600).replace(/^\s*[-•*]\s*/, "").trim(), reason: text(x?.reason, 200),
   })).filter((x) => x.text);
   cv = next; save();
+  return true;
+}
+
+// The summary pasted in the "Professional summary" dialog (profiletext.js). Asks before replacing another one; false if refused.
+export function setSummary(text) {
+  const now = cv.summary.trim();
+  if (now && now !== text && !confirm(t("Replace the summary already in the CV maker?"))) return false;
+  cv.summary = text; save();
   return true;
 }
 
@@ -262,7 +271,8 @@ function drawForm() {
       field(t("Email"), "email", cv, { type: "email" }), field(t("Phone"), "phone", cv, { type: "tel", hintIf: (v) => !v.trim(),
         hint: t("Recruiters often call before they write: add the number you answer. HelloKhedma never fills it in for you.") }),
       field(t("City, country"), "location"), field(t("Links (one per line): LinkedIn, GitHub, portfolio"), "links", cv, { rows: 2 })),
-    group(t("Summary"), field(t("2 or 3 lines: who you are, what you bring, what you look for"), "summary", cv, { rows: 3, wide: true })),
+    group(t("Summary"), field(t("2 or 3 lines: who you are, what you bring, what you look for"), "summary", cv, { rows: 3, wide: true }),
+      h("button", { type: "button", class: "btn-ghost !py-1.5 justify-self-start", onClick: () => import("./profiletext.js").then((m) => m.openProfile({ cv: cvText() })) }, t("✍ Help me write it"))),
     group(t("Skills"), field(t("One group per line (\"Databases: SQL, Oracle\") or a comma-separated list, with the exact words recruiters use"), "skills", cv, { rows: 4, wide: true }), skillSuggestions()),
     list("experience", t("Experience"), (e) => [field(t("Job title"), "role", e), field(t("Company"), "company", e), field(t("City"), "location", e),
       h("div", { class: "grid grid-cols-2 gap-2" }, field(t("Start"), "start", e, { ph: "03/2023" }), field(t("End"), "end", e, { ph: t("empty = present") })),

@@ -116,7 +116,7 @@ export function cvForAi(text = state.cv.text) {
   return { text: all.slice(0, end), cut: { chars: all.length, from: (rest[0] || "").slice(0, 60), heads } };
 }
 // Said before every send (and under the prompt to copy) when the CV is cut.
-function cutNotice(cut) {
+export function cutNotice(cut) {
   if (!cut) return null;
   return h("p", { class: "text-xs", style: "color:var(--warn)", "data-cv-cut": "" },
     t("Your CV is too long for the AI ({n} characters, 12,000 at most): the end is not sent, from \"{from}…\".", { n: cut.chars.toLocaleString(lang), from: cut.from }),

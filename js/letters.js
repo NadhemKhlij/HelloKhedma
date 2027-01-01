@@ -5,6 +5,7 @@
 // - openCardLetter(card, kind): from a tracker card (tracker.js) or Home "Next actions" (home.js). A thank-you email
 //   after an interview, or a follow-up email (after applying / after an interview), filled from the card (role,
 //   company, contact, dates). Editable, then copied or opened in the user's email app (mailto:). No AI needed.
+// - The dialog's helpers (show, title, tabs, ext, needCv, closeLetters) also serve the professional summary (profiletext.js).
 // - The letter language (EN / FR) is chosen in the dialog, separately from the interface language: the default is
 //   the offer's language for a cover letter, the interface language otherwise. Templates are content, written in
 //   both languages like PROMPTS in tailor.js; [brackets] are for the user to fill in.
@@ -166,30 +167,33 @@ function emailFor(c, kind, l) {
 }
 
 /* ---------- dialog ---------- */
-const ext = (href, label) => h("a", { href, target: "_blank", rel: "noopener noreferrer", class: "btn-ghost" }, label);
-const tabs = (label, items, current, onPick) => h("div", { role: "tablist", "aria-label": label },
+export const ext = (href, label) => h("a", { href, target: "_blank", rel: "noopener noreferrer", class: "btn-ghost" }, label);
+export const tabs = (label, items, current, onPick) => h("div", { role: "tablist", "aria-label": label },
   items.map(([id, text]) => h("button", { type: "button", role: "tab", class: id === current ? "btn" : "btn-ghost",
     "aria-selected": String(id === current), onClick: () => id !== current && onPick(id) }, text)));
 const langTabs = (current, onPick) => h("div", { class: "flex flex-wrap items-center gap-2" },
   h("span", { class: "mute text-sm" }, t("Letter language")),
   tabs(t("Letter language"), [["en", "English"], ["fr", "Français"]], current, onPick));
 
-function show(heading, ...parts) {
+export const closeLetters = () => $("#letterDialog").close();
+export function show(heading, ...parts) {
   const dlg = $("#letterDialog");
   $("#letterBody").replaceChildren(heading, ...parts.filter(Boolean), // replaceChildren would print null
     h("div", { class: "flex justify-end" }, h("button", { type: "button", class: "btn-ghost", onClick: () => dlg.close() }, t("Close"))));
   if (!dlg.open) dlg.showModal();
   $("#letterBody").scrollTop = 0;
 }
-const title = (text, sub) => h("h2", { class: "!mb-0" }, text, h("span", { class: "block text-sm font-normal mute mt-1" }, sub));
+export const title = (text, sub) => h("h2", { class: "!mb-0" }, text, h("span", { class: "block text-sm font-normal mute mt-1" }, sub));
+
+export const needCv = () => h("p", { class: "text-sm" }, t("Add your CV first on the "),
+  h("a", { href: "#/cv", class: "underline", style: "color:var(--accent-ink)", onClick: closeLetters }, t("CV check")), t(" page."));
 
 // offer: { title, company, text }
 export function openCoverLetter(offer, l = textLang(`${offer.title} ${offer.text}`)) {
   countFeature("cover_letter");
   const heading = title(t("Cover letter"), [offer.title, offer.company].filter(Boolean).join(" · "));
   if (!state.cv.text.trim()) {
-    show(heading, h("p", { class: "text-sm" }, t("Add your CV first on the "),
-      h("a", { href: "#/cv", class: "underline", style: "color:var(--accent-ink)", onClick: () => $("#letterDialog").close() }, t("CV check")), t(" page.")));
+    show(heading, needCv());
     return;
   }
   const r = matchSkills(extractSkills(`${offer.title} ${offer.text}`).map((s) => s.name), state.cv.names);

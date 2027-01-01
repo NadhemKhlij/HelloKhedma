@@ -678,6 +678,38 @@ test("AI Engineer path: its courses and projects are on Training", async ({ page
   await expect(page.locator('#projectList a[href^="#/project/ai-"]').first()).toBeVisible();
 });
 
+test("Professional summary: prompt from the CV, the pasted answer checked, then used in the CV maker; LinkedIn limits", async ({ page }) => {
+  await open(page, "#/cv");
+  await page.fill("#cv", "Data Engineer\nSummary\nData engineer since 2021.\nExperience\n- Built 12 Python and SQL pipelines on Airflow, 1,200 files a day\nSkills\nDocker, Git");
+  await page.click("#cvSave");
+  await page.locator("#cvScore").getByRole("button", { name: "✍ Write my summary" }).click();
+  const dlg = page.locator("#letterBody");
+  await expect(dlg.getByLabel("Prompt for your AI assistant")).toHaveValue(/40 to 70 words[\s\S]*Built 12 Python and SQL pipelines/);
+  // An invented skill, an invented number, a worn-out phrase and a [bracket] are all pointed out.
+  const paste = dlg.getByLabel("Paste the version you prefer");
+  await paste.fill("Passionate data engineer, 1 200 files a day, 45 Kafka topics, [number?] users.");
+  const checks = dlg.locator('[data-profile-checks="cv"]');
+  for (const s of ["a little short", "Not in your CV: Kafka", "not in your CV: 45.", "passionate", "[number?]"]) await expect(checks).toContainText(s);
+  const good = "Data engineer since 2021, building Python and SQL pipelines on Airflow. Delivered 12 pipelines handling 1200 files a day, with Docker and Git in daily use. Looking for a data engineering role in a product team.";
+  await paste.fill(good);
+  await expect(checks).toContainText("No skill or number that your CV does not show");
+  await expect(checks).not.toContainText("⚠");
+  const axe = await new AxeBuilder({ page }).include("#letterDialog").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  // LinkedIn: its character limit; the French text has its own prompt; the pasted CV summary is kept between tabs.
+  await dlg.getByRole("tab", { name: "LinkedIn profile" }).click();
+  await dlg.getByLabel("Paste the headline").fill("Data Engineer ".repeat(20));
+  await expect(dlg.locator('[data-profile-checks="headline"]')).toContainText("LinkedIn will refuse it");
+  await dlg.getByRole("tab", { name: "Français" }).click();
+  await expect(dlg.getByLabel("Prompt for your AI assistant")).toHaveValue(/section « Infos »/);
+  await dlg.getByRole("tab", { name: "Top of my CV" }).click();
+  await expect(paste).toHaveValue(good);
+  await dlg.getByRole("button", { name: "Use it in the CV maker" }).click();
+  await expect(page.locator("#letterDialog")).toBeHidden();
+  await expect(page.locator("#cvPreview")).toContainText("Delivered 12 pipelines");
+  await expect(page.locator("#cvmForm").getByRole("button", { name: "✍ Help me write it" })).toBeVisible();
+});
+
 test("CV maker: the form fills the preview, saves a CV version, and the ATS score shows", async ({ page }) => {
   await open(page, "#/cv/maker");
   const form = page.locator("#cvmForm");

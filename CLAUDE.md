@@ -447,6 +447,9 @@ Read the header comment of any file before modifying it; update the header if be
   JSearch / Jooble / Careerjet)
 - js/letters.js — letters pack: cover letter prompt to copy (offers, CV match), thank-you / follow-up emails from a
   tracker card (templates EN + FR, copy or open in the email app; nothing is sent by HelloKhedma)
+- js/profiletext.js — professional summary (ROADMAP 5.5; #/cv "✍ Write my summary", CV maker "✍ Help me write it"): prompt to copy
+  for the top of the CV or LinkedIn (headline, About), the pasted answer checked on the device (profileChecks: length, skills
+  and numbers not in the CV, clichés, [brackets]), then into the CV maker; nothing sent or saved, drawn in #letterDialog
 - js/courses.js — course list and course page (tabs: lessons, quiz, flashcards, practice, interview, cheat sheet). A lesson
   is read step by step (each paragraph, the example, the key points, a "⚡ Quick check"; "Show the whole lesson" =
   "hk.lessonView"), the lesson list is a path map, "✓ Complete lesson" shows a small celebration and what is next

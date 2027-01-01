@@ -1,6 +1,10 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
+- **Ready for review (2027-01-01, scheduled run), branch `claude/happy-hopper-awbj1n`:** professional summary (ROADMAP 5.5),
+  "✍ Write my summary" on #/cv and in the CV maker: prompt to copy, pasted answer checked against the CV. Nothing to set
+  up; needs the owner's go to merge. Touches js/letters.js, js/cvmaker.js and js/cvpage.js, like the waiting branches
+  q78sq9, e4v6w4 and 61d893 (small changes, keep both sides).
 - **Training work of the daily robot, combined (2026-12-29, owner: "yes go"), branch `claude/awesome-cannon-17lkgm`:** nine
   branches in one (y4f9mj, n3t5g7, w3rhq4, ed5il4, 5hh803, qqzbte, 5s3oem, xbslis, s66hah). Course review 2 batch A (outdated
   GRC / PM / PO facts, 22 skills, the seed) and four lessons of batch B (product analytics, workload plan, suppliers and

@@ -45,7 +45,8 @@ The AI Engineer courses form the **AI engineer track**, in English, French or Tu
 - **Backend:** Supabase (PostgreSQL, Auth, RLS) and seven Edge Functions: `job-search` (job APIs, per-source cache, rate
   limit, one retry on server errors), `delete-account`, `cv-tailor` and `explain-mistake` (Claude API: CV rewrite, explanations,
   mock interview, Interview coach), `live-interview` (single-use tokens for the live calls: Gemini Live and Simli),
-  `follow-up-reminders` and `search-alerts` (e-mails through Resend, called each morning by `.github/workflows/reminders.yml`).
+  `follow-up-reminders` and `search-alerts` (e-mails through Resend, called each morning by Supabase's scheduler once "Set up daily e-mails" has run,
+  `.github/workflows/setup-daily-emails.yml`; `.github/workflows/reminders.yml` until then).
 - **In-browser engines (self-hosted, loaded on demand):** SQLite (sql.js), Python (Pyodide + pandas), an Excel formula
   parser, a YAML / HCL reader, pdf-lib, Whisper speech-to-text (transformers.js), a face tracker (MediaPipe) and the 3D
   interviewers (TalkingHead + three.js); no CDN script, so a page load reaches

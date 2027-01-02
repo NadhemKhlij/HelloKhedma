@@ -11,6 +11,9 @@
 // - CV language (EN / FR) is separate from the interface language: it sets the headings and date words.
 // - "📄 Fill the form from my CV" (fillFromCv): the active CV version's text is split into the form's fields by cvparse.js,
 //   in the browser (no AI); the form is then linked to that version, so "Use as a CV version" updates it.
+// - "Import from LinkedIn" (linkedinBar, ROADMAP 3.10, 2026-12-15): how to get the LinkedIn data export, then the .zip is
+//   read in the browser by linkedin.js and fills the form (a new draft, not linked to a CV version); the profile PDF
+//   ("Save to PDF") goes through the CV check tab and "Fill the form from my CV" instead. Nothing is sent.
 // - "Download PDF" builds the PDF in the browser (cvpdf.js; falls back to printing the page if it cannot load).
 //   "Use as a CV version" saves the plain text as a CV version (cvs.js), linked to the draft so later saves update it;
 //   it then scores offers like any CV. "Download .txt" gives the same plain text.
@@ -21,9 +24,10 @@
 //   above the form until hidden, and "Use as a CV version" then saves it as a new version named after the offer.
 //   "What was removed" (aiRemoved, CV maker review 2026-12-03): what the AI left out, grouped by job, with "↩ Restore".
 import { $, h, ls, toast, download } from "./lib.js";
-import { t, skillLabel } from "./i18n.js";
+import { t, skillLabel, lang } from "./i18n.js";
 import { state, path, byKind } from "./state.js";
 import { parseCv } from "./cvparse.js";
+import { importLinkedIn } from "./linkedin.js";
 import { extractSkills } from "./ats.js";
 import { atsReport, atsView } from "./atsscore.js";
 import { loadCvs, addCv, updateCv, setActiveCv } from "./cvs.js";
@@ -105,6 +109,39 @@ function fillBar() {
   return h("div", { class: "rounded-xl p-3 flex flex-wrap items-center gap-2 text-sm", style: "background:var(--soft)", "data-fill-cv": "" },
     h("span", { class: "flex-1 min-w-[12rem]" }, t("Already have a CV? Fill this form from \"{name}\" and only fix what needs fixing.", { name: state.cv.name || t("My CV") })),
     h("button", { type: "button", class: "btn !py-1.5", onClick: fillFromCv }, t("📄 Fill the form from my CV")));
+}
+
+// "Import from LinkedIn" (ROADMAP 3.10): the LinkedIn data export (.zip) read in this browser by linkedin.js.
+const unsavedDraft = () => (cv.name.trim() || cv.experience.some((e) => e.role || e.company)) && !(cv.cvId && loadCvs().some((c) => c.id === cv.cvId));
+async function fillFromLinkedIn(e) {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  let r;
+  try { r = await importLinkedIn(file, lang); } catch (err) {
+    toast(err.code === "nounzip" ? t("This browser cannot open .zip files. Update it, or use your LinkedIn profile PDF instead.")
+      : err.code === "empty" ? t("No LinkedIn file found in this .zip. Choose the archive LinkedIn e-mailed you (Basic or complete).")
+        : t("This file could not be read as a .zip archive."));
+    return;
+  }
+  // Asked once the file is known to be good, so a wrong file never puts the form at risk.
+  if (unsavedDraft() && !confirm(t("Replace the CV maker form with your LinkedIn data? The current form is not saved as a CV version."))) return;
+  const next = { ...blank(), ...r.cv };
+  if (!next.experience.length) next.experience = [{ ...EMPTY.experience }];
+  if (!next.education.length) next.education = [{ ...EMPTY.education }];
+  cv = next; save(); drawForm(); redraw();
+  toast(t("Form filled from your LinkedIn data ({files}). Check each field, then add numbers to your achievements.", { files: r.found.join(", ") }));
+}
+function linkedinBar() {
+  return h("details", { class: "rounded-xl p-3 text-sm", style: "background:var(--soft)", "data-linkedin": "" },
+    h("summary", { class: "cursor-pointer font-medium" }, t("Import from LinkedIn")),
+    h("ol", { class: "list-decimal pl-5 mt-2 space-y-1 mute" },
+      h("li", {}, t("On LinkedIn: Me → Settings & Privacy → Data privacy → Get a copy of your data.")),
+      h("li", {}, t("Tick Positions, Profile, Education, Skills (and Certifications, Languages, Projects if you have them), then Request archive.")),
+      h("li", {}, t("LinkedIn e-mails you a link to the .zip, usually within 10 minutes. Choose it below: it is read in this browser and sent nowhere."))),
+    h("label", { class: "btn !py-1.5 mt-2 inline-flex cursor-pointer" }, t("📥 Choose the LinkedIn .zip"),
+      h("input", { type: "file", accept: ".zip,application/zip", class: "sr-only", "aria-label": t("LinkedIn data export (.zip)"), onChange: fillFromLinkedIn })),
+    h("p", { class: "mute mt-2" }, t("Quicker but less complete: on your LinkedIn profile, More → Save to PDF, upload that PDF in the \"CV check & ATS score\" tab, then \"📄 Fill the form from my CV\".")));
 }
 
 // Fills the form with a CV from the cv-tailor function (mode "cv"). Only known fields are kept, as plain strings.
@@ -251,6 +288,7 @@ function drawForm() {
   const bulletHint = t("One achievement per line. Start with a verb, add a number: \"Automated the monthly report, from 2 days to 2 hours\".");
   $("#cvmForm").replaceChildren(...[ // filter: replaceChildren() would print null as text
     fillBar(),
+    linkedinBar(),
     aiPanel(),
     h("div", { class: "flex flex-wrap items-center gap-2" },
       h("label", { class: "text-sm mute flex items-center gap-2" }, t("CV language"),

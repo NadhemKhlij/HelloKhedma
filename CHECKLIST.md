@@ -1,12 +1,17 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
-- **Training work of the daily robot, combined (2026-12-29, owner: "yes go"), branch `claude/awesome-cannon-17lkgm`:** nine
-  branches in one (y4f9mj, n3t5g7, w3rhq4, ed5il4, 5hh803, qqzbte, 5s3oem, xbslis, s66hah). Course review 2 batch A (outdated
-  GRC / PM / PO facts, 22 skills, the seed) and four lessons of batch B (product analytics, workload plan, suppliers and
-  contracts, EBIOS RM), SQL on a general ledger (fpa), GA4 export exercises (ga4). Needs the owner's go to publish, then O83.
-  Part of O11 (expert review), above all the French contract rules (law 2026-534 to check on Légifrance) and NIS2 again
-  once its decrees are out.
+- **Ready for review (2026-12-30, scheduled run), branch `claude/happy-hopper-ioog4k`:** the sign-up fix of 2026-12-11
+  (`claude/happy-hopper-mqhzql`, replaced by this branch), brought up to date with main and its failing test repaired. Found in the
+  Supabase auth logs: on 2026-12-10 a visitor creating an account got "Anonymous sign-ins are disabled" five times (empty
+  fields sent), then a raw English password error, then a rate limit from a second click. js/auth.js now checks the
+  e-mail and password before sending, shows the password rules, sends one request at a time and shows Supabase's errors
+  in FR / EN. New on 2026-12-30: only the symbols Supabase counts are accepted (a space or an "é" is not one), and the
+  sign-up message no longer tells whether an address already has an account. Nothing to set up; needs the owner's go to
+  merge. If the password rules in Supabase → Auth change, update passwordProblems() in js/auth.js.
+- **Training work of the daily robot: live since 2026-12-29** (main acd9af3, seed run on the live database, O83 done). Left:
+  O11 (expert review), above all the French contract rules (law 2026-534 to check on Légifrance), NIS2 again once its
+  decrees are out, and 4 lessons of batch B (ROADMAP). The robot's other branches (15) are sorted in ROADMAP, decisions log.
 - **Ready for review (2026-12-06, scheduled run), branch `claude/happy-hopper-p83236`:** mock interview roadmap #15, weak
   answers (AI score 3/5 or below) come back in "Review today" with the feedback and the stronger answer (#/review/mock,
   this browser only). Nothing to set up; needs the owner's go to merge. Earlier scheduled branches also wait for a go:
@@ -97,7 +102,6 @@ Update this file whenever an item changes. Last update: 2026-10-29.
 
 | # | Where | Task | Why it matters | Links / details |
 |---|---|---|---|---|
-| O83 | GitHub → Actions → "Run SQL on Supabase" → file `supabase/seed.sql` (once the combined training branch is on main; or Claude with the owner's go) | Puts the new sales titles, CV keywords and 5 certification / method steps in the live database (EN + FR). Safe to re-run, learners' progress is kept | Until then the live site keeps the old titles, keywords and roadmap steps; nothing breaks | — |
 | O79 | careerjet.com → your publisher account (or its contact form) | Careerjet refuses HelloKhedma's searches: "Unauthorized access from IP …". Adding one IP cannot work: Supabase runs the job search from many changing addresses (13.38.52.72, 34.239.226.209, 3.134.106.97… in two days). Ask Careerjet to accept calls for the key hellokhedma.io from any IP (it already checks the key and the site), or whether they have another way for servers without a fixed address | Careerjet is the main source for Tunisia (optioncarriere.tn); until then Tunisian searches rely on JSearch and Jooble. The job search now pauses Careerjet for an hour after such a refusal, so searches stay quick | Logs: Supabase → Edge Functions → job-search → Logs, "source failed: Careerjet returned 403" |
 | O84 | play.google.com/console, then APPS.md part 1 | Open the developer account, list about 15 people with an Android phone for the closed test, run scripts/android-key.sh once in Google Cloud Shell, then "Build Android app" on main | HelloKhedma on Google Play | The app opens without an address bar once `ANDROID_CERT_SHA256` is set and the site re-deployed |
 | O85 | Microsoft Partner Center, then APPS.md part 2 | Open the account, reserve the name, package with pwabuilder.com | HelloKhedma on the Microsoft Store | Store page |
@@ -122,6 +126,7 @@ Update this file whenever an item changes. Last update: 2026-10-29.
 
 | Date | What |
 |---|---|
+| 2026-12-29 | O83 done: supabase/seed.sql run on the live database by Claude with the owner's go (213 steps, all with French, 5 new: PMI-ACP, PM², ISO 27001 Lead Auditor, ISO 27005 Risk Manager, CISM; 8 sales titles). Combined training branches published |
 | 2026-12-13 | Deployed by Claude with the owner's go: job-search (Tunisian searches: Jooble searches "Tunisie" and keeps only offers placed in Tunisia; Careerjet paused when it refuses the server's IP), explain-mistake (prep plan AI brief and requirements) and follow-up-reminders ("still to prepare" under each interview); site published with the extended prep plan (O78, O80) |
 | 2026-12-20 | Published by Claude with the owner's go: the narrated interview briefing (#/briefing/<card>), and explain-mistake deployed with its "briefing" mode (O81) |
 | 2026-12-09 | explain-mistake deployed from main by Claude with the owner's go: interview prep "prep" mode, refused-key logging, and the earlier waiting changes (O70 Nadhem's name, O72 Anna in the report, O76 prompt caching) |

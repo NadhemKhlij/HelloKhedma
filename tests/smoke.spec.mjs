@@ -1156,8 +1156,8 @@ test("forgot password asks for the e-mail first; the new-password form checks le
   await page.locator("#newPassword2").fill("short");
   await page.locator("#pwSave").click();
   await expect(page.locator("#pwMsg")).toContainText("at least 8 characters");
-  await page.locator("#newPassword").fill("long enough 1");
-  await page.locator("#newPassword2").fill("long enough 2");
+  await page.locator("#newPassword").fill("Long enough-1");
+  await page.locator("#newPassword2").fill("Long enough-2");
   await page.locator("#pwSave").click();
   await expect(page.locator("#pwMsg")).toContainText("two passwords are different");
 });
@@ -2360,6 +2360,59 @@ test("session: a guest is told the applications are in the account; sign-in and 
   expect(r.violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => v.id)).toEqual([]);
   await page.locator("#signOutCancel").click();
   await expect(page.locator("#signOutDialog")).toBeHidden();
+});
+
+// Sign-up checks (js/auth.js, bug from the auth logs 2026-12-10: empty fields became an anonymous sign-up). Nothing is
+// sent to Supabase Auth while the e-mail or the password is missing or the password breaks the project's rules.
+test("sign-in dialog: empty fields and weak passwords are caught before Supabase", async ({ page }) => {
+  const sent = [];
+  page.on("request", (r) => { if (r.url().includes("/auth/v1/signup") || r.url().includes("/auth/v1/token") || r.url().includes("/auth/v1/otp")) sent.push(r.url()); });
+  await open(page, "#/");
+  await page.evaluate(() => document.querySelector("#authDialog").showModal());
+  const msg = page.locator("#authMsg");
+  await page.locator("#doSignUp").click();
+  await expect(msg).toHaveText("Enter a valid e-mail address.");
+  await page.locator("#doSignIn").click();
+  await expect(msg).toHaveText("Enter a valid e-mail address.");
+  await page.locator("#email").fill("someone@example.com");
+  await page.locator("#doSignUp").click();
+  await expect(msg).toHaveText("Enter your password.");
+  await page.locator("#password").fill("password1");
+  await page.locator("#doSignUp").click();
+  await expect(msg).toHaveText("The password needs: a capital letter, a symbol.");
+  await page.locator("#password").fill("Mot de passé 1");
+  await page.locator("#doSignUp").click();
+  await expect(msg).toHaveText("The password needs: a symbol.");
+  await expect(page.locator("#pwRules")).toBeVisible();
+  const r = await new AxeBuilder({ page }).include("#authDialog").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(r.violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => v.id)).toEqual([]);
+  expect(sent).toEqual([]);
+});
+
+// Supabase's answers are simulated: a double click sends one request, the message does not tell whether the address
+// already has an account (Supabase then answers with a user without identities), and errors are in our own words.
+test("sign-in dialog: one sign-up request at a time, no account disclosed, clear errors", async ({ page }) => {
+  let signups = 0;
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-expose-headers": "*" };
+  await page.route("**/auth/v1/signup**", async (r) => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    signups++;
+    await new Promise((ok) => setTimeout(ok, 500));
+    return r.fulfill({ status: 200, headers: cors, json: { id: "00000000-0000-4000-8000-000000000000", aud: "authenticated", email: "someone@example.com", identities: [] } });
+  });
+  await page.route("**/auth/v1/token**", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors })
+    : r.fulfill({ status: 400, headers: cors, json: { code: "invalid_credentials", error_code: "invalid_credentials", msg: "Invalid login credentials" } }));
+  await open(page, "#/");
+  await page.evaluate(() => document.querySelector("#authDialog").showModal());
+  await page.locator("#email").fill("someone@example.com");
+  await page.locator("#password").fill("Long-enough-1");
+  await page.evaluate(() => { const b = document.querySelector("#doSignUp"); b.click(); b.click(); });
+  await expect(page.locator("#doSignUp")).toBeDisabled();
+  await expect(page.locator("#authMsg")).toContainText("You may already have an account");
+  expect(signups).toBe(1);
+  await page.locator("#doSignIn").click();
+  await expect(page.locator("#authMsg")).toHaveText("Wrong e-mail or password. New here? Use Create account.");
+  await expect(page.locator("#doSignIn")).toBeEnabled();
 });
 
 // No stray "null" or "undefined" printed in a page (audit 2026-11-23, P2: "null" under "Your CVs" on the Account page,

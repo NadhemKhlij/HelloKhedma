@@ -485,3 +485,9 @@ speaking loop with the same voice (Kokoro in the browser, kokoro-js, a ~90-325 M
   by HelloKhedma and only percentages are kept; the recording (opt-in) is kept in IndexedDB, never uploaded.
 - 2026-12-27: Design: the owner looked at a Mediterranean restyle (sea blue, yellow, arched doors) and refused it: the
   current colour palette stays. The apps for the stores use it as it is.
+- 2026-12-29: The daily robot's 15 non-training branches, Claude's sorting (each still needs the owner's go). Next: yb7r96
+  (daily e-mails on time), 6nmuqz (reposted offers), 61d893 (nice-to-have skills), hd48a7 (offers sync), e4v6w4 (LinkedIn
+  import), yrb60x (certifications). Fix first: mqhzql (sign-up errors, a test fails; repaired
+  2026-12-30 on ioog4k, which replaces it). Later, together (same files):
+  4n5ygz, dgskdn, dh63cg, aat4od (mock interview). Not now: zfygb5 (voice tone), q78sq9 (cover letters). Drop: we10r0
+  (its Careerjet pause is on main) and ji85t7 (an old note).

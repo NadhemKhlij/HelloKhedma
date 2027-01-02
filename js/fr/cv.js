@@ -43,6 +43,8 @@ export default {
   "None yet.": "Aucune pour l’instant.",
   "Missing: add the ones you genuinely have · 📘 = open the HelloKhedma course": "Manquantes : ajoutez celles que vous avez vraiment · 📘 = ouvrir le cours HelloKhedma",
   "Nothing missing.": "Rien ne manque.",
+  "Nothing required is missing.": "Aucune compétence exigée ne manque.",
+  "Only nice to have (the offer calls them a plus; they count half in the match)": "Seulement appréciées (l’offre les présente comme un plus ; elles comptent pour moitié dans la correspondance)",
   "Learn {name}: HelloKhedma course": "Apprendre {name} : cours HelloKhedma",
   "Languages": "Langages",
   "Data & BI": "Data et BI",

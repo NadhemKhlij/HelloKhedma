@@ -31,6 +31,12 @@
   skills, certifications, languages, projects, volunteering). Nothing is sent; privacy policy says so (FR + EN). Nothing to
   set up; needs the owner's go to merge. Worth a try with your own LinkedIn export (Settings → Data privacy → Get a copy
   of your data): LinkedIn's column names were taken from its documented export, not from a real file.
+- **Ready for review (2026-12-13, scheduled run), branch `claude/happy-hopper-yrb60x`:** ROADMAP 4.6, certifications
+  tracker: "My certifications" on the Training page (js/certs.js). The path's certification steps are one-click
+  suggestions, or add your own; status Planned / Exam booked / Passed, exam countdown, .ics file with a reminder the day
+  before, credential link; a passed certification ticks its roadmap step. Stored in "hk.certs", synced for signed-in
+  users through learning_sync (no migration). Also: supabase/setup-all.sql regenerated (the two December migrations
+  were missing). Smoke test added; nothing to set up; needs the owner's go to merge.
 - **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
   logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
   start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares

@@ -4,6 +4,7 @@
 // Interview coach answers (coach.js), interview prep per application (prep.js), and on the Offers page (2026-12-21,
 // ROADMAP engineering hygiene): hidden and seen offers, saved searches, followed companies (offers.js, companies.js).
 // Guests keep everything in this browser only.
+// Interview coach answers (coach.js), interview prep per application (prep.js), certifications (certs.js). Guests keep everything in this browser only.
 // Storage: the user's own row of learning_sync (RLS; migration 20261106000100_learning_sync_reports.sql): data =
 // the stored strings by localStorage key, stamps = when each key last changed. CVs are not here (opt-in cvsync.js).
 // Merge, key by key, so progress made on two devices is never lost:
@@ -24,6 +25,7 @@ export const LEARNING_KEYS = ["hk.lessons", "hk.quiz", "hk.cards", "hk.exercises
   "hk.coach", // Interview coach answers (coach.js, 2026-12-05)
   "hk.prep", // interview prep per application (prep.js, 2026-12-09)
   "hk.offers.hidden", "hk.offers.seen", "hk.savedSearches", "hk.watchlist"]; // Offers page (offers.js, companies.js, 2026-12-21)
+  "hk.certs"]; // certifications tracker (certs.js, 2026-12-13)
 const WATCHED = new Set(LEARNING_KEYS), STAMPS = "hk.learnsync.stamps";
 let user = null, timer = 0, applying = false, available = true;
 

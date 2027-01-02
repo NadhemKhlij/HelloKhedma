@@ -901,6 +901,58 @@ from pg_constraint c where c.conname = 'usage_daily_kind_check';
 --
 --
 
+-- ================= supabase/migrations/20261222000100_daily_emails_cron.sql =================
+
+-- Daily e-mails on time (ROADMAP 2.2 and 3.2, 2026-12-22): Supabase itself calls follow-up-reminders and search-alerts
+-- every morning. GitHub's scheduled runs, used until now (reminders.yml, asked for 06:17 UTC), started 5 to 20 hours
+-- late most days, so the "morning" e-mail came in the afternoon or in the middle of the night.
+-- - pg_cron starts the calls: reminders at 06:17 UTC (07:17 in Paris in winter, 08:17 in summer), then the offer alerts
+--   8 times, every 3 minutes from 06:20 to 06:41 (they work in batches; a call with nothing left to do ends at once).
+-- - pg_net sends them. The functions still send at most one e-mail a day per user.
+-- - The address and keys are read from the Vault (daily_emails_url, daily_emails_anon_key, daily_emails_cron_secret),
+--   never written here. Until all three are there, the jobs do nothing.
+-- Run it with GitHub → Actions → "Set up daily e-mails" (setup-daily-emails.yml), which also fills the Vault.
+-- Safe to run twice (a job with the same name is replaced). To stop: select cron.unschedule('<job name>');
+-- To look at the last answers (kept 6 hours): select created, status_code, content from net._http_response order by id desc;
+create extension if not exists pg_cron with schema pg_catalog;
+create extension if not exists pg_net with schema extensions;
+
+-- Not in the API's schemas: nobody can call it from the browser.
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+
+create or replace function private.call_daily_email(p_function text) returns bigint
+language plpgsql security invoker set search_path = '' as $$
+declare
+  v_url text; v_anon text; v_secret text;
+begin
+  if p_function not in ('follow-up-reminders', 'search-alerts') then
+    raise exception 'Unknown daily e-mail function: %', p_function;
+  end if;
+  select max(decrypted_secret) filter (where name = 'daily_emails_url'),
+         max(decrypted_secret) filter (where name = 'daily_emails_anon_key'),
+         max(decrypted_secret) filter (where name = 'daily_emails_cron_secret')
+    into v_url, v_anon, v_secret
+    from vault.decrypted_secrets;
+  if coalesce(v_url, '') = '' or coalesce(v_anon, '') = '' or coalesce(v_secret, '') = '' then
+    raise notice 'Daily e-mails are not set up yet (Vault).';
+    return null;
+  end if;
+  return net.http_post(
+    url := rtrim(v_url, '/') || '/functions/v1/' || p_function,
+    body := '{}'::jsonb,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_anon, 'x-cron-secret', v_secret),
+    timeout_milliseconds := 150000);
+end $$;
+revoke all on function private.call_daily_email(text) from public, anon, authenticated;
+
+select cron.schedule('daily-follow-up-reminders', '17 6 * * *', $$select private.call_daily_email('follow-up-reminders')$$);
+select cron.schedule('daily-search-alerts', '20-41/3 6 * * *', $$select private.call_daily_email('search-alerts')$$);
+
+-- Check: two rows, active = true.
+select jobname, schedule, active from cron.job where jobname in ('daily-follow-up-reminders', 'daily-search-alerts') order by jobname;
+-- End of the daily e-mails migration.
+
 -- ================= supabase/seed.sql =================
 
 -- Idempotent seed: safe to re-run. Resource ids are derived from (path, kind, title),
@@ -948,7 +1000,8 @@ insert into public.career_paths (id, name, blurb, color, job_titles, sort_order)
  ('grc','GRC Analyst','Cyber risk, ISO 27001, GDPR, audits','#9333ea',
    array['GRC Analyst','GRC Consultant','IT Risk Analyst','Compliance Analyst','IT Auditor'],11),
  ('sales','Sales','Prospecting, B2B deals, accounts, CRM','#65a30d',
-   array['Sales Representative','Account Executive','Business Developer','Sales Development Representative','Key Account Manager'],12)
+   array['Sales Representative','Account Executive','Business Developer','Sales Development Representative','Key Account Manager',
+         'Sales Executive','Account Manager','Technical Sales Representative'],12)
 on conflict (id) do update set
   name = excluded.name, blurb = excluded.blurb, color = excluded.color,
   job_titles = excluded.job_titles, sort_order = excluded.sort_order;
@@ -968,7 +1021,7 @@ update public.career_paths set job_titles_fr = v.t from (values
   ('po', array['Product Owner','Chef de Produit Digital','Product Manager Junior','Product Owner Digital','Product Owner Technique']),
   ('pm', array['Chef de Projet','Chef de Projet IT','Coordinateur de Projet','Analyste PMO','Directeur de Programme']),
   ('grc', array['Analyste GRC','Consultant GRC','Analyste Risques IT','Chargé de Conformité','Auditeur IT']),
-  ('sales', array['Commercial','Ingénieur Commercial','Business Developer','Chargé de Développement Commercial','Responsable Grands Comptes'])
+  ('sales', array['Commercial','Account Executive','Business Developer','Chargé de Développement Commercial','Responsable Grands Comptes','Ingénieur Commercial','Chargé d’Affaires','Technico-Commercial'])
 ) as v(id, t) where public.career_paths.id = v.id;
 
 -- Data Engineer ---------------------------------------------------------------
@@ -1081,7 +1134,7 @@ select pg_temp.seed('po','tip','[
  "Show one product case study: the problem, what users told you, what you chose not to build and why, and what changed after release.",
  "Interviews always ask how you say no: practise answering with a prioritisation method (RICE, MoSCoW) and a real example.",
  "Learn to read product data yourself (SQL, an analytics tool): a PO who checks the numbers earns the team’s trust."]'::jsonb);
-select pg_temp.seed('po','keyword','["Product management","Product discovery","Product roadmap","Backlog management","Prioritization","User stories","Agile","Scrum","Kanban","Stakeholder management","OKR","Product analytics","A/B testing","KPI","UAT","PSPO","Jira","Confluence","Figma","SQL"]'::jsonb);
+select pg_temp.seed('po','keyword','["Product management","Product discovery","Product roadmap","Backlog management","Prioritization","User stories","Agile","Scrum","Kanban","Stakeholder management","OKR","Product analytics","A/B testing","KPI","UAT","PSPO","Jira","Confluence","Figma","SQL","Acceptance criteria","SAFe"]'::jsonb);
 
 -- Project Manager ---------------------------------------------------------------------
 -- Courses: agile-scrum, requirements, bpmn, excel, power-bi.
@@ -1095,7 +1148,7 @@ select pg_temp.seed('pm','tip','[
  "Bring one real plan to interviews: a project you ran (studies, an event, an association) with its scope, Gantt chart, budget and risk log.",
  "Recruiters ask for a certification more and more: CAPM or PSM I are within reach without experience, PMP or PRINCE2 later.",
  "Talk about trade-offs, not tools: what you cut, delayed or escalated when time, budget or scope moved, and how you told the sponsor."]'::jsonb);
-select pg_temp.seed('pm','keyword','["Project management","Project planning","Risk management","Stakeholder management","Change management","Budgeting","Agile","Scrum","Waterfall","PMP","PRINCE2","MS Project","Jira","Confluence","Excel","Power BI","KPI","Process mapping"]'::jsonb);
+select pg_temp.seed('pm','keyword','["Project management","Project planning","Risk management","Stakeholder management","Change management","Budgeting","Agile","Scrum","Waterfall","PMP","PRINCE2","MS Project","Jira","Confluence","Excel","Power BI","KPI","Process mapping","Steering committees","Vendor management","Workload planning"]'::jsonb);
 
 -- GRC Analyst (IT and cyber governance, risk and compliance) ------------------------------
 -- Courses: itil-incidents, excel, bpmn, sql, cloud-aws, power-bi.
@@ -1109,7 +1162,7 @@ select pg_temp.seed('grc','tip','[
  "GRC hires people from many backgrounds (IT support, audit, law, project management): say what you bring and show one GRC deliverable, such as a risk register or an ISO 27001 gap assessment.",
  "Learn the vocabulary of one framework well (ISO 27001 and its Annex A, or NIST CSF) rather than a little of everything: interviews go into the details.",
  "European rules (GDPR, NIS2, DORA) create many offers in France and Europe: name the ones you know on your CV, with what you did with them."]'::jsonb);
-select pg_temp.seed('grc','keyword','["GRC","Information security","ISO 27001","NIST CSF","IT risk management","Risk management","Compliance","GDPR","NIS2","DORA","SOC 2","Internal controls","IT audit","Security policies","Third-party risk","Business continuity","Vulnerability management","Security awareness","CISA","CRISC","Excel"]'::jsonb);
+select pg_temp.seed('grc','keyword','["GRC","Information security","ISO 27001","NIST CSF","IT risk management","Risk management","Compliance","GDPR","NIS2","DORA","SOC 2","Internal controls","IT audit","Security policies","Third-party risk","Business continuity","Vulnerability management","Security awareness","CISA","CRISC","Excel","EBIOS RM","CISM","Identity and access management"]'::jsonb);
 
 -- Sales (B2B: SDR / business developer, account executive, key account manager) -----------
 -- Courses: sales-prospecting, sales-discovery, sales-negotiation, sales-pipeline, plus marketing-foundations, email-crm, excel.
@@ -1123,7 +1176,7 @@ select pg_temp.seed('sales','tip','[
  "Sales hires on proof of results: put numbers on your CV (quota reached, deals signed, meetings booked, revenue), even from an internship, a summer job or a student association.",
  "Many careers start as SDR or business developer: show you can prospect with a short outreach sequence you wrote and the reply rate it got.",
  "Learn one qualification method (BANT or MEDDIC) and one CRM well: interviews include a role play, and managers ask how you keep your pipeline clean."]'::jsonb);
-select pg_temp.seed('sales','keyword','["Sales prospecting","Business development","B2B sales","Account management","Negotiation","Closing","Sales pipeline management","Sales targets","Solution selling","Sales methodologies","SaaS sales","Customer success","Social selling","CRM","Salesforce","Sales engagement tools","Stakeholder management","Excel","KPI"]'::jsonb);
+select pg_temp.seed('sales','keyword','["Sales prospecting","Business development","B2B sales","Account management","Negotiation","Closing","Sales pipeline management","Sales targets","Solution selling","Sales methodologies","SaaS sales","Customer success","Social selling","CRM","Salesforce","Sales engagement tools","Stakeholder management","Excel","KPI","HubSpot","Tender management","Sales demos"]'::jsonb);
 
 -- =====================================================================================
 -- Learning tracks. Step = [title, description, kind, provider, url, est_hours, is_free?]
@@ -1425,6 +1478,7 @@ select pg_temp.track('pm','pm-agile','Agile and hybrid delivery','intermediate',
  ["The Kanban Guide","The short official guide to Kanban: visualise work, limit work in progress, measure flow.","learn","ProKanban.org","https://kanbanguides.org/english/",1],
  ["Requirements & user stories","HelloKhedma course: gather needs and turn them into user stories the team can deliver.","learn","HelloKhedma","",6],
  ["Power BI & DAX","HelloKhedma course: build the dashboard a steering committee reads: progress, budget, risks.","learn","HelloKhedma","",8],
+ ["PMI Agile Certified Practitioner (PMI-ACP)","PMI’s agile certification, for people already working in agile teams: about 2 years of agile experience and 21 hours of training. Later than PSM I or CAPM.","certification","PMI","https://www.pmi.org/certifications/agile-acp",50,false],
  ["Project: a project status dashboard","A one-page Power BI or Excel dashboard for a real or sample project: milestones, budget used, top risks and decisions needed.","project","Your dashboard","",10]]'::jsonb);
 select pg_temp.track('pm','pm-certification','Certifications and larger projects','advanced',
  'What senior project manager offers ask for: a recognised certification and experience with budgets, vendors and change.',
@@ -1432,7 +1486,8 @@ select pg_temp.track('pm','pm-certification','Certifications and larger projects
  ["Stakeholders, communication and steering", "HelloKhedma course: RACI, the communication plan, honest status reports, steering committees, closing a project, and PMP / PRINCE2 in short.", "learn", "HelloKhedma", "", 4],
  ["Professional Scrum Master I (PSM I)","An online exam on Scrum, no course required: proof that you can run agile teams.","certification","Scrum.org","https://www.scrum.org/assessments/professional-scrum-master-i-certification",15,false],
  ["Project Management Professional (PMP)","The global reference certification: 3 to 5 years of leading projects and 35 hours of training required.","certification","PMI","https://www.pmi.org/certifications/project-management-pmp",80,false],
- ["PRINCE2 Foundation","The process-based method common in the UK, Europe and public projects.","certification","PeopleCert","https://www.peoplecert.org/",30,false],
+ ["PRINCE2 Foundation","The process-based method common in the UK, Europe and public projects. Take the current version, PRINCE2 7; the certificate is renewed every 3 years.","certification","PeopleCert","https://www.peoplecert.org/browse-certifications/project-programme-and-portfolio-management/PRINCE2-2/PRINCE2-7-foundation-3579",30,false],
+ ["PM² methodology","The European Commission’s project management method, open to all: a guide and ready-to-use templates, useful for European institutions and public-sector projects.","learn","European Commission","https://pm2.europa.eu/pm2-methodologies/pm2-project-management_en",6],
  ["Project: a full plan for a real initiative","A charter, plan, budget, risk log, RACI and communication plan for a real initiative of an association or company you know (see the portfolio projects below).","project","Your plan","",15]]'::jsonb);
 
 -- GRC Analyst -------------------------------------------------------------------------
@@ -1462,13 +1517,16 @@ select pg_temp.track('grc','grc-standards','Standards and regulations: ISO 27001
  ["Project: an ISO 27001 gap assessment","Compare a real or sample organisation with the ISO 27001 controls and write the action plan (see the portfolio projects below).","project","Your assessment","",15]]'::jsonb);
 select pg_temp.track('grc','grc-audit','Audits, third parties and certifications','advanced',
  'What senior GRC offers ask for: running audits, assessing suppliers and the cloud, reporting to management, and a recognised certification.',
- 'Plan and run an IT audit, assess a supplier and a cloud service, report risks with a dashboard, and prepare CISA, CRISC or ISO 27001 Lead Implementer.',3,'[
+ 'Plan and run an IT audit, assess a supplier and a cloud service, report risks with a dashboard, and prepare CISA, CRISC, CISM or an ISO 27001 Lead certification.',3,'[
  ["Cloud fundamentals with AWS","HelloKhedma course: shared responsibility, identities and access, logs: what an auditor checks in the cloud.","learn","HelloKhedma","",8],
  ["Power BI & DAX","HelloKhedma course: build the risk and compliance dashboard a management committee reads.","learn","HelloKhedma","",8],
  ["Practice: a supplier security questionnaire","Write 20 questions to assess a SaaS supplier (access, encryption, backups, incidents, certifications), then answer them for a service you use from its public trust page.","practice","Your questionnaire","",3],
  ["ISO/IEC 27001 Lead Implementer","The certification to run an ISO 27001 project: five days of training and an exam, common in GRC consulting offers.","certification","PECB","https://pecb.com/",40,false],
+ ["ISO/IEC 27001 Lead Auditor","The certification to audit an ISMS, often named in French GRC consulting offers: five days with the exam. Without experience you pass the exam first and get the full title after 5 years of work and 300 hours of audits.","certification","PECB","https://pecb.com/en/education-and-certification-for-individuals/iso-iec-27001/iso-iec-27001-lead-auditor",40,false],
+ ["ISO/IEC 27005 Risk Manager","Three days on information security risk management, with an exam: a good match with EBIOS RM, the French method.","certification","PECB","https://pecb.com/en/education-and-certification-for-individuals/iso-iec-27005/iso-iec-27005-risk-manager",24,false],
  ["Certified Information Systems Auditor (CISA)","The reference certification for IT auditors; experience is needed for the title, not for the exam.","certification","ISACA","https://www.isaca.org/credentialing/cisa",120,false],
- ["Certified in Risk and Information Systems Control (CRISC)","ISACA’s certification for IT risk managers.","certification","ISACA","https://www.isaca.org/credentialing/crisc",100,false]]'::jsonb);
+ ["Certified in Risk and Information Systems Control (CRISC)","ISACA’s certification for IT risk managers.","certification","ISACA","https://www.isaca.org/credentialing/crisc",100,false],
+ ["Certified Information Security Manager (CISM)","ISACA’s certification for future security managers: the exam is open to all, the title needs 5 years of experience.","certification","ISACA","https://www.isaca.org/credentialing/cism",100,false]]'::jsonb);
 
 -- Sales ---------------------------------------------------------------------------------
 select pg_temp.track('sales','sales-foundations','Sales foundations: customers, prospecting and the CRM','beginner',
@@ -2010,13 +2068,15 @@ select pg_temp.track_fr('pm-agile','Livraison agile et hybride',
  ["The Kanban Guide","Le Guide Kanban","Le court guide officiel de Kanban : visualiser le travail, limiter le travail en cours, mesurer le flux."],
  ["Requirements & user stories","Besoins et user stories","Cours HelloKhedma : recueillir les besoins et les transformer en user stories que l’équipe peut livrer."],
  ["Power BI & DAX","Power BI et DAX","Cours HelloKhedma : construire le tableau de bord que lit un comité de pilotage : avancement, budget, risques."],
+ ["PMI Agile Certified Practitioner (PMI-ACP)","PMI Agile Certified Practitioner (PMI-ACP)","La certification agile du PMI, pour ceux qui travaillent déjà dans des équipes agiles : environ 2 ans d’expérience agile et 21 heures de formation. À viser après PSM I ou CAPM."],
  ["Project: a project status dashboard","Projet : un tableau de bord d’avancement","Un tableau de bord d’une page sous Power BI ou Excel pour un projet réel ou d’exemple : jalons, budget consommé, risques principaux et décisions attendues."]]'::jsonb);
 select pg_temp.track_fr('pm-certification','Certifications et projets plus importants',
  'Ce que demandent les offres de chef de projet confirmé : une certification reconnue et l’expérience des budgets, des fournisseurs et du changement.',
  'Préparer une certification PMP, PRINCE2 ou PSM, et piloter le volet humain du changement sur un projet plus important.','[
  ["Professional Scrum Master I (PSM I)","Professional Scrum Master I (PSM I)","Un examen en ligne sur Scrum, en anglais, sans formation obligatoire : la preuve que vous savez animer des équipes agiles."],
  ["Project Management Professional (PMP)","Project Management Professional (PMP)","La certification de référence mondiale : 3 à 5 ans de pilotage de projets et 35 heures de formation exigés."],
- ["PRINCE2 Foundation","PRINCE2 Foundation","La méthode par processus répandue au Royaume-Uni, en Europe et dans les projets publics."],
+ ["PRINCE2 Foundation","PRINCE2 Foundation","La méthode par processus répandue au Royaume-Uni, en Europe et dans les projets publics. Passez la version actuelle, PRINCE2 7 ; le certificat se renouvelle tous les 3 ans."],
+ ["PM² methodology","La méthode PM²","La méthode de gestion de projet de la Commission européenne, ouverte à tous : un guide et des modèles prêts à l’emploi, utile pour les institutions européennes et les projets publics."],
  ["Project: a full plan for a real initiative","Projet : un plan complet pour une initiative réelle","Une charte, un planning, un budget, un registre des risques, une matrice RACI et un plan de communication pour l’initiative réelle d’une association ou d’une entreprise que vous connaissez (voir les projets de portfolio plus bas)."],
  ["Stakeholders, communication and steering", "Parties prenantes, communication et pilotage", "Cours HelloKhedma : RACI, plan de communication, rapports d’avancement honnêtes, comités de pilotage, clôture de projet, et PMP / PRINCE2 en bref."]]'::jsonb);
 
@@ -2059,13 +2119,16 @@ select pg_temp.track_fr('grc-standards','Normes et réglementations : ISO 27001,
  ["GDPR, NIS2 and DORA for analysts", "RGPD, NIS2 et DORA pour les analystes", "Cours HelloKhedma : le RGPD au quotidien, AIPD et violations, obligations NIS2, DORA pour les entités financières, et traduire les règles en mesures et en preuves."]]'::jsonb);
 select pg_temp.track_fr('grc-audit','Audits, tiers et certifications',
  'Ce que demandent les offres GRC confirmées : mener des audits, évaluer les fournisseurs et le cloud, rendre compte à la direction, et une certification reconnue.',
- 'Planifier et mener un audit IT, évaluer un fournisseur et un service cloud, présenter les risques dans un tableau de bord, et préparer CISA, CRISC ou ISO 27001 Lead Implementer.','[
+ 'Planifier et mener un audit IT, évaluer un fournisseur et un service cloud, présenter les risques dans un tableau de bord, et préparer CISA, CRISC, CISM ou une certification ISO 27001 Lead.','[
  ["Cloud fundamentals with AWS","Les fondamentaux du cloud avec AWS","Cours HelloKhedma : responsabilité partagée, identités et accès, journaux : ce qu’un auditeur vérifie dans le cloud."],
  ["Power BI & DAX","Power BI et DAX","Cours HelloKhedma : construire le tableau de bord des risques et de la conformité que lit un comité de direction."],
  ["Practice: a supplier security questionnaire","Pratique : un questionnaire de sécurité fournisseur","Écrivez 20 questions pour évaluer un fournisseur SaaS (accès, chiffrement, sauvegardes, incidents, certifications), puis répondez-y pour un service que vous utilisez à partir de sa page de confiance publique."],
  ["ISO/IEC 27001 Lead Implementer","ISO/IEC 27001 Lead Implementer","La certification pour mener un projet ISO 27001 : cinq jours de formation et un examen, fréquente dans les offres de conseil GRC."],
+ ["ISO/IEC 27001 Lead Auditor","ISO/IEC 27001 Lead Auditor","La certification pour auditer un SMSI, souvent citée dans les offres de conseil GRC en France : cinq jours, examen compris. Sans expérience, on passe d’abord l’examen ; le titre complet vient après 5 ans d’expérience et 300 heures d’audit."],
+ ["ISO/IEC 27005 Risk Manager","ISO/IEC 27005 Risk Manager","Trois jours sur la gestion des risques de sécurité de l’information, avec un examen : un bon complément d’EBIOS RM, la méthode française."],
  ["Certified Information Systems Auditor (CISA)","Certified Information Systems Auditor (CISA)","La certification de référence des auditeurs IT ; l’expérience est exigée pour le titre, pas pour l’examen."],
- ["Certified in Risk and Information Systems Control (CRISC)","Certified in Risk and Information Systems Control (CRISC)","La certification de l’ISACA pour les responsables des risques IT."]]'::jsonb);
+ ["Certified in Risk and Information Systems Control (CRISC)","Certified in Risk and Information Systems Control (CRISC)","La certification de l’ISACA pour les responsables des risques IT."],
+ ["Certified Information Security Manager (CISM)","Certified Information Security Manager (CISM)","La certification de l’ISACA pour les futurs responsables de la sécurité : l’examen est ouvert à tous, le titre demande 5 ans d’expérience."]]'::jsonb);
 
 -- Sales ---------------------------------------------------------------------------------
 select pg_temp.res_fr('sales','tool','[
@@ -2102,4 +2165,3 @@ select pg_temp.track_fr('sales-pipeline','Pipeline, prévisions et grands compte
  ["Excel for analysis","Excel pour l’analyse","Cours HelloKhedma : tableaux croisés dynamiques et recherches pour les reportings de pipeline et les prévisions."],
  ["Project: a pipeline analysis and next-quarter forecast","Projet : une analyse de pipeline et la prévision du trimestre suivant","Taux de transformation, cycle de vente et prévision à partir d’un vrai jeu de données CRM (voir les projets de portfolio plus bas)."],
  ["Project: a key account plan","Projet : un plan de compte stratégique","Priorités, comité d’achat, MEDDIC et plan à 90 jours pour une vraie entreprise (voir les projets de portfolio plus bas)."]]'::jsonb);
-

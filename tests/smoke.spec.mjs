@@ -2410,6 +2410,8 @@ test("skills: no certification or tool read as another one, Sales / GRC / PO / P
   expect([...r.pm].sort()).toEqual(["Budgeting", "PowerPoint", "RACI", "Steering committees", "Vendor management", "Workload planning"]);
   expect(r.traps).toEqual([]);
   expect(r.fit).toBe(100); // the same skills in French and in English
+});
+
 test("nice-to-have skills: found in the offer, half weight, listed apart on the CV page", async ({ page }) => {
   await open(page, "#/cv");
   const r = await page.evaluate(async () => {
@@ -3258,4 +3260,26 @@ test("Android app: assetlinks.json from the certificate fingerprints, a malforme
   const [link] = assetLinks(`${print}, ${print.toUpperCase()}`);
   expect(link.target).toEqual({ namespace: "android_app", package_name: "io.hellokhedma.app", sha256_cert_fingerprints: [print.toUpperCase()] });
   expect(() => assetLinks("AB:CD")).toThrow(/not a SHA-256/);
+});
+
+// Hidden offers synced to the account (js/learnsync.js, 2027-01-02): "Unhide" must not be undone by the account's older
+// copy, and nothing hidden on another device may be lost.
+test("learning sync: a list merged with the account keeps additions and removals of both sides", async ({ page }) => {
+  await open(page, "#/offers");
+  const r = await page.evaluate(async () => {
+    const { mergeSet } = await import("/js/learnsync.js");
+    const m = (a, b, base) => { const v = mergeSet(JSON.stringify(a), JSON.stringify(b), base && JSON.stringify(base)); return v && JSON.parse(v); };
+    return {
+      unhidden: m(["a"], ["a", "b"], ["a", "b"]),
+      elsewhere: m(["a", "b"], ["a"], ["a", "b"]),
+      both: m(["a", "c"], ["a", "b", "d"], ["a", "b"]),
+      hiddenAgain: m(["a", "b"], ["a"], ["a"]),
+      firstSync: m(["a"], ["b"], null),
+    };
+  });
+  expect(r.unhidden).toEqual(["a"]);
+  expect(r.elsewhere).toEqual(["a"]);
+  expect(r.both).toEqual(["a", "c", "d"]);
+  expect(r.hiddenAgain).toEqual(["a", "b"]);
+  expect(r.firstSync).toBeNull(); // no base yet: the lists are united
 });

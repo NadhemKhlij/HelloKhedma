@@ -1,50 +1,22 @@
 # HelloKhedma: launch checklist
 
 ## 👉 Next session (written 2026-11-08)
-- **Ready for review (2026-12-30, scheduled run), branch `claude/happy-hopper-ioog4k`:** the sign-up fix of 2026-12-11
-  (`claude/happy-hopper-mqhzql`, replaced by this branch), brought up to date with main and its failing test repaired. Found in the
-  Supabase auth logs: on 2026-12-10 a visitor creating an account got "Anonymous sign-ins are disabled" five times (empty
-  fields sent), then a raw English password error, then a rate limit from a second click. js/auth.js now checks the
-  e-mail and password before sending, shows the password rules, sends one request at a time and shows Supabase's errors
-  in FR / EN. New on 2026-12-30: only the symbols Supabase counts are accepted (a space or an "é" is not one), and the
-  sign-up message no longer tells whether an address already has an account. Nothing to set up; needs the owner's go to
-  merge. If the password rules in Supabase → Auth change, update passwordProblems() in js/auth.js.
+- **Ready for review (2027-01-02, scheduled run), branch `claude/happy-hopper-iijueh`:** the seven robot branches ROADMAP's
+  decisions log puts first, combined on main acd9af3 so that one go publishes them all (sw.js hk-v91; they replace their own branches):
+  - ioog4k: sign-up checks before Supabase, password rules, errors in FR / EN. If the password rules in Supabase → Auth
+    change, update passwordProblems() in js/auth.js;
+  - yb7r96: daily e-mails on time (GitHub starts them hours late). Needs O82 after the merge; nothing changes before that;
+  - 6nmuqz: reposted offers flagged "Seen before" (this browser only, "hk.offerHistory");
+  - 61d893: nice-to-have skills count half in the fit score and the CV match;
+  - hd48a7: hidden / seen offers, saved searches and followed companies synced to the account;
+  - e4v6w4: "Import from LinkedIn" (.zip) in the CV maker. To try with a real export: the column names come from LinkedIn's documentation;
+  - yrb60x: "My certifications" on Training.
+  Fixed while combining: "Unhide" on an offer came back hidden 2 s later for a signed-in user (js/learnsync.js mergeSet,
+  new test), the privacy policy names the synced certifications (FR + EN), supabase/setup-all.sql has the current seed.
+  118 smoke tests pass. Not tested signed in: follow a company and unhide an offer on one device, then look at the other.
 - **Training work of the daily robot: live since 2026-12-29** (main acd9af3, seed run on the live database, O83 done). Left:
   O11 (expert review), above all the French contract rules (law 2026-534 to check on Légifrance), NIS2 again once its
   decrees are out, and 4 lessons of batch B (ROADMAP). The robot's other branches (15) are sorted in ROADMAP, decisions log.
-- **Ready for review (2026-12-22, scheduled run), branch `claude/happy-hopper-yb7r96`:** bug fix, the "morning" e-mails
-  (reminders, offer alerts) arrive in the afternoon or at night: GitHub starts the 06:17 UTC schedule 5 to 20 hours late
-  (since 2026-11-10, only one run out of 41 started within an hour). Supabase's own scheduler takes over. Needs the
-  owner's go to merge, then O82; nothing changes before that.
-- **Ready for review (2026-12-16, scheduled run), branch `claude/happy-hopper-6nmuqz`:** ROADMAP 3.8, reposted offers.
-  The Offers page remembers, in this browser only ("hk.offerHistory", newest 2000, 120 days), when each company + job
-  title + city was first seen posted; the same job posted again 21+ days later gets "🕒 Worth checking" with "Seen
-  before: this company first posted the same job on <date>". New smoke test. Nothing to set up; needs the owner's go to merge.
-  Supabase logs of the last 24 h were quiet (only the guests' anon-key /auth/v1/user 403s, fixed on `claude/happy-hopper-we10r0`).
-- **Ready for review (2026-12-20, scheduled run), branch `claude/happy-hopper-61d893`:** ROADMAP 5.4, must-have vs
-  nice-to-have skills. Skills an offer only calls a plus ("Nice to have:", "Kafka is a plus", "serait un atout") count
-  half in the fit score (Offers) and the match % (CV page), and are listed apart under "Only nice to have" on the CV
-  page. Nothing to set up; needs the owner's go to merge.
-- **Ready for review (2026-12-15, scheduled run), branch `claude/happy-hopper-e4v6w4`:** ROADMAP 3.10, "Import from
-  LinkedIn" in the CV maker: how to download the LinkedIn data export, then the .zip is read in the browser (js/linkedin.js,
-  no library: a small zip reader + CSV reader) and fills the form (profile, contact, jobs with dates and bullets, education,
-  skills, certifications, languages, projects, volunteering). Nothing is sent; privacy policy says so (FR + EN). Nothing to
-  set up; needs the owner's go to merge. Worth a try with your own LinkedIn export (Settings → Data privacy → Get a copy
-  of your data): LinkedIn's column names were taken from its documented export, not from a real file.
-- **Ready for review (2026-12-13, scheduled run), branch `claude/happy-hopper-yrb60x`:** ROADMAP 4.6, certifications
-  tracker: "My certifications" on the Training page (js/certs.js). The path's certification steps are one-click
-  suggestions, or add your own; status Planned / Exam booked / Passed, exam countdown, .ics file with a reminder the day
-  before, credential link; a passed certification ticks its roadmap step. Stored in "hk.certs", synced for signed-in
-  users through learning_sync (no migration). Also: supabase/setup-all.sql regenerated (the two December migrations
-  were missing). Smoke test added; nothing to set up; needs the owner's go to merge.
-- **Ready for review (2026-12-09, scheduled run), branch `claude/happy-hopper-armx70`:** bug fix found in the Supabase
-  logs: on 2026-12-08 one visitor's Home sent 4 salary-statistics requests at once (Home is drawn several times at
-  start-up, each drawing asked twice), 20 Adzuna calls in a second, 3 answered 502. js/pulse.js loadSalary() now shares
-  one request per title and country and does not retry a failure for 10 minutes. Nothing to set up (no function deploy);
-  needs the owner's go to merge.
-- **Ready for review (2026-12-07, scheduled run), branch `claude/happy-hopper-ji85t7`:** mock interview roadmap #19,
-  prompt caching on the AI turns (explain-mistake "turn", "qa", "retry": the stable prefix is cached for 5 minutes) and
-  the admin page's Sonnet 5.5 cache-read price ($0.10, was $0.20). Needs the owner's go to merge, then O76 (deploy).
 - **Ready for review (2026-12-06, scheduled run), branch `claude/happy-hopper-p83236`:** mock interview roadmap #15, weak
   answers (AI score 3/5 or below) come back in "Review today" with the feedback and the stronger answer (#/review/mock,
   this browser only). Nothing to set up; needs the owner's go to merge. Earlier scheduled branches also wait for a go:
@@ -139,8 +111,7 @@ Update this file whenever an item changes. Last update: 2026-10-29.
 | O84 | play.google.com/console, then APPS.md part 1 | Open the developer account, list about 15 people with an Android phone for the closed test, run scripts/android-key.sh once in Google Cloud Shell, then "Build Android app" on main | HelloKhedma on Google Play | The app opens without an address bar once `ANDROID_CERT_SHA256` is set and the site re-deployed |
 | O85 | Microsoft Partner Center, then APPS.md part 2 | Open the account, reserve the name, package with pwabuilder.com | HelloKhedma on the Microsoft Store | Store page |
 | O86 | developer.apple.com/programs, APPS.md part 3 | Decide person or company, then enrol (99 USD a year) | Stage A of the iPhone app needs it to install on your phone | Enrolment e-mail |
-| O82 | GitHub → Actions → "Set up daily e-mails" → Run workflow (after the branch claude/happy-hopper-yb7r96 is merged; or Claude with the owner's go), then Settings → Secrets and variables → Actions → Variables → New variable `DAILY_EMAILS_IN_SUPABASE` = `true` | Supabase sends the reminders and offer alerts at 07:17 Paris time (08:17 in summer) instead of GitHub's late schedule | Today the "morning" e-mail can arrive after the interview it announces | No new key: the workflow copies REMINDERS_CRON_SECRET into Supabase's Vault. Check the next morning, before 13:00: `select created, status_code, content from net._http_response order by id desc;` (200 expected). Run it again if CRON_SECRET changes |
-| O81 | GitHub → Actions → "Deploy Supabase function" → explain-mistake (or Claude with the owner's go) | The interview briefing (#/briefing/<card>) asks explain-mistake to write its script (mode "briefing"). Optional secret BRIEFING_DAILY_LIMIT (default 5 a day) | Until then the briefing plays with the path's questions and model answers; "Write my briefing with the AI" shows an error | Admin page: "Interview briefings written by the AI" |
+| O82 | GitHub → Actions → "Set up daily e-mails" → Run workflow (after the branch claude/happy-hopper-iijueh is merged; or Claude with the owner's go), then Settings → Secrets and variables → Actions → Variables → New variable `DAILY_EMAILS_IN_SUPABASE` = `true` | Supabase sends the reminders and offer alerts at 07:17 Paris time (08:17 in summer) instead of GitHub's late schedule | Today the "morning" e-mail can arrive after the interview it announces | No new key: the workflow copies REMINDERS_CRON_SECRET into Supabase's Vault. Check the next morning, before 13:00: `select created, status_code, content from net._http_response order by id desc;` (200 expected). Run it again if CRON_SECRET changes |
 | O71 | simli.com, ai.google.dev terms, aistudio.google.com, index.html (#/privacy) | Anna is live (set-up done 2026-12-04, see Done). Before opening her to everyone: **1.** check Simli's and Google's terms (the Gemini free tier may not be allowed for users in the EU, and may let Google use the calls) and add both to the processor DPAs (O21); **2.** switch GEMINI_API_KEY in Supabase → Edge Functions → Secrets to a paid (billing-enabled) Gemini key; **3.** confirm Simli's legal entity and name it in the privacy policy (FR + EN) | Free-tier terms and the missing legal entity block a public launch; Simli bills each minute of video; optional secret LIVE_DAILY_LIMIT (default 2) | Function: supabase/functions/live-interview/index.ts; privacy policy updated 2026-12-04 (FR + EN) |
 | O69 | GitHub → Actions → "Deploy Supabase function" → Run workflow, function **cv-tailor**, branch **main** (after the CV maker review is merged; or tell Claude "deploy cv-tailor") | Deploy the new cv-tailor (CV maker review 2026-12-03). Then retest with your own CV: "✨ Improve my CV" on #/cv, and "Correct, tailor and create my CV" from an offer | Tense, faithfulness, page budget, "What was removed" with Restore and the output checks are in the function; the site works with the old one meanwhile (no removed list, no checks) | No secret, migration or limit change; same model (CV_TAILOR_MODEL) and daily limit (5) |
 | O66 | hellokhedma.io, signed in, on your phone (Wi-Fi) | Try the mock interview: Interview → Mock interview → AI interviewer, answer by voice at least once (the first time downloads the speech engine, about 100 MB). Tell Claude how the voice, the follow-up questions and the report felt, and any message shown if the AI part fails | First real run of the AI interviewer (migration and function done 2026-12-02); practice mode works for guests | About 10 to 15 cents of Claude per AI interview (Sonnet 5.5: one call per answer + one report); optional secrets MOCK_DAILY_LIMIT (default 3 a day), MOCK_DAILY_CALLS (60) |
@@ -162,7 +133,6 @@ Update this file whenever an item changes. Last update: 2026-10-29.
 | Date | What |
 |---|---|
 | 2026-12-29 | O83 done: supabase/seed.sql run on the live database by Claude with the owner's go (213 steps, all with French, 5 new: PMI-ACP, PM², ISO 27001 Lead Auditor, ISO 27005 Risk Manager, CISM; 8 sales titles). Combined training branches published |
-| 2026-12-21 | Branch claude/happy-hopper-hd48a7 (waiting for review, nothing to run): followed companies, saved searches and hidden / seen offers now follow a signed-in user to other devices (learnsync.js keys, existing learning_sync table); privacy policy FR + EN updated. Test: sign in on two browsers, follow a company on one, reload the other |
 | 2026-12-13 | Deployed by Claude with the owner's go: job-search (Tunisian searches: Jooble searches "Tunisie" and keeps only offers placed in Tunisia; Careerjet paused when it refuses the server's IP), explain-mistake (prep plan AI brief and requirements) and follow-up-reminders ("still to prepare" under each interview); site published with the extended prep plan (O78, O80) |
 | 2026-12-20 | Published by Claude with the owner's go: the narrated interview briefing (#/briefing/<card>), and explain-mistake deployed with its "briefing" mode (O81) |
 | 2026-12-09 | explain-mistake deployed from main by Claude with the owner's go: interview prep "prep" mode, refused-key logging, and the earlier waiting changes (O70 Nadhem's name, O72 Anna in the report, O76 prompt caching) |

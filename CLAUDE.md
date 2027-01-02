@@ -494,7 +494,6 @@ Read the header comment of any file before modifying it; update the header if be
   .github/workflows/android.yml — Android app (Trusted Web Activity, Bubblewrap; package io.hellokhedma.app, never change it;
   throwaway key on branches); scripts/android-key.sh — upload key into the GitHub secrets (owner, once);
   scripts/gen-assetlinks.mjs — /.well-known/assetlinks.json at deploy
-- .github/workflows/reminders.yml — every morning, calls follow-up-reminders then search-alerts (needs REMINDERS_CRON_SECRET)
 - .github/workflows/reminders.yml — calls follow-up-reminders then search-alerts (needs REMINDERS_CRON_SECRET); its schedule
   starts hours late, so Supabase makes the calls once .github/workflows/setup-daily-emails.yml has been run (pg_cron,
   migration 20261222000100, keys in the Vault) and the variable DAILY_EMAILS_IN_SUPABASE is true

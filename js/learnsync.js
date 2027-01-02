@@ -1,10 +1,9 @@
 // Learning progress synced between the devices of a signed-in user (training step 1, 2026-11-06): lessons done,
 // quiz best scores, flashcards known, exercises solved, project steps, XP and study days, last course, interview
 // ratings, STAR stories and checklist, study and application goals, flashcard reviews and skill checks (srs.js),
-// Interview coach answers (coach.js), interview prep per application (prep.js), and on the Offers page (2026-12-21,
+// Interview coach answers (coach.js), interview prep per application (prep.js), certifications (certs.js), and on the Offers page (2026-12-21,
 // ROADMAP engineering hygiene): hidden and seen offers, saved searches, followed companies (offers.js, companies.js).
 // Guests keep everything in this browser only.
-// Interview coach answers (coach.js), interview prep per application (prep.js), certifications (certs.js). Guests keep everything in this browser only.
 // Storage: the user's own row of learning_sync (RLS; migration 20261106000100_learning_sync_reports.sql): data =
 // the stored strings by localStorage key, stamps = when each key last changed. CVs are not here (opt-in cvsync.js).
 // Merge, key by key, so progress made on two devices is never lost:
@@ -15,6 +14,8 @@
 //   - anything else (stories, ratings values, goals, last course, saved searches, followed companies): the most recent
 //     change wins, so a search or company removed on one device stays removed.
 //   Consequence: something un-ticked on one device can come back from another; ticking is what matters for progress.
+//   - hidden offers are the exception ("Unhide" must last): a three-way merge with the list as it was after the last sync
+//     (SET_KEYS, BASE, mergeSet, 2027-01-02) keeps what either side added and drops what either side removed.
 // Runs on sign-in, when the app comes back to the foreground and 2 s after a local change (lib.js onStore). After a
 // merge that changed this device, "hk:learning-synced" tells the pages to redraw. Without the migration it stays off.
 import { ls, onStore } from "./lib.js";
@@ -24,9 +25,11 @@ export const LEARNING_KEYS = ["hk.lessons", "hk.quiz", "hk.cards", "hk.exercises
   "hk.lastCourse", "hk.iv.ratings", "hk.iv.stories", "hk.iv.checklist", "hk.hours", "hk.weeklyGoal", "hk.srs", "hk.placement",
   "hk.coach", // Interview coach answers (coach.js, 2026-12-05)
   "hk.prep", // interview prep per application (prep.js, 2026-12-09)
-  "hk.offers.hidden", "hk.offers.seen", "hk.savedSearches", "hk.watchlist"]; // Offers page (offers.js, companies.js, 2026-12-21)
+  "hk.offers.hidden", "hk.offers.seen", "hk.savedSearches", "hk.watchlist", // Offers page (offers.js, companies.js, 2026-12-21)
   "hk.certs"]; // certifications tracker (certs.js, 2026-12-13)
 const WATCHED = new Set(LEARNING_KEYS), STAMPS = "hk.learnsync.stamps";
+// Lists of ids where a removal counts, and their value after the last sync on this device: { user, <key>: stored string }.
+const SET_KEYS = ["hk.offers.hidden"], BASE = "hk.learnsync.base";
 let user = null, timer = 0, applying = false, available = true;
 
 const parseJson = (s) => { try { return JSON.parse(s); } catch { return undefined; } };
@@ -75,6 +78,15 @@ export function uniteStored(localStr, remoteStr, { id, max = Infinity }) {
   return JSON.stringify(out.slice(0, max));
 }
 
+// Three-way merge of a list of ids: everything on either side, minus what one side removed since baseStr (the list after
+// the last sync). Without a usable base or one of the lists: null, the caller then unites them (mergeStored).
+export function mergeSet(localStr, remoteStr, baseStr) {
+  const a = parseJson(localStr), b = parseJson(remoteStr), base = parseJson(baseStr);
+  if (![a, b, base].every(Array.isArray)) return null;
+  const inA = new Set(a), inB = new Set(b), removed = new Set(base.filter((x) => !inA.has(x) || !inB.has(x)));
+  return JSON.stringify([...new Set([...a, ...b])].filter((x) => !removed.has(x)));
+}
+
 // Local changes: remember when, and push soon (signed in only).
 onStore((k) => {
   if (applying || !WATCHED.has(k)) return;
@@ -98,10 +110,11 @@ export async function sync() {
   const remote = data?.data || {}, rStamps = data?.stamps || {}, lStamps = stamps();
   const merged = {}, mStamps = {};
   let localChanged = false;
+  const saved = parseJson(ls.get(BASE) || "{}"), base = saved?.user === user.id ? saved : {}; // another account's base says nothing
   for (const k of LEARNING_KEYS) {
     const local = ls.get(k), lt = time(lStamps[k]), rt = time(rStamps[k]);
     const first = FIRST_UNION[k] && !lStamps[k] && local != null && remote[k] != null;
-    const value = (first && uniteStored(local, remote[k], FIRST_UNION[k])) || mergeStored(local, remote[k] ?? null, lt >= rt);
+    const value = (first && uniteStored(local, remote[k], FIRST_UNION[k])) || (SET_KEYS.includes(k) && mergeSet(local, remote[k], base[k])) || mergeStored(local, remote[k] ?? null, lt >= rt);
     if (value == null) continue;
     merged[k] = value;
     mStamps[k] = new Date(Math.max(lt, rt) || Date.now()).toISOString();
@@ -119,6 +132,8 @@ export async function sync() {
       .upsert({ user_id: user.id, data: merged, stamps: mStamps, updated_at: new Date().toISOString() });
     if (e2) throw e2;
   }
+  // Only once the account has the merged lists: a failed send must not turn a local removal into "already synced".
+  ls.set(BASE, JSON.stringify({ user: user.id, ...Object.fromEntries(SET_KEYS.filter((k) => merged[k] != null).map((k) => [k, merged[k]])) }));
 }
 
 // The account's copy, for the data export.

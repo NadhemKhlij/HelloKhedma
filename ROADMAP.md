@@ -504,3 +504,6 @@ speaking loop with the same voice (Kokoro in the browser, kokoro-js, a ~90-325 M
   2026-12-30 on ioog4k, which replaces it). Later, together (same files):
   4n5ygz, dgskdn, dh63cg, aat4od (mock interview). Not now: zfygb5 (voice tone), q78sq9 (cover letters). Drop: we10r0
   (its Careerjet pause is on main) and ji85t7 (an old note).
+- 2027-01-02: The "Next" branches above and the sign-up fix (ioog4k) are combined and tested on claude/happy-hopper-iijueh: merge
+  that one instead of the seven (still needs the owner's go). Waiting on their own: e41eri (interview rounds), awbj1n
+  (professional summary), then the mock interview group.
